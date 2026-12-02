@@ -58,6 +58,8 @@ services:
       TALON_MODEL: ${TALON_MODEL:?set TALON_MODEL in .env}
       # The key for the model endpoint (OpenAI, or any OpenAI-compatible endpoint in DAYLINE_MODEL_BASE_URL).
       TALON_AGENTS_KEY: ${TALON_AGENTS_KEY:-}
+      # Read on every start, so a changed endpoint in .env takes effect with `docker compose up -d`.
+      TALON_AGENTS_URL: ${DAYLINE_MODEL_BASE_URL:-}
     volumes:
       - talon-data:/data
 

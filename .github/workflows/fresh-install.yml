@@ -1,0 +1,107 @@
+name: Fresh install
+
+# What a new self-hoster gets: README.md's quickstart with the released images (no build), on Intel and on
+# Linux ARM (with the README's emulation step), then one chat turn through a stand-in model that makes the
+# agent publish an Inbox card through Dayline's tools: model -> Talon -> Dayline MCP -> Inbox -> chat reply.
+# The model endpoint starts wrong and is fixed in .env afterwards, as a new user would.
+on:
+  push:
+    branches: [main, claude/project-thread-d47m29]
+    paths: ["deploy/selfhost/**", ".github/workflows/fresh-install.yml", ".github/fresh-install/**"]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quickstart:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: deploy/selfhost
+    env:
+      U: http://localhost:4400
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Linux ARM emulation (README)
+        if: runner.arch == 'ARM64'
+        run: sudo apt-get update && sudo apt-get install -y qemu-user-static binfmt-support
+
+      - name: .env from the example
+        run: |
+          cp .env.example .env
+          sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 32)|" .env
+          sed -i "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -hex 32)|" .env
+          sed -i "s|^DAYLINE_MASTER_KEY=.*|DAYLINE_MASTER_KEY=$(openssl rand -base64 32)|" .env
+          sed -i "s|^TALON_AGENTS_KEY=.*|TALON_AGENTS_KEY=sk-test-fresh-install|" .env
+          sed -i "s|^TALON_MODEL=.*|TALON_MODEL=fake-model|" .env
+          sed -i "s|^DAYLINE_MODEL_BASE_URL=.*|DAYLINE_MODEL_BASE_URL=http://wrong-host:8080/v1|" .env
+
+      - name: docker compose up -d (released images)
+        run: docker compose up -d
+
+      - name: Setup code (README's command)
+        run: |
+          start=$(date +%s)
+          line=$(timeout 300 docker compose logs -f dayline | grep -m1 "setup code") || true
+          echo "README's setup-code command returned after $(( $(date +%s) - start ))s: $line"
+          code=$(echo "$line" | grep -o '[A-Z0-9]\{4\}-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}')
+          [ -n "$code" ]
+          echo "CODE=$code" >> "$GITHUB_ENV"
+
+      - name: Owner account from the setup code
+        run: |
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 $U/healthz
+          curl -fsS -X POST $U/api/auth/sign-up/email -H 'content-type: application/json' -H "origin: $U" -H "x-dayline-setup-code: $CODE" -d '{"email":"owner@example.test","password":"correct-horse-battery","name":"owner"}' > /dev/null
+          curl -fsS -c jar -X POST $U/api/auth/sign-in/email -H 'content-type: application/json' -H "origin: $U" -d '{"email":"owner@example.test","password":"correct-horse-battery"}' > /dev/null
+          me=$(curl -fsS -b jar -c jar $U/api/me)
+          echo "WS=$(echo "$me" | jq -r '.workspaces[0].id')" >> "$GITHUB_ENV"
+          echo "CSRF=$(echo "$me" | jq -r '.csrf')" >> "$GITHUB_ENV"
+
+      - name: Talon connects by itself
+        run: |
+          for i in $(seq 1 120); do docker compose logs dayline | grep -q "talon connected" && break; sleep 2; done
+          docker compose logs dayline | grep "talon connected"
+          for i in $(seq 1 60); do
+            state=$(curl -fsS -b jar -X POST "$U/api/w/$WS/runtime/test" -H "x-csrf: $CSRF" -H "origin: $U" -H 'content-type: application/json' -d '{}' | jq -r '.health.state')
+            [ "$state" = up ] && break; sleep 3
+          done
+          echo "Talon from Dayline: $state"; [ "$state" = up ]
+
+      - name: Fix the model endpoint in .env, as a user would
+        run: |
+          docker run -d --name fake-model --network dayline_default -v "$GITHUB_WORKSPACE/.github/fresh-install:/f:ro" node:24-alpine node /f/fake-model.mjs
+          sed -i "s|^DAYLINE_MODEL_BASE_URL=.*|DAYLINE_MODEL_BASE_URL=http://fake-model:8080/v1|" .env
+          docker compose up -d
+          for i in $(seq 1 60); do
+            state=$(curl -fsS -b jar -X POST "$U/api/w/$WS/runtime/test" -H "x-csrf: $CSRF" -H "origin: $U" -H 'content-type: application/json' -d '{}' | jq -r '.health.state')
+            [ "$state" = up ] && break; sleep 3
+          done
+          [ "$state" = up ]
+
+      - name: A chat turn makes the agent publish an Inbox card
+        run: |
+          h=(-b jar -H "x-csrf: $CSRF" -H "origin: $U" -H 'content-type: application/json')
+          sid=$(curl -fsS "${h[@]}" -X POST "$U/api/w/$WS/chat/sessions" -d '{"title":"Fresh install"}' | jq -r '.session.id')
+          curl -fsS "${h[@]}" -X POST "$U/api/w/$WS/chat/sessions/$sid/turns" -d '{"text":"Check the install","idempotency_key":"fresh-install-1"}'
+          for i in $(seq 1 90); do
+            hist=$(curl -fsS "${h[@]}" "$U/api/w/$WS/chat/sessions/$sid/history")
+            echo "$hist" | grep -q "FRESH-INSTALL" && break; sleep 2
+          done
+          echo "$hist" | jq -c '.' | head -c 3000; echo
+          echo "$hist" | grep -q "FRESH-INSTALL-OK"
+          curl -fsS "${h[@]}" "$U/api/w/$WS/inbox" | grep -q "Fresh install works"
+
+      - if: failure()
+        run: |
+          docker compose logs --tail 200 || true
+          docker logs fake-model || true
+          docker compose ps -a || true
