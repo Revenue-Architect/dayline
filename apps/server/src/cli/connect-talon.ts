@@ -9,7 +9,7 @@
  * `bun` runs the copy the entrypoint put at /data/dayline-mcp.mjs. WIRE_SHIM_COMMAND and WIRE_SHIM_PATH
  * override them; WIRE_OPENAI_BASE_URL (or DAYLINE_MODEL_BASE_URL) sets Talon's OpenAI-compatible endpoint.
  */
-import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createPool } from "../db/pool.js";
@@ -52,6 +52,7 @@ export async function connectTalon(home: string, mcpUrl: string, env: NodeJS.Pro
     // In compose Talon reads the endpoint from TALON_AGENTS_URL on every start; a copy here would outlive a later change.
     const baseUrl = env.WIRE_OPENAI_BASE_URL || (inCompose ? undefined : env.DAYLINE_MODEL_BASE_URL);
     if (baseUrl) cfg.openaiBaseUrl = baseUrl;
+    else if (inCompose) delete cfg.openaiBaseUrl;
     // Talon's hourly heartbeat runs whether or not there is work (100-175K tokens a run on staging); Dayline wakes
     // the agent when something changes. It stays switchable on the Agent screen.
     if (cfg.heartbeat === undefined) cfg.heartbeat = false;
@@ -86,8 +87,15 @@ function installIdentity(home: string) {
 export async function autoConnectTalon(home: string, mcpUrl: string, workspaceId: string, env: NodeJS.ProcessEnv = process.env) {
   const cfgPath = join(home, "config.json");
   if (!existsSync(cfgPath)) return "no-talon" as const;
-  const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as { plugins?: { name?: string }[] };
-  if (Array.isArray(cfg.plugins) && cfg.plugins.some((p) => p.name === "dayline")) return "connected" as const;
+  const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as { plugins?: { name?: string }[]; openaiBaseUrl?: string };
+  const connected = Array.isArray(cfg.plugins) && cfg.plugins.some((p) => p.name === "dayline");
+  // Connected and Talon has started since (its pid file is newer than the last connect's backup): done. Otherwise
+  // the restart didn't happen, or an older Dayline copied the endpoint into config.json, where it would outlive
+  // clearing it in .env: fix what's needed and restart Talon again.
+  const mtime = (f: string) => { try { return statSync(join(home, f)).mtimeMs; } catch { return 0; } };
+  const lastConnect = Math.max(0, ...readdirSync(home).filter((f) => f.startsWith("config.json.bak-") && f.endsWith("-dayline")).map(mtime));
+  const staleUrl = !!env.DAYLINE_TALON_DATA && !!cfg.openaiBaseUrl;
+  if (connected && !staleUrl && mtime("talon.pid") > lastConnect) return "connected" as const;
   // Talon's gateway port is in its pid file and its bearer token in keys/ (talon src/cli/daemon-api.ts). Both
   // are read before the config changes, so a Talon that can't be restarted yet is retried on the next start.
   let port: number | undefined;
@@ -97,7 +105,7 @@ export async function autoConnectTalon(home: string, mcpUrl: string, workspaceId
   }
   if (!port) throw new Error("Talon's gateway hasn't started");
   const token = readFileSync(join(home, "keys", "gateway-token"), "utf8").trim();
-  await connectTalon(home, mcpUrl, env, workspaceId);
+  if (!connected || staleUrl) await connectTalon(home, mcpUrl, env, workspaceId);
   const res = await fetch(`http://127.0.0.1:${port}/shutdown`, {
     method: "POST", body: "{}", signal: AbortSignal.timeout(15_000),
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },

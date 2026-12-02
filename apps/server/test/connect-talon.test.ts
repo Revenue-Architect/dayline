@@ -1,5 +1,5 @@
 import { describe, it, expect, inject } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -62,9 +62,19 @@ describe("connect-talon", () => {
       expect(await autoConnectTalon(home, "http://127.0.0.1:4400/mcp", ws, env)).toBe("restarted");
       expect(calls).toEqual([{ url: "/shutdown", auth: "Bearer gw-token" }]);
       expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).plugins.map((p: { name: string }) => p.name)).toEqual(["dayline"]);
-      // The next start finds the plugin and leaves Talon alone.
+      // Until Talon has restarted, a retry asks again (without reconnecting); once it has, Talon is left alone.
+      const tokens = JSON.parse(readFileSync(join(home, "config.json"), "utf8")).plugins[0].env.DAYLINE_MCP_TOKEN;
+      expect(await autoConnectTalon(home, "http://127.0.0.1:4400/mcp", ws, env)).toBe("restarted");
+      expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).plugins[0].env.DAYLINE_MCP_TOKEN).toBe(tokens);
+      const later = new Date(Date.now() + 5_000);
+      utimesSync(join(home, "talon.pid"), later, later);
       expect(await autoConnectTalon(home, "http://127.0.0.1:4400/mcp", ws, env)).toBe("connected");
-      expect(calls).toHaveLength(1);
+      expect(calls).toHaveLength(2);
+      // An endpoint an older Dayline copied into config.json is removed (compose passes it as TALON_AGENTS_URL).
+      const cfg = JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
+      writeFileSync(join(home, "config.json"), JSON.stringify({ ...cfg, openaiBaseUrl: "https://old.example.test/v1" }));
+      expect(await autoConnectTalon(home, "http://127.0.0.1:4400/mcp", ws, env)).toBe("restarted");
+      expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).openaiBaseUrl).toBeUndefined();
       expect(await autoConnectTalon(join(home, "missing"), "http://127.0.0.1:4400/mcp", ws, env)).toBe("no-talon");
     } finally { gw.close(); }
   });

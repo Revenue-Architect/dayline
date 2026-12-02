@@ -151,7 +151,7 @@ export function ChatPane({ compact = false, context, contextReset = 0, sessionId
   const [below, setBelow] = useState(false);
   const toBottom = (smooth = false) => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" }); pinned.current = true; setBelow(false); };
   const onScroll = () => { const el = scroller.current; if (!el) return; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; setBelow(!pinned.current); }; // away from the end: a way back (a11y QA)
-  useEffect(() => { if (pinned.current) toBottom(); else setBelow(true); }, [history.data, live?.text, live?.reasoning, live?.tools.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (pinned.current) toBottom(); else setBelow(true); }, [history.data, live?.text, live?.reasoning, live?.tools.length, live?.failed]); // eslint-disable-line react-hooks/exhaustive-deps
   // Another chat, or the reader's own message: start from the bottom.
   useEffect(() => { pinned.current = true; toBottom(); }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -318,7 +318,7 @@ export function ChatPane({ compact = false, context, contextReset = 0, sessionId
               {live.failed ? (
                 <Alert variant="error" className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="min-w-0 flex-1">{live.failed}</span>
-                  {lastAsk && <Button size="sm" onClick={() => { pinned.current = true; send.mutate({ t: lastAsk, att: [] }); }}><RotateCcw size={14} aria-hidden />Try again</Button>}
+                  {lastAsk && <Button size="sm" disabled={send.isPending} onClick={() => { pinned.current = true; send.mutate({ t: lastAsk, att: [] }); }}><RotateCcw size={14} aria-hidden />Try again</Button>}
                 </Alert>
               ) : (live.text || !live.reasoning) && (
                 <div className="bubble">{live.text ? <ChatText text={live.text} streaming={live.streaming} /> : <span className="typing">Thinking…</span>}</div>

@@ -122,7 +122,7 @@ describe("TalonAdapter", () => {
     expect(got.find((e) => e.t === "turn.tool")).toMatchObject({ name: "inbox_publish", phase: "start" });
     // A model error ends the turn with its message, and Talon's turn_end after it isn't reported as ok.
     got.length = 0;
-    for (const ev of [{ kind: "turn_start", chatId: "d_2" }, { kind: "error", chatId: "d_2", message: "401 Incorrect API key provided" }, { kind: "turn_end", chatId: "d_2" }])
+    for (const ev of [{ kind: "turn_start", chatId: "d_2" }, { kind: "error", chatId: "d_2", message: "401 Incorrect API key provided" }, { kind: "error", chatId: "d_2", message: "401 Incorrect API key provided" }, { kind: "turn_end", chatId: "d_2" }])
       sse!.write(`data: ${JSON.stringify(ev)}\n\n`);
     await new Promise((r) => setTimeout(r, 150));
     expect(got.filter((e) => e.t === "turn.ended")).toEqual([{ t: "turn.ended", session: "d_2", turn: null, status: "error", error: "401 Incorrect API key provided" }]);

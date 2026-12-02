@@ -24,9 +24,7 @@ RUN pnpm --filter @dayline/web exec vite build && pnpm --filter @dayline/web exe
 
 # ---- run
 FROM build AS run
-ARG DAYLINE_VERSION=0.1.0-dev
-ENV DAYLINE_VERSION=${DAYLINE_VERSION} \
-    NODE_ENV=production \
+ENV NODE_ENV=production \
     DAYLINE_HOST=0.0.0.0 \
     DAYLINE_PORT=4400 \
     DAYLINE_WEB_DIST=/app/apps/web/dist
@@ -44,6 +42,9 @@ RUN set -eux; \
     mkdir -p /backups; \
     chmod +x /app/deploy/entrypoint.sh; \
     chown -R node:node /app/apps/web/dist /backups
+# Last, so a new version doesn't rebuild the layers above.
+ARG DAYLINE_VERSION=0.1.0-dev
+ENV DAYLINE_VERSION=${DAYLINE_VERSION}
 USER node
 WORKDIR /app/apps/server
 EXPOSE 4400

@@ -189,7 +189,8 @@ export class TalonAdapter implements RuntimeAdapter {
     // Our own credential outlives restarts; only the shared token and the address come from the file.
     const own = !!this.cfg.token?.startsWith("tdc1.") && this.cfg.token !== d.token;
     this.cfg = { ...this.cfg, sharedToken: d.token, token: own ? this.cfg.token : d.token, baseUrl: this.cfg.fixedUrl ? this.cfg.baseUrl : d.baseUrl };
-    if (d.fingerprint && d.fingerprint !== this.cfg.fingerprint) { this.cfg.fingerprint = d.fingerprint; this.f = talonFetch(d.fingerprint); }
+    const pin = this.cfg.baseUrl.startsWith("https:") ? d.fingerprint ?? null : null;
+    if (pin !== (this.cfg.fingerprint ?? null)) { this.cfg.fingerprint = pin; this.f = talonFetch(pin); }
   }
 
   private async whoami(token: string): Promise<WhoAmI | null> {
@@ -510,15 +511,15 @@ export class TalonAdapter implements RuntimeAdapter {
   private onBridgeEvent(ev: { kind: string; chatId?: string; [k: string]: unknown }) {
     const s = ev.chatId ?? "";
     switch (ev.kind) {
-      case "hello": this.emit({ t: "replay.gap", session: "*" }); break; // reconnect: reconcile open chats
-      case "turn_start": this.emit({ t: "turn.started", session: s, turn: null }); break;
+      case "hello": this.failedTurns.clear(); this.emit({ t: "replay.gap", session: "*" }); break; // reconnect: reconcile open chats
+      case "turn_start": this.failedTurns.delete(s); this.emit({ t: "turn.started", session: s, turn: null }); break;
       case "delta": this.emit({ t: "turn.delta", session: s, turn: null, text: String(ev.text ?? "") }); break;
       case "reasoning": this.emit({ t: "turn.reasoning", session: s, turn: null, text: String(ev.text ?? "") }); break;
       case "tool": this.emit({ t: "turn.tool", session: s, turn: null, phase: ev.error ? "error" : ev.phase === "result" ? "end" : "start", toolId: String(ev.id), name: String(ev.name), input: ev.input, output: ev.output ?? ev.error }); break;
       // Talon sends `error` (the model's message: a wrong key, model id or endpoint) and then `turn_end` for the same
       // turn; the error ends it, so the turn_end after it is dropped rather than reported as ok.
       case "turn_end": if (!this.failedTurns.delete(s)) this.emit({ t: "turn.ended", session: s, turn: null, status: "ok", usage: ev.usage as Record<string, number> | undefined }); break;
-      case "error": this.failedTurns.add(s); this.emit({ t: "turn.ended", session: s, turn: null, status: "error", error: typeof ev.message === "string" && ev.message ? ev.message : undefined }); break;
+      case "error": if (this.failedTurns.has(s)) break; this.failedTurns.add(s); this.emit({ t: "turn.ended", session: s, turn: null, status: "error", error: typeof ev.message === "string" && ev.message ? ev.message : undefined }); break;
       case "message": {
         const m = ev.message as ClientMessage | undefined;
         if (m) this.emit({ t: "message", session: m.chatId, messageId: String(m.id), role: m.role, text: stripContext(m.text), proactive: false });
