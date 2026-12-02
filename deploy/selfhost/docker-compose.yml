@@ -45,8 +45,10 @@ services:
       - backups:/backups
 
   talon:
-    # Upstream Talon at a pinned tag, unpatched (ADR-013), published beside Dayline's image for amd64 and arm64.
-    image: ${DAYLINE_TALON_IMAGE:-ghcr.io/revenue-architect/dayline:talon-5.40.1}
+    # Upstream Talon's own image at a pinned version, unpatched (ADR-013). Talon publishes it for amd64;
+    # an arm64 host runs it under emulation (Docker Desktop does this by itself).
+    image: ${DAYLINE_TALON_IMAGE:-ghcr.io/thefalconry/talon:5.40.1}
+    platform: linux/amd64
     restart: unless-stopped
     network_mode: "service:net"
     environment:

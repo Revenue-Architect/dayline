@@ -36,7 +36,7 @@ jobs:
           sed -i "s|^DAYLINE_DOMAIN=.*|DAYLINE_DOMAIN=localhost|" .env
           sed -i "s|^COMPOSE_PROFILES=.*|COMPOSE_PROFILES=https|" .env
 
-      - name: Compose up (Dayline built from this commit, Talon from its pinned tag)
+      - name: Compose up (Dayline built from this commit, Talon's pinned image)
         run: docker compose -f docker-compose.yml -f build.yml up -d --build
 
       - name: Setup code in the log
