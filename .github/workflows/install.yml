@@ -4,7 +4,7 @@ name: Install
 # log, the owner created with it, setup closed, Talon connected, and the password reset command.
 on:
   push:
-    branches: [master]
+    branches: [master, main]
     paths: ["Dockerfile", ".dockerignore", "deploy/**", "apps/**", "packages/**", "pnpm-lock.yaml", ".github/workflows/install.yml"]
   workflow_dispatch:
 
