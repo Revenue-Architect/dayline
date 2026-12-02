@@ -68,6 +68,11 @@ export function useLiveTurn(sessionId: string | null): LiveTurn | null {
   return sessionId ? state.get(sessionId) ?? null : null;
 }
 
+/** Is any agent turn streaming, in any conversation? */
+export function useAnyTurnLive(): boolean {
+  return useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb); }, () => [...state.values()].some((t) => t.streaming));
+}
+
 export function useTurnCount(sessionId: string | null): number {
   useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb); }, () => version);
   return sessionId ? turnCounts.get(sessionId) ?? 0 : 0;

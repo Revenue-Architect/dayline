@@ -50,15 +50,23 @@ async function main() {
   // M3a: approved proposals go to the runtime (spec §6.2).
   const dispatch = proposalDispatcher(inbox, runtimes);
   inbox.setDispatcher(dispatch);
-  runtimes.onTurnEnded = (ws, ref, status) => void inbox.turnEnded(ws, ref, status).catch((e) => log.warn("turn end settle failed", { err: String(e) }));
   const calendar = new CalendarService(db, secrets, inbox, cfg.DAYLINE_PUBLIC_URL);
   const mcpApps = new McpApps(db, secrets);
-  const waker = new Waker(db, runtimes);
-  // Every module operation, after commit: tell the browsers, and maybe wake the agent (architecture §D.8).
+  const waker = new Waker(db, runtimes, undefined, hub);
+  await waker.closeStale();
+  notifier.onFinished = (ws, task) => waker.announce(ws, task);
+  runtimes.onTurnEnded = (ws, ref, status) => {
+    void inbox.turnEnded(ws, ref, status).catch((e) => log.warn("turn end settle failed", { err: String(e) }));
+    waker.onTurn(ws, ref, "ended", status);
+  };
+  runtimes.onTurnStarted = (ws, session) => waker.onTurn(ws, session, "started");
+  runtimes.onStreamBack = (ws) => waker.onReconnect(ws);
+  runtimes.onUp = (ws) => void waker.recover(ws).catch((e) => log.warn("handover recovery failed", { err: String(e) }));
+  // Every module operation, after commit: tell the browsers, and maybe start the agent (architecture §D.8).
   // The Inbox's own `card.upserted` already refreshes the web, so its changes are not sent twice.
   const platform = createPlatform(db, inbox, (ws, module, change, actor) => {
     if (module !== "inbox") hub.publish({ type: "entity.changed", workspaceId: ws, data: { module, ref: change.ref, verb: change.verb } });
-    void waker.consider(ws, module, change.verb, actor).catch((e) => log.warn("wake check failed", { err: String(e) }));
+    void waker.consider(ws, module, change.verb, actor, change.ref).catch((e) => log.warn("wake check failed", { err: String(e) }));
   }, calendar, mcpApps);
   let ticks = 0;
   const sweep = setInterval(() => {

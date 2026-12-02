@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ActivityEntry, RuntimeAdapter } from "@dayline/contracts";
+import { EntityRef, type ActivityEntry, type AgentRunInfo, type RuntimeAdapter } from "@dayline/contracts";
 import { AppError } from "../../core/errors.js";
 import { requireAdmin, runtimeOf, type App, type Deps } from "../context.js";
 import { isAdmin } from "../../core/workspace.js";
@@ -43,6 +43,17 @@ export function registerRuntime(w: App, d: Deps) {
     return m as NonNullable<RuntimeAdapter[K]>;
   };
   const settle = <T>(p: Promise<T> | undefined) => (p ? p.then((v) => v, () => undefined) : Promise.resolve(undefined));
+
+  /** What the agent is working on now, and what its last run for one record linked to it (ADR-060). */
+  w.get("/agent/run", async (c) => {
+    const scope = c.get("scope");
+    const { ref } = z.object({ ref: EntityRef.optional() }).parse(c.req.query());
+    const live = await d.db.query<{ refs: string[] }>("select refs from agent_runs where workspace_id=$1 and ended_at is null", [scope.workspaceId]);
+    const row = ref ? (await d.db.query<{ ended_at: string; made: Record<string, string[]> }>(
+      "select ended_at, made from agent_runs where workspace_id=$1 and refs @> array[$2::text] and ended_at is not null order by started_at desc limit 1", [scope.workspaceId, ref])).rows[0] : undefined;
+    const made = row ? (await Promise.all((row.made[ref!] ?? []).map((x) => d.platform.links.resolve(d.db, scope.workspaceId, x).catch(() => null)))).flatMap((i) => (i ? [{ ref: i.ref, title: i.title }] : [])) : [];
+    return c.json({ working: [...new Set(live.rows.flatMap((r) => r.refs))], last: row ? { endedAt: row.ended_at, made } : null } satisfies AgentRunInfo);
+  });
 
   /** The overview in one read: each part that fails is left out, not an error for the whole (spec §3.1). */
   w.get("/agent/status", async (c) => {

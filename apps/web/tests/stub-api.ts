@@ -104,6 +104,7 @@ export async function stubApi(
       calls.push({ method: "POST", path, body: req.postDataJSON() });
       return route.fulfill({ json: { configured: true, type: "talon", health: { state: "up", latencyMs: 9, version: "bridge-v1" }, connection: { mode: "paired", baseUrl: "https://laptop.example.ts.net:19880", credential: "device", deviceId: "dayline-ws1", fingerprint: "ab".repeat(32), refused: false } } });
     }
+    if (path.endsWith("/agent/run")) return route.fulfill({ json: { working: [], last: null } });
     if (path.endsWith("/agent/profile")) return route.fulfill({ json: { profile: { type: "talon", name: "Talon", backend: "openai-agents", model: "deepseek-flash" } } });
     if (path.endsWith("/ws1/health")) return route.fulfill({ json: { version: "0.1.0-test", migrations: { latest: "0005_card_notified.sql", count: 5 }, runtime: opts.agent ? { type: "talon", label: "Talon", status: "connected", compatibility: "untested", detected_version: "bridge-v1", bridge_protocol: 1, last_error: null, health: { state: "up", latencyMs: 5, version: "bridge-v1" } } : null } });
     if (path.endsWith("/mcp-tokens") && req.method() === "GET") return route.fulfill({ json: { tokens: [] } });

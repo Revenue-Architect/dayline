@@ -33,6 +33,7 @@
   --color-shell-muted: var(--dl-shell-muted);
   --color-panel: var(--dl-panel);
   --color-panel-sunk: var(--dl-panel-sunk);
+  --color-well: var(--dl-well);
   --color-line: var(--dl-line);
   --color-line-strong: var(--dl-line-strong);
   --color-field-line: var(--dl-field-line);

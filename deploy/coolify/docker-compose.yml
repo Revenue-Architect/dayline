@@ -1,0 +1,99 @@
+# Dayline on Coolify, https on your own tailnet: Dayline beside Talon, with its own PostgreSQL. One stack, nothing
+# shared with other apps. For a plain Docker host use deploy/selfhost instead.
+#
+# In Coolify: a Docker Compose app from this repository, base directory "/", compose file
+# "/deploy/coolify/docker-compose.yml". Set the ${...} variables there. From a checkout instead:
+#   docker compose --project-directory . -f deploy/coolify/docker-compose.yml up -d
+#
+# After the first start, once: give Talon Dayline's tools, from the dayline container's terminal, then restart the stack.
+#   node --import tsx src/cli/connect-talon.ts
+#
+# Why it is shaped like this: Dayline shares Talon's network namespace (network_mode: service:talon),
+# so Dayline reaches Talon's bridge and gateway on 127.0.0.1 exactly as on a laptop, and Talon's
+# self-signed bridge certificate (for 127.0.0.1) is valid. Dayline mounts Talon's data volume to find
+# the bridge token and certificate, and to hand Talon the MCP shim, which Talon runs and points at
+# http://127.0.0.1:4400/mcp. Because of the shared namespace, the web address (port 4400) is attached to
+# the talon service in Coolify, and Dayline reaches PostgreSQL as "postgres" through Talon's network.
+
+services:
+  dayline:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      talon: { condition: service_started }
+    environment:
+      DATABASE_URL: postgres://dayline:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/dayline
+      DAYLINE_MASTER_KEY: ${DAYLINE_MASTER_KEY:?set DAYLINE_MASTER_KEY (base64 of 32 random bytes)}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+      DAYLINE_PUBLIC_URL: ${DAYLINE_PUBLIC_URL:?set DAYLINE_PUBLIC_URL (the https address people open)}
+      # Optional: without them the first visit creates the owner with the setup code in the log.
+      DAYLINE_OWNER_EMAIL: ${DAYLINE_OWNER_EMAIL:-}
+      DAYLINE_OWNER_PASSWORD: ${DAYLINE_OWNER_PASSWORD:-}
+      DAYLINE_WORKSPACE_NAME: ${DAYLINE_WORKSPACE_NAME:-Personal}
+      DAYLINE_TIMEZONE: ${DAYLINE_TIMEZONE:-America/Toronto}
+      DAYLINE_TALON_HOME: /talon-data/.talon
+      DAYLINE_TALON_DATA: /talon-data
+      DAYLINE_BACKUP_DIR: /backups
+    network_mode: "service:talon"
+    volumes:
+      - talon-data:/talon-data
+      - backups:/backups
+
+  talon:
+    # Upstream Talon at a pinned tag, unpatched (ADR-013). Its own Dockerfile; HOME=/data holds everything.
+    build:
+      context: https://github.com/thefalconry/talon.git#v5.40.1
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      # First boot only (Talon's seed-config): the native bridge, the OpenAI-compatible backend.
+      TALON_FRONTEND: native
+      TALON_BACKEND: openai-agents
+      TALON_MODEL: ${TALON_MODEL:-deepseek-flash}
+      # The model key for the OpenAI-compatible endpoint. Never committed. Without it Dayline
+      # works and chat answers with the runtime's error.
+      TALON_AGENTS_KEY: ${TALON_AGENTS_KEY:-}
+    expose:
+      - "4400" # Dayline, in this service's network namespace
+    volumes:
+      - talon-data:/data
+
+  tailscale:
+    # https for the tailnet with no change to the host: its own tailnet node (TS_HOSTNAME), automatic
+    # certificates, and `tailscale serve` proxying https to Dayline on 127.0.0.1:4400 (shared namespace).
+    # Set up once after the first start: `tailscale serve --bg --https=443 http://127.0.0.1:4400`; the
+    # setting persists in its state volume. Without TS_AUTHKEY it idles, waiting to be signed in.
+    image: tailscale/tailscale:v1.104.7
+    network_mode: "service:talon"
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_HOSTNAME:-dayline}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+    volumes:
+      - ts-state:/var/lib/tailscale
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dayline
+      POSTGRES_DB: dayline
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dayline -d dayline"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  talon-data:
+  pg-data:
+  ts-state:
+  backups:

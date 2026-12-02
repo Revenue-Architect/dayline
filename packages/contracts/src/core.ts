@@ -18,8 +18,10 @@ export interface ModuleManifest {
   entities: { type: string; title: string }[];
   /** Change-feed verbs this module writes, as `<module>.<type>.<what>`. */
   events: string[];
-  /** Verbs the person can ask to wake the agent for (Settings → Modules). Agent-authored changes never wake. */
+  /** Verbs the person can ask the agent to start on by itself (Settings → Your agent). Agent-authored changes never start it. */
   wakeOn?: string[];
+  /** Verbs that always start the agent: the person gave it something to do (ADR-060). No setting. */
+  startOn?: string[];
 }
 
 /** A module as the web sees it for one workspace. */

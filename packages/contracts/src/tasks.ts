@@ -8,8 +8,8 @@ export const tasksManifest: ModuleManifest = {
   dependsOn: [],
   entities: [{ type: "tasks:task", title: "Task" }],
   events: ["tasks.task.created", "tasks.task.updated", "tasks.task.completed", "tasks.task.assigned", "tasks.task.deleted", "tasks.task.restored"],
-  // A person giving a task to the agent wakes it, when wake is on for Tasks (ADR-038).
-  wakeOn: ["tasks.task.assigned"],
+  // A person giving a task to the agent always starts it (ADR-060).
+  startOn: ["tasks.task.assigned"],
 };
 
 export const TaskStatus = z.enum(["open", "done", "cancelled"]);
@@ -18,6 +18,16 @@ export const TaskAssignee = z.enum(["person", "agent"]);
 /** Task priority: 1 is highest, 3 is lowest. */
 export const TaskPriority = z.number().int().min(1).max(3);
 export const TaskTag = RecordTag;
+/**
+ * Where a task given to the agent stands (ADR-060), worked out from the assignment, the agent's runs and its writes:
+ * - `waiting`: a person handed it over and no run has covered it yet;
+ * - `held`: it is the agent's, and nothing is running or about to;
+ * - `working`: a run that covers it is live;
+ * - `paused`: the run ended, the task is open and the agent wrote to it;
+ * - `stopped`: the run failed, or ended without touching it;
+ * - `done`: the agent finished it, in `seconds`, with its report card when there is one.
+ */
+export interface TaskAgentState { state: "waiting" | "held" | "working" | "paused" | "stopped" | "done"; seconds: number | null; cardId: string | null }
 export interface Task {
   id: string; ref: string; title: string; notes: string | null; dueAt: string | null;
   /** Due on a date with no time: dueAt is the start of that day in the workspace's time zone. */
@@ -34,6 +44,8 @@ export interface Task {
   waitingOn: string | null;
   /** Tasks that must finish first, and whether any of them is still open. */
   blockedBy: { id: string; title: string; done: boolean }[]; blocked: boolean;
+  /** Only for a person reading a task that is the agent's. */
+  agent?: TaskAgentState;
   version: number; createdBy: string; createdAt: string; updatedAt: string; completedAt: string | null;
 }
 export const TaskCreateInput = z.object({
@@ -128,11 +140,15 @@ export const TaskRestoreInput = z.object({
   idempotency_key: IdempotencyKey.optional(),
 });
 
+/** Start the agent on a task it already has ("Try again", "Continue"). */
+export const TaskStartAgentInput = z.object({ task_id: z.string().min(1).max(64), idempotency_key: IdempotencyKey.optional() });
+
 /** Tasks' operations: wire input (what a caller sends) and result (C1). */
 export interface TasksOps {
   tasks_create: { input: z.input<typeof TaskCreateInput>; output: { task: Task } };
   tasks_update: { input: z.input<typeof TaskUpdateInput>; output: { task: Task; next_task?: Task } };
   tasks_delete: { input: z.input<typeof TaskDeleteInput>; output: { task: Task } };
   tasks_restore: { input: z.input<typeof TaskRestoreInput>; output: { task: Task } };
+  tasks_start_agent: { input: z.input<typeof TaskStartAgentInput>; output: { task: Task } };
   tasks_list: { input: z.input<typeof TaskListInput>; output: { tasks: Task[] } };
 }

@@ -93,7 +93,7 @@ test("frame and workspace: the Assistant is dark with the workspace; the top bar
 
 test("the Notes editor follows the theme", async ({ page }) => {
   await stubApi(page, []);
-  const note: Note = { id: "n1", ref: "notes:note:n1", title: "Plan", body: "# Plan\n\n- one\n", version: 1, createdBy: "agent:talon", createdAt: now, updatedAt: now, deletedAt: null };
+  const note: Note = { id: "n1", ref: "notes:note:n1", title: "Plan", body: "# Plan\n\n- one\n", version: 1, createdBy: "human:u1", createdAt: now, updatedAt: now, deletedAt: null };
   await page.route("**/ops/notes_list", (r) => opReply(r, "notes_list", { notes: [note] }));
   await page.route("**/ops/workspace_get_context", (r) => opReply(r, "workspace_get_context", { ref: note.ref, found: true, title: note.title, summary: null, record: note, linked: [] }));
   await page.emulateMedia({ colorScheme: "dark" });

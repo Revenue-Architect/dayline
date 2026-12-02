@@ -595,7 +595,7 @@ test.describe("desktop", () => {
     await expect(taskCard.getByLabel("Task", { exact: true })).toBeFocused();
     await taskCard.getByLabel("Task", { exact: true }).fill("Send Dana the migration timeline");
     await taskCard.getByRole("switch", { name: "Give it to my agent" }).click();
-    await taskCard.getByRole("button", { name: "Save" }).click();
+    await taskCard.getByRole("button", { name: "Give to agent" }).click();
     await expect(taskCard).toBeHidden();
     const save = calls.find((c) => c.path.endsWith("/ops/tasks_update"));
     expect(save?.body).toMatchObject({ task_id: "tsk_1", expected_version: 3, title: "Send Dana the migration timeline", assignee: "agent" });

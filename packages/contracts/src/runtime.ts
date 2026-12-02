@@ -95,8 +95,11 @@ export interface RuntimeAdapter {
   /** Full-text search across the runtime's conversations. */
   searchMessages?(q: string): Promise<MessageHit[]>;
   mcp: { manualInstructions(endpoint: { url: string; token: string }): string; reload?(): Promise<void> };
-  /** One short, fixed turn that tells the agent to look at workspace_changes (architecture §D.8). Best effort, never retried. */
-  wake?(text: string): Promise<void>;
+  /**
+   * One short, fixed turn that tells the agent to look at workspace_changes (architecture §D.8). Says which conversation
+   * it used, so its turn events can be told apart; a runtime that can't say leaves it out.
+   */
+  wake?(text: string): Promise<{ session: string } | void>;
   /** FR-AG-1 (capability `profile`, op `get`): who the agent is and what it runs on. */
   profile?: { get(): Promise<AgentProfile> };
   /** Where the connection points and which credential it holds, for the Agent screen. Never the secret. */
@@ -124,6 +127,13 @@ export interface AgentRun {
   id: string; kind: "heartbeat" | "cron" | "dream"; label: string; startedAt: string; endedAt?: string;
   status: "running" | "ok" | "failed"; error?: string; transcript?: string;
 }
+
+/** A run Dayline started for a person's changes (ADR-060): live, over, or waiting because the agent can't be reached. */
+export type AgentRunState = "working" | "ended" | "offline";
+/** A task a person handed over that the agent finished in the run, and the card with the result. */
+export interface FinishedTask { ref: string; title: string; /** When it was completed: a task done again is a new finish. */ at: string; cardId: string | null }
+/** `GET /agent/run?ref=`: what is live now, and what the last run that covered `ref` linked to it. */
+export interface AgentRunInfo { working: string[]; last: { endedAt: string; made: { ref: string; title: string }[] } | null }
 
 export interface AgentProfile { type: string; name?: string; backend?: string; model?: string }
 export interface ConnectionInfo { mode: "local" | "paired"; baseUrl: string; credential: "open" | "shared" | "device" | null; deviceId: string | null; fingerprint: string | null; refused: boolean }

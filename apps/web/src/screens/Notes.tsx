@@ -3,7 +3,7 @@ import { firstPlainLine } from "../lib/plain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { hrefOf } from "../genui/href";
-import { ArrowLeft, CalendarDays, FileText, FolderOpen, Inbox as InboxIcon, Link2, ListChecks, Pencil, RotateCcw, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeft, Bot, CalendarDays, FileText, FolderOpen, Inbox as InboxIcon, Link2, ListChecks, Pencil, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import type { LinkedRecord, Note, Task } from "@dayline/contracts";
 import {
   Alert, Button, EmptyState, Field, Input, Kbd, MenuItem, MenuLabel, MorphPopover, SectionTitle, Separator, Textarea,
@@ -13,13 +13,14 @@ import { api, ApiError } from "../lib/api";
 import { newKey } from "../lib/key";
 import { trashedToast } from "../lib/created";
 import { confirmDiscard, setDraft } from "../lib/drafts";
-import { relative } from "../lib/time";
+import { relative, whenText } from "../lib/time";
 import { useSession } from "../lib/session";
 import { useModules } from "../lib/modules";
 import { contextOf, linkedOf, recordOf } from "../lib/context";
 import { TaskRow } from "../components/TaskRow";
 import { ConfirmButton } from "../components/ConfirmButton";
-import { MarkdownText } from "../genui/Body";
+import { SectionedMarkdown } from "../genui/Body";
+import { AgentRunLine } from "../components/AgentState";
 import { NewMenu } from "../components/NewMenu";
 import { LinkPicker, kindMeta } from "../components/LinkPicker";
 import { RecordActivityPanel, RecordAgentActions } from "../components/RecordAssist";
@@ -219,7 +220,7 @@ export function NotesScreen() {
                       <div className="font-medium text-ink-muted line-through [overflow-wrap:anywhere]">{n.title}</div>
                       <div className="truncate text-[12.5px] text-ink-faint">
                         {n.deletedAt ? `Deleted ${relative(n.deletedAt)} · ` : ""}
-                        {firstPlainLine(n.body) || "Empty"}
+                        {firstPlainLine(n.body, n.title) || "Empty"}
                       </div>
                     </div>
                     <Button size="sm" disabled={restore.isPending} onClick={() => restore.mutate(n)}>
@@ -253,7 +254,7 @@ export function NotesScreen() {
                         <button aria-current={selected?.id === n.id || undefined} className={listCardClass({ selected: selected?.id === n.id, className: "grid-cols-[1fr_auto]" })} onClick={() => nav({ search: { note: n.id }, replace: true })}>
                           <span className="truncate font-semibold">{n.title}</span>
                           <span data-row-meta className="text-xs text-ink-faint">{relative(n.updatedAt)}</span>
-                          <span data-row-meta className="col-span-2 truncate text-[12.5px] text-ink-faint">{firstPlainLine(n.body) || `Empty note · made ${new Date(n.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`}</span>
+                          <span data-row-meta className="col-span-2 truncate text-[12.5px] text-ink-faint">{firstPlainLine(n.body, n.title) || `Empty note · made ${new Date(n.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`}</span>
                         </button>
                       </div>
                     ))}
@@ -316,6 +317,10 @@ function NoteEditor({ note, onDeleted }: { note: Note; onDeleted: () => void }) 
   // Markdown means (D5): then it opens to read, drawn as Markdown, with "Edit as text" for the source.
   const [mode, setMode] = useState<"rich" | "text">("rich");
   const [editing, setEditing] = useState(false);
+  // A note the agent wrote opens to read, drawn in sections, with Edit one click away; the person's own open in the
+  // editor as before (ADR-061).
+  const byAgent = note.createdBy.startsWith("agent:");
+  const [reading, setReading] = useState(byAgent);
   // Bumped when a newer clean version is taken, so the editor reloads it (and checks it again).
   const [loadKey, setLoadKey] = useState(0);
   // The version the local edits started from. Edits are compared with it and saved against it, so a
@@ -344,7 +349,7 @@ function NoteEditor({ note, onDeleted }: { note: Note; onDeleted: () => void }) 
   // change event can arrive first and would replace an edit made since (an undo, say; Codex review 2026-11-29).
   useEffect(() => {
     if (save.isPending) return;
-    if (note.version > base.version && !dirty) { setTitle(note.title); setBody(note.body); setBase(note); setMode("rich"); setEditing(false); setLoadKey((k) => k + 1); }
+    if (note.version > base.version && !dirty) { setTitle(note.title); setBody(note.body); setBase(note); setMode("rich"); setEditing(false); setReading(byAgent); setLoadKey((k) => k + 1); }
   }, [note.version, dirty, save.isPending]);
   // Leaving the page (reload, close) with unsaved text asks first: saving is explicit (QA Vera, 2026-11-29).
   useEffect(() => {
@@ -433,7 +438,8 @@ function NoteEditor({ note, onDeleted }: { note: Note; onDeleted: () => void }) 
   const actions = (
     <div className="flex flex-wrap items-center gap-1.5">
       <LinkPicker from={note.ref} modules={["notes", "tasks", "inbox", "calendar", "crm", "projects", "finance"]} exclude={linkedRefs} panelId={`note-link-${note.id}`} onLinked={invalidateLinks} />
-      {mode === "text" && !editing && <Button size="sm" onClick={() => setEditing(true)}><Pencil size={14} aria-hidden />Edit as text</Button>}
+      {reading ? <Button size="sm" onClick={() => { setReading(false); setEditing(mode === "text"); }}><Pencil size={14} aria-hidden />Edit</Button>
+        : mode === "text" && !editing && <Button size="sm" onClick={() => setEditing(true)}><Pencil size={14} aria-hidden />Edit as text</Button>}
       <ConfirmButton
         label="Delete"
         align="end"
@@ -448,7 +454,8 @@ function NoteEditor({ note, onDeleted }: { note: Note; onDeleted: () => void }) 
       <Button variant="primary" data-variant="primary" disabled={!dirty || save.isPending}
         // In the editor a click on Save keeps the caret where it was, so typing carries on in the note (QA, 2026-11-29).
         onMouseDown={(e) => { if (mode === "rich") e.preventDefault(); }} onClick={() => saveNow(mode === "text")}>{save.isPending ? "Saving…" : "Save"}<Kbd>Ctrl S</Kbd></Button>
-      {mode === "text" && !dirty && body.trim() && <Button variant="ghost" onClick={() => setEditing(false)}>Done</Button>}
+      {!dirty && body.trim() && (byAgent ? <Button variant="ghost" onClick={() => { setEditing(false); setReading(true); }}>Done</Button>
+        : mode === "text" && <Button variant="ghost" onClick={() => setEditing(false)}>Done</Button>)}
       <span className="text-xs text-ink-faint" aria-live="polite">{save.isPending ? "Saving…" : dirty ? "Unsaved changes" : `Saved ${relative(note.updatedAt)}`}</span>
     </div>
   );
@@ -459,7 +466,20 @@ function NoteEditor({ note, onDeleted }: { note: Note; onDeleted: () => void }) 
       {conflict && <Alert variant="warn">This note changed while you were editing (maybe your agent). Copy your text, then reopen the note to see the latest.</Alert>}
       {save.error && !conflict && <Alert variant="error">{(save.error as Error).message}</Alert>}
       {auxErr && <Alert variant="error">{(auxErr as Error).message}</Alert>}
-      {mode === "rich" ? (
+      {reading ? (
+        <>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1.5">
+              <h2 className="m-0 text-[20px] font-bold tracking-[-0.02em] [overflow-wrap:anywhere]">{base.title}</h2>
+              <span className="inline-flex flex-wrap items-center gap-1.5 text-[12.5px] text-ink-muted"><Bot size={14} aria-hidden className="text-ink-faint" />Written by your agent · {whenText(base.updatedAt, ws.timezone)}</span>
+              <AgentRunLine refStr={note.ref} from="note" />
+            </div>
+            {actions}
+          </div>
+          {linkChips}
+          <SectionedMarkdown text={base.body} title={base.title} />
+        </>
+      ) : mode === "rich" ? (
         <>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <label className="sr-only" htmlFor="note-title">Title</label>
@@ -468,8 +488,9 @@ function NoteEditor({ note, onDeleted }: { note: Note; onDeleted: () => void }) 
             {actions}
           </div>
           <Suspense fallback={<div className="min-h-64" aria-busy="true" aria-label="Loading the editor" />}>
-            <BlockEditor key={`${note.id}:${loadKey}`} source={base.body} label={`Note: ${title.trim() || "Untitled"}`} onChange={setBody} onUnsupported={() => setMode("text")} />
+            <BlockEditor key={`${note.id}:${loadKey}`} source={base.body} label={`Note: ${title.trim() || "Untitled"}`} onChange={setBody} onUnsupported={() => { setMode("text"); if (byAgent) setEditing(true); }} />
           </Suspense>
+          <AgentRunLine refStr={note.ref} from="note" />
           {linkChips}
           {saveBar}
         </>
@@ -488,7 +509,8 @@ function NoteEditor({ note, onDeleted }: { note: Note; onDeleted: () => void }) 
             {actions}
           </div>
           <p className="m-0 text-xs text-ink-faint">This note uses Markdown the editor can't keep exactly, so it opens as text.</p>
-          <MarkdownText text={base.body} />
+          <AgentRunLine refStr={note.ref} from="note" />
+          <SectionedMarkdown text={base.body} title={base.title} />
           {linkChips}
           <span className="text-xs text-ink-faint">Saved {relative(note.updatedAt)}</span>
         </>

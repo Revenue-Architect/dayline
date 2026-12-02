@@ -18,6 +18,7 @@ import { TodayStats } from "../components/TodayStats";
 import { ViewBody, useViews } from "../components/ViewBody";
 import { TodaysWork } from "../components/TodaysWork";
 import { PREF, readPref, writePref } from "../lib/prefs";
+import { useReadyNew } from "../lib/agent-run";
 
 export function TodayScreen() {
   const { ws, live } = useSession();
@@ -26,6 +27,7 @@ export function TodayScreen() {
   const ready = useQuery({ queryKey: ["inbox", ws.id, "ready"], queryFn: () => api.inbox(ws.id, "ready") });
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 30_000 });
   const runtime = useQuery({ queryKey: ["runtime", ws.id], queryFn: () => api.runtime(ws.id), refetchInterval: 30_000 });
+  const fresh = useReadyNew();
   const { on, loading } = useModules();
   // Undated work, as the plain list (subtasks under their parent).
   const tasks = useQuery({ queryKey: ["tasks", ws.id, "today"], enabled: on("tasks"), queryFn: () => api.op(ws.id, "tasks_list", { status: "open", limit: 50 }) });
@@ -114,7 +116,7 @@ export function TodayScreen() {
       <div className="page-body">
         <div className="flex flex-col gap-[22px]">
           <WeekStrip day={day} today={today} tz={ws.timezone} onPick={goDay} hasCalendar={hasCalendar} />
-          {isToday && <DaySummary meetings={hasCalendar ? events.filter((e) => !e.allDay && Date.parse(e.end) > Date.now()).length : null} decisions={needs.data?.cards.length ?? null} overdue={dated.filter((t) => isOverdue(t.dueAt!, !!t.dueAllDay, ws.timezone)).length} />}
+          {isToday && <DaySummary meetings={hasCalendar ? events.filter((e) => !e.allDay && Date.parse(e.end) > Date.now()).length : null} decisions={needs.data?.cards.length ?? null} overdue={dated.filter((t) => isOverdue(t.dueAt!, !!t.dueAllDay, ws.timezone)).length} fresh={fresh} />}
           {deckOn && <TodaysWork cards={needCards} reading={readyAll} onList={() => showList(true)} hasAgenda={hasCalendar} />}
           {isToday && <TodayStats />}
           {hasCalendar && (
@@ -227,7 +229,7 @@ export function TodayScreen() {
  * The day in one line, with tinted counts (meetings left, decisions waiting, overdue tasks), so the page
  * answers "what's on" before any scanning. Only counts that are known and non-zero are named.
  */
-function DaySummary({ meetings, decisions, overdue }: { meetings: number | null; decisions: number | null; overdue: number }) {
+function DaySummary({ meetings, decisions, overdue, fresh }: { meetings: number | null; decisions: number | null; overdue: number; fresh: number }) {
   const chip = (n: number, one: string, many: string, tone: string) => (
     <span className={"inline-flex items-center rounded-full py-px text-[13px] font-semibold tabular-nums " + tone}>{n} {n === 1 ? one : many}</span>
   );
@@ -236,6 +238,8 @@ function DaySummary({ meetings, decisions, overdue }: { meetings: number | null;
     meetings ? chip(meetings, "meeting left", "meetings left", "text-ink") : null,
     decisions ? chip(decisions, "decision waiting", "decisions waiting", "px-2 bg-brand-wash text-brand-strong") : null,
     overdue ? chip(overdue, "overdue task", "overdue tasks", "px-2 bg-warn-wash text-warn") : null,
+    // Results that came since this device last looked at Ready (ADR-060).
+    fresh ? <Link to="/inbox" search={{ view: "ready", card: undefined }} className="rounded-full no-underline hover:underline">{chip(fresh, "new from your agent", "new from your agent", "px-2 bg-ok-wash text-ok-ink")}</Link> : null,
   ].filter(Boolean);
   if (decisions === null) return null;
   return (

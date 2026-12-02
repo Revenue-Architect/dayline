@@ -50,6 +50,12 @@ const pairs = [
   { fg: "--dl-ink-muted", bg: "--dl-panel-sunk", min: 4.5, where: "Badge neutral, Alert note, Chip, SegmentedTabs, table head" },
   { fg: "--dl-ink-faint", bg: "--dl-panel-sunk", min: 4.5, where: "Hovered .chat-item .m, hovered MenuItem provider/Kbd, hovered ghost Button" },
 
+  // Text on a section's tile (a record's body, ADR-061)
+  { fg: "--dl-ink", bg: "--dl-well", min: 4.5, where: "Section text" },
+  { fg: "--dl-ink-muted", bg: "--dl-well", min: 4.5, where: "Quote, Copy" },
+  { fg: "--dl-ink-faint", bg: "--dl-well", min: 4.5, where: "Section label, facts label, timeline detail" },
+  { fg: "--dl-ok", bg: "--dl-well", min: 3, where: "The result strip's check" },
+
   // Text on line (active/hover highlight)
   { fg: "--dl-ink", bg: "--dl-line", min: 4.5, where: "Active slash command name, hovered chips/links" },
   { fg: "--dl-ink-muted", bg: "--dl-line", min: 4.5, where: "Active slash command args and description" },

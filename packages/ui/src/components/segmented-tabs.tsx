@@ -12,7 +12,8 @@ import { cn } from "../lib/utils";
 export function SegmentedTabs<V extends string>({ value, onChange, items, label, idPrefix, panelId, className }: {
   value: V;
   onChange: (value: V) => void;
-  items: readonly { value: V; label: string }[];
+  /** `badge`: a short count after the label ("1 new"), part of the option's name. */
+  items: readonly { value: V; label: string; badge?: string }[];
   /** Accessible name of the tab list or radio group. */
   label: string;
   /** Option ids are `${idPrefix}-${value}`; give the panel `aria-labelledby` the chosen one when `panelId` is set. */
@@ -58,7 +59,7 @@ export function SegmentedTabs<V extends string>({ value, onChange, items, label,
             tabIndex={item.value === chosen ? 0 : -1}
             className="h-7 max-md:h-10 rounded-lg border-0 bg-transparent px-3 text-[13px] font-[550] text-ink-muted transition-colors duration-150 aria-selected:text-ink aria-checked:text-ink"
           >
-            {item.label}
+            {item.label}{item.badge && <span className="ml-1.5 rounded-full bg-line px-1.5 py-px text-[11.5px] font-semibold tabular-nums text-ink">{item.badge}</span>}
           </Indicator.Item>
         );
       })}

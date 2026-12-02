@@ -559,8 +559,7 @@ describe("wake (optional, opt-in) and the live-update gap", () => {
     await Promise.all([waker.consider(ws, "notes", "notes.note.created", "human:usr_test"), waker.consider(ws, "notes", "notes.note.updated", "human:usr_test")]);
     await new Promise((r) => setTimeout(r, 60));
     expect(woken).toHaveLength(2);
-    // A person giving a task to the agent wakes it too, when wake is on for Tasks.
-    await setModule(ws, "tasks", true, true);
+    // A person giving a task to the agent always starts it: there is no setting for that (ADR-060).
     await waker.consider(ws, "tasks", "tasks.task.assigned", "human:usr_test");
     await new Promise((r) => setTimeout(r, 60));
     expect(woken).toHaveLength(3);
@@ -713,8 +712,8 @@ describe("M8 full Tasks and Notes (FR-TK-2, FR-NB-3)", () => {
 
   it("soft-deletes and restores tasks (with subtasks) and notes, emits events without waking, and lists trash", async () => {
     const ws = await freshWorkspace(db);
-    expect(tasksManifest.wakeOn).not.toContain("tasks.task.deleted");
-    expect(tasksManifest.wakeOn).not.toContain("tasks.task.restored");
+    expect(tasksManifest.startOn).not.toContain("tasks.task.deleted");
+    expect(tasksManifest.startOn).not.toContain("tasks.task.restored");
     expect(notesManifest.wakeOn).not.toContain("notes.note.deleted");
     expect(notesManifest.wakeOn).not.toContain("notes.note.restored");
 

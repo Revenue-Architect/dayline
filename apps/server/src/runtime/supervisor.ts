@@ -17,7 +17,9 @@ export class RuntimeSupervisor {
 
   constructor(readonly workspaceId: string, readonly connectionId: string, readonly adapter: RuntimeAdapter, private db: Db, private hub: RealtimeHub,
     /** A turn ended: approved proposals sent in that session settle their outcome (spec §6.2 step 4). */
-    private onTurnEnded?: (workspaceId: string, session: string, status: "ok" | "error" | "interrupted" | "unknown") => void) {}
+    private onTurnEnded?: (workspaceId: string, session: string, status: "ok" | "error" | "interrupted" | "unknown") => void,
+    /** A turn started, the event stream came back (a live turn is replayed), the runtime became reachable (ADR-060). */
+    private on: { turnStarted?: (workspaceId: string, session: string) => void; streamBack?: (workspaceId: string) => void; up?: (workspaceId: string) => void } = {}) {}
 
   get health() { return this.last; }
 
@@ -37,17 +39,19 @@ export class RuntimeSupervisor {
       try { const r = await this.adapter.connect(); this.connected = true; log.info("runtime connected", { type: this.adapter.type, version: r.detectedVersion }); }
       catch (e) { log.debug("runtime connect failed", { err: String(e) }); }
     }
+    const before = this.last.state;
     this.last = await this.adapter.health();
     this.downSince = this.last.state === "down" ? (this.downSince ?? Date.now()) : null;
     await this.db.query("update runtime_connections set status=$3, last_error=$4, detected_version=coalesce($5, detected_version), capability_snapshot=coalesce(capability_snapshot, $6) where workspace_id=$1 and id=$2",
       [this.workspaceId, this.connectionId, this.last.state === "up" ? "connected" : this.last.state === "degraded" ? "degraded" : "disconnected", this.last.lastError ?? null, this.last.version, JSON.stringify(await this.adapter.describe())]).catch(() => {});
     this.hub.publish({ type: "runtime.status", workspaceId: this.workspaceId, data: { state: this.last.state, latencyMs: this.last.latencyMs, lastError: this.last.lastError } });
+    if (before === "down" && this.last.state !== "down") this.on.up?.(this.workspaceId);
   }
 
   private onEvent(e: RuntimeEvent) {
     const ws = this.workspaceId;
     switch (e.t) {
-      case "turn.started": this.hub.publish({ type: "turn.started", workspaceId: ws, data: { sessionId: e.session } }); break;
+      case "turn.started": this.hub.publish({ type: "turn.started", workspaceId: ws, data: { sessionId: e.session } }); this.on.turnStarted?.(ws, e.session); break;
       case "turn.delta": this.hub.publish({ type: "turn.delta", workspaceId: ws, data: { sessionId: e.session, text: e.text } }); break;
       case "turn.reasoning": this.hub.publish({ type: "turn.reasoning", workspaceId: ws, data: { sessionId: e.session, text: e.text } }); break;
       case "turn.tool": this.hub.publish({ type: "turn.tool", workspaceId: ws, data: { sessionId: e.session, phase: e.phase, toolId: e.toolId, name: e.name, input: e.input, output: e.output } }); break;
@@ -58,7 +62,7 @@ export class RuntimeSupervisor {
       case "message": this.hub.publish({ type: "chat.message", workspaceId: ws, data: { sessionId: e.session, messageId: e.messageId, role: e.role, text: e.text } }); break;
       case "session.changed": this.hub.publish({ type: "session.updated", workspaceId: ws, data: { sessionId: e.session, title: e.title } }); break;
       case "connection": void this.tick(); break;
-      case "replay.gap": this.hub.publish({ type: "stream.reset", workspaceId: ws, data: {} }); break; // browsers refetch open chats (spec §8.2)
+      case "replay.gap": this.hub.publish({ type: "stream.reset", workspaceId: ws, data: {} }); this.on.streamBack?.(ws); break; // browsers refetch open chats (spec §8.2)
     }
   }
 }

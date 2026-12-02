@@ -17,6 +17,7 @@ import { dateText, localDate } from "../lib/time";
 import { ConfirmButton } from "../components/ConfirmButton";
 import { LinkPicker } from "../components/LinkPicker";
 import { RecordActivityPanel, RecordAgentActions } from "../components/RecordAssist";
+import { AgentRunLine } from "../components/AgentState";
 import { LinkedRecords, ModuleOff } from "../components/LinkedRecords";
 import { useModules } from "../lib/modules";
 import { contextOf, linkedOf, recordOf } from "../lib/context";
@@ -171,6 +172,7 @@ function InvoicePane({ id, onClosed }: { id: string; onClosed: () => void }) {
         </div>
       </div>
       {err && <Alert variant={conflict ? "warn" : "error"}>{conflict ? `${(err as Error).message}. Cancel to see the latest, then edit again.` : (err as Error).message}</Alert>}
+      <AgentRunLine refStr={ref} from="invoice" />
       <InvoiceTiles i={i} tz={ws.timezone} />
 
       {meta ? (

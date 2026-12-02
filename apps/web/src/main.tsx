@@ -8,6 +8,7 @@ import { CardKind } from "@dayline/contracts";
 import { api, ApiError } from "./lib/api";
 import { SessionCtx, useSession as useSessionLocal, type Session } from "./lib/session";
 import { useLiveSync } from "./lib/live-sync";
+import { useAgentBusy } from "./lib/agent-run";
 import { InboxScreen } from "./screens/Inbox";
 import { TodayScreen } from "./screens/Today";
 import { ChatScreen, ChatPane, type ContextChip } from "./screens/Chat";
@@ -107,7 +108,7 @@ function Shell() {
     return () => window.removeEventListener("focus", close);
   }, [ws?.id]);
 
-  useLiveSync(ws, qc, setLive);
+  useLiveSync(ws, qc, setLive, (href) => router.history.push(href));
 
   const { phone, bar, theme, assistantBtn, assistantTopBtn, grow, shellRef, railOpen, railMoving, toggleRail, drawerMounted, resizing, narrow, workspaceRef, sheet } =
     useShellLayout(open, () => (panel.current.kind === "agent" ? closeAgent() : setDrawer(false)), panel.current.kind);
@@ -116,6 +117,8 @@ function Shell() {
   const { on: moduleOn } = useModulesOf(ws?.id);
 
   const needsMe = useQuery({ queryKey: ["inbox", ws?.id, "needs_me"], queryFn: () => api.inbox(ws!.id, "needs_me"), enabled: !!ws });
+
+  const busy = useAgentBusy(ws?.id);
 
   // `drawer` is true while either panel is open, so search folds away under either phone sheet.
   const session = useMemo<Session | null>(() => (meQ.data && ws ? {
@@ -139,7 +142,7 @@ function Shell() {
           </div>
           <div className="topbar-mid"><UniversalSearch /></div>
         </header>
-        <Nav bar={bar} theme={theme} sheet={sheet} phone={phone} railOpen={railOpen} moduleOn={moduleOn} count={count} assistantBtn={assistantBtn} drawer={shown === "assistant"} toggleDrawer={session.toggleDrawer} live={live} workspaceName={session.ws.name} />
+        <Nav bar={bar} theme={theme} sheet={sheet} phone={phone} railOpen={railOpen} moduleOn={moduleOn} count={count} busy={busy} assistantBtn={assistantBtn} drawer={shown === "assistant"} toggleDrawer={session.toggleDrawer} live={live} workspaceName={session.ws.name} />
         <main ref={workspaceRef} className="workspace" data-narrow={narrow || undefined} inert={sheet || undefined}><Outlet /></main>
         <div className="drawer-slot">
           {drawerMounted && (

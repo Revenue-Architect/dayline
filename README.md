@@ -138,7 +138,7 @@ Dayline is one container: the web app, the API and an MCP server. Talon runs bes
 
 ### https
 
-Installing Dayline as an app and push notifications need https. Point a domain at this machine, then in `.env` set `DAYLINE_DOMAIN` to it, `COMPOSE_PROFILES=https` and `DAYLINE_PUBLIC_URL=https://<your domain>`, and run `docker compose up -d`. Caddy gets the certificate. Behind your own reverse proxy or Tailscale instead, set `DAYLINE_PUBLIC_URL` to that address.
+Installing Dayline as an app and push notifications need https. Point a domain at this machine, then in `.env` set `DAYLINE_DOMAIN` to it, `COMPOSE_PROFILES=https` and `DAYLINE_PUBLIC_URL=https://<your domain>`, and run `docker compose up -d`. Caddy gets the certificate. Behind your own reverse proxy or Tailscale instead, set `DAYLINE_PUBLIC_URL` to that address. On Coolify, with https from its own Tailscale node, use `deploy/coolify/docker-compose.yml`.
 
 ### The model
 

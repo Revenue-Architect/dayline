@@ -23,7 +23,7 @@ async function noteServer(page: Page, start: Note, opts: { hold?: Promise<void>;
   });
   return { updates, set: (n: Partial<Note>) => { note = { ...note, ...n }; }, get: () => note };
 }
-const make = (body: string, title = "Call notes"): Note => ({ id: "n1", ref: "notes:note:n1", title, body, version: 1, createdBy: "agent:talon", createdAt: now, updatedAt: now, deletedAt: null });
+const make = (body: string, title = "Call notes"): Note => ({ id: "n1", ref: "notes:note:n1", title, body, version: 1, createdBy: "human:u1", createdAt: now, updatedAt: now, deletedAt: null });
 const editor = (page: Page) => page.getByRole("textbox", { name: /^Note: / });
 
 test("a note opens in the editor without a write; a rename sends no body; an edit saves Markdown against its version", async ({ page }) => {
@@ -349,4 +349,19 @@ test("a link to a note that's gone says so (Haiku QA Lena)", async ({ page }) =>
   await page.route("**/ops/workspace_get_context", (r) => opReply(r, "workspace_get_context", { ref: "notes:note:gone", found: false, note: "notes:note:gone does not exist, or its module is turned off" }));
   await page.goto("/notes?note=gone");
   await expect(page.getByText("This note isn't here any more.")).toBeVisible();
+});
+
+// ADR-061: what the agent wrote is read first; the person's own note opens in the editor as before.
+test("a note the agent wrote opens to read in sections, and Edit opens the editor", async ({ page }) => {
+  await stubApi(page, []);
+  const srv = await noteServer(page, { ...make("# Call notes\n\n## Who\n\nMara signs.\n\n## Next\n\nSend the SOW."), createdBy: "agent:talon" });
+  await page.goto("/notes?note=n1");
+  await expect(page.getByText("Written by your agent")).toBeVisible();
+  await expect(page.locator(".dl-tile h3")).toHaveText(["Who", "Next"]); // the heading that repeats the title is gone
+  await expect(editor(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(editor(page)).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.locator(".dl-tile")).toHaveCount(2);
+  expect(srv.updates).toHaveLength(0);
 });

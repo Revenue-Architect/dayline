@@ -71,6 +71,18 @@ export const BAD: CardFixture[] = [
     source: "smoke run, dayline-smoke/arm1-out/report.md:57",
     card: { kind: "followup", title: "Globex invoice: reminder logged for tomorrow morning" },
   },
+  {
+    id: "B12", rules: ["needs-in-prose"],
+    source: "a real draft, 2026-12-01, names changed: the sign-off to fill in was a paragraph under the message",
+    card: { kind: "draft", state: "open", title: "Harbor timeline", summary: "The dates for Monday's start",
+      body: md("**To:** Dana **Subject:** Harbor timeline\n\n---\n\nHi Dana, the cutover is Sat 12 Dec.\n\n---\n\n**Fill in before sending:** your sign-off name.") },
+  },
+  {
+    id: "B13", rules: ["long-result", "needs-in-prose"],
+    source: "a real task report, 2026-12-02, names changed: it repeated its note and kept two gaps in a paragraph",
+    card: { kind: "report", state: "open", dedupeKey: "task-done:tsk_1", title: "Orbit Cycles call prep", summary: "A brief and questions for the call",
+      body: md("**What Orbit has shipped**\n\n" + Array.from({ length: 12 }, (_, i) => `- Release ${i + 1} put a search assistant in one more market of the app`).join("\n") + "\n\n**Two gaps:** the contact's role isn't recorded anywhere.") },
+  },
 ];
 
 export const GOOD: CardFixture[] = [
@@ -211,5 +223,15 @@ export const GOOD: CardFixture[] = [
   {
     id: "G26", rules: [], source: "recipe project-phase-bill:<milestone id> (phase invoice)",
     card: { kind: "approval", state: "open", title: "Draft the invoice for Design, $4,000?", summary: "Design on Acme site completed Tue 1 Dec" },
+  },
+  {
+    id: "G28", rules: [], source: "the same task report, written the way the guide asks",
+    card: { kind: "report", state: "open", title: "Call prep for Orbit Cycles", summary: "A one-page brief and three questions to open with",
+      body: md("**The read:** they already sell through assistants, so pitch agents for their own team.\n\n**Open with**\n\n1. Who signs?\n2. Which job first?", { missing: ["The contact's role"] }) },
+  },
+  {
+    id: "G29", rules: [], source: "a message that asks its reader to confirm is the draft's own text",
+    card: { kind: "draft", state: "open", title: "Harbor kickoff", summary: "Asks Dana for the start time",
+      body: md("**To:** Dana **Subject:** Kickoff\n\n---\n\nHi Dana,\n\n**Confirm:** does Mon 14 Dec at 9:00 AM work?") },
   },
 ];

@@ -4,12 +4,13 @@ import { Ellipsis, PanelRight } from "lucide-react";
 import { MorphPopover, StatusDot } from "@dayline/ui";
 import { PLACES, type Place, type PlacePath } from "../lib/module-registry";
 import { movedIds, useRailOrder } from "../lib/rail-order";
+import { WorkingRing } from "./AgentState";
 
 /**
  * The navigation rail (tablet and desktop) and, on phones, the bottom bar of FluidKit glass. Its places come from
  * the module registry.
  */
-export function Nav({ bar, theme, sheet, phone, railOpen, moduleOn, count, assistantBtn, drawer, toggleDrawer, live, workspaceName }: {
+export function Nav({ bar, theme, sheet, phone, railOpen, moduleOn, count, busy, assistantBtn, drawer, toggleDrawer, live, workspaceName }: {
   bar: { className: string; style: CSSProperties } | null;
   theme: "light" | "dark";
   sheet: boolean;
@@ -17,6 +18,8 @@ export function Nav({ bar, theme, sheet, phone, railOpen, moduleOn, count, assis
   railOpen: boolean;
   moduleOn: (id: string) => boolean;
   count: number;
+  /** An agent turn is live: Chat, where the agent lives, shows a ring (ADR-060). */
+  busy: boolean;
   assistantBtn: RefObject<HTMLButtonElement | null>;
   drawer: boolean;
   toggleDrawer: () => void;
@@ -29,7 +32,7 @@ export function Nav({ bar, theme, sheet, phone, railOpen, moduleOn, count, assis
     <nav id="main-nav" className={"rail" + (bar ? ` ${bar.className}` : "")} style={bar?.style} data-theme={bar ? (theme === "dark" ? "light" : "dark") : undefined} aria-label="Main" inert={sheet || (!phone && !railOpen) || undefined}>
       <div className="brand"><span className="brand-mark" aria-hidden /> <span className="label">Dayline</span></div>
       {ordered.map((p) => (
-        <RailLink key={p.id} place={p} drag={dragger.props(p.id)}>{p.id === "inbox" && count > 0 && <span className="count" aria-label={`${count} need you`}>{count}</span>}</RailLink>
+        <RailLink key={p.id} place={p} drag={dragger.props(p.id)}>{p.id === "inbox" && count > 0 && <span className="count" aria-label={`${count} need you`}>{count}</span>}{p.id === "chat" && busy && <span className="rail-busy" role="img" aria-label="Your agent is working" title="Your agent is working"><WorkingRing size={14} /></span>}</RailLink>
       ))}
       <div className="rail-spacer" />
       <button ref={assistantBtn} className="nav-item rail-phone-only" onClick={toggleDrawer} aria-pressed={drawer} aria-controls="assistant-drawer"><PanelRight size={17} aria-hidden /><span className="label">Assistant</span></button>
