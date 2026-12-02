@@ -58,7 +58,9 @@ jobs:
       - name: Connect Talon, restart, still healthy
         run: |
           docker compose -f docker-compose.yml -f build.yml exec -T dayline node --import tsx src/cli/connect-talon.ts
-          docker compose -f docker-compose.yml -f build.yml restart talon dayline
+          # Fresh containers, Talon first: Dayline lives in Talon's network namespace.
+          docker compose -f docker-compose.yml -f build.yml up -d --force-recreate talon
+          docker compose -f docker-compose.yml -f build.yml up -d --force-recreate dayline
           for i in $(seq 1 60); do curl -fsS http://localhost:4400/healthz > /dev/null && break; sleep 2; done
           curl -fsS http://localhost:4400/healthz
 
@@ -69,4 +71,7 @@ jobs:
           curl -fsS -X POST http://localhost:4400/api/auth/sign-in/email -H 'content-type: application/json' -H 'origin: http://localhost:4400' -d "{\"email\":\"owner@example.test\",\"password\":\"$pw\"}" > /dev/null
 
       - if: failure()
-        run: docker compose logs
+        run: |
+          docker compose -f docker-compose.yml -f build.yml logs --tail 200 || true
+          docker compose -f docker-compose.yml -f build.yml ps -a || true
+          docker inspect --format '{{.Name}} exit={{.State.ExitCode}} error={{.State.Error}} restarts={{.RestartCount}}' $(docker compose -f docker-compose.yml -f build.yml ps -aq) || true

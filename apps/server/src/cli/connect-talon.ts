@@ -64,6 +64,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const mcpUrl = process.argv[3] ?? "http://127.0.0.1:4400/mcp";
   if (!home) { console.error("usage: connect-talon.ts <TALON_HOME> [mcpUrl] (or set DAYLINE_TALON_HOME)"); process.exit(1); }
   connectTalon(home, mcpUrl)
-    .then((r) => console.log(`Talon is connected (${r.configPath}; a backup sits beside it). Restart Talon to load it: docker compose restart talon dayline`))
+    .then((r) => console.log(`Talon is connected (${r.configPath}; a backup sits beside it). Restart Talon to load it: docker compose up -d --force-recreate talon && docker compose up -d --force-recreate dayline`))
     .catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });
 }

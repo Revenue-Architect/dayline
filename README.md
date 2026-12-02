@@ -19,7 +19,7 @@ Open your `DAYLINE_PUBLIC_URL` (http://localhost:4400 by default) and create you
 
 ```sh
 docker compose exec dayline node --import tsx src/cli/connect-talon.ts
-docker compose restart talon dayline
+docker compose up -d --force-recreate talon && docker compose up -d --force-recreate dayline
 ```
 
 For https (needed for push notifications and installing the app), put Dayline behind your reverse proxy or Tailscale, set `DAYLINE_PUBLIC_URL` to that address, and run `docker compose up -d` again.
