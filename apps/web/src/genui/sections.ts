@@ -53,7 +53,7 @@ function trimStart(nodes: MdNode[]): MdNode[] {
 /** "The read: they have shipped…" starts a sentence once its label stands above it. Only a plain first word: iOS and an address stay as written. */
 function sentence(nodes: MdNode[]): MdNode[] {
   const [first, ...rest] = nodes;
-  return first?.type === "text" && /^[a-z][a-z'’]*(?=[\s,;:]|$)/.test(first.value!) ? [{ ...first, value: first.value![0]!.toUpperCase() + first.value!.slice(1) }, ...rest] : nodes;
+  return first?.type === "text" && /^[a-z][a-z'’-]*(?=[\s,;:]|$)/.test(first.value!) ? [{ ...first, value: first.value![0]!.toUpperCase() + first.value!.slice(1) }, ...rest] : nodes;
 }
 
 /** Short "Label: value" lines in one paragraph ("**To:** Dana **Subject:** Timeline"), or null when it isn't only those. */

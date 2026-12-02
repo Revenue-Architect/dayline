@@ -14,7 +14,7 @@ const words = (s: string) => s.replace(/[#*|>\-_:`]/g, " ").replace(/^\s*\d+\.\s
 test("every word stays, in order, in tiles cut at labels, headings and rules", async ({ page }) => {
   const md = `Opening words first.
 
-**The read:** they have shipped the hard part; iOS is next.
+**The read:** customer-facing work has shipped; iOS is next.
 
 ## Who decides
 
@@ -37,7 +37,7 @@ After the rule, with \`code\` and a [link](https://example.com) to read.
   await expect(body.locator(".dl-tile")).toHaveCount(5);
   expect(words(await body.evaluate((el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const out: string[] = []; while (w.nextNode()) out.push(w.currentNode.textContent!); return out.join(" "); })))
     .toEqual(words(md.replace("(https://example.com)", "").replace(/[[\]]/g, "")));
-  await expect(body.locator(".dl-tile").first()).toContainText("They have shipped");
+  await expect(body.locator(".dl-tile").first()).toContainText("Customer-facing work");
   await expect(body.locator(".dl-steps > li")).toHaveText(["Who signs?", "Which job first?"]);
   await expect(body.locator(".dl-facts dt")).toHaveText(["Budget", "Term"]);
 });
