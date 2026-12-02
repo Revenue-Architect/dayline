@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dayline privacy</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; background: #fefefd; color: #17171a; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  @media (prefers-color-scheme: dark) { body { background: #101012; color: #ececef; } }
+  main { max-width: 680px; margin: 0 auto; padding: 48px 20px 64px; }
+  h1 { font-size: 28px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 28px 0 6px; }
+  p, li { margin: 0 0 10px; }
+  .sub { opacity: 0.65; margin-bottom: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dayline privacy</h1>
+  <p class="sub">Last updated 28 November 2026</p>
+
+  <p>Dayline is a self-hosted workspace: Today, an Inbox of cards from your AI agent, tasks, notes and chat. This copy runs on a server belonging to whoever set it up, not on a service run by anyone else.</p>
+
+  <h2>Google Calendar</h2>
+  <p>If you connect Google Calendar, Dayline asks Google for one permission: to read your calendars (<code>calendar.readonly</code>). Dayline never creates, changes or deletes calendar events.</p>
+  <ul>
+    <li><strong>What it reads:</strong> events on the calendars you choose in Settings: title, time, place, description, organizer, attendees and the meeting link.</li>
+    <li><strong>What it does with them:</strong> shows today's agenda, and lets your AI agent read events so it can prepare you for meetings. Your agent runs on the agent software you connected to Dayline and sends what it reads to the AI model provider that software is set up with. A meeting briefing your agent writes is kept in Dayline like any other card.</li>
+    <li><strong>Where it keeps them:</strong> on this server. Events are cached for a few minutes and then deleted. The access Google grants is stored encrypted on the same server. The server's database backups include whatever was stored at the time.</li>
+    <li><strong>Who it shares them with:</strong> only your own agent and, through it, the AI model provider it uses, as above. Dayline doesn't sell the data, use it for advertising, or send it anywhere else.</li>
+  </ul>
+  <p>Dayline's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+  <h2>Removing access</h2>
+  <p>Disconnect Google Calendar in Dayline's Settings, or remove Dayline's access in your Google Account under Security, Third-party connections. Disconnecting deletes the stored access and the cached events.</p>
+
+  <h2>Questions</h2>
+  <p>Ask the person who runs this Dayline server.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#101012"/>
+  <clipPath id="sky"><rect x="0" y="0" width="512" height="300"/></clipPath>
+  <circle cx="256" cy="300" r="108" fill="#ff5039" clip-path="url(#sky)"/>
+  <rect x="104" y="318" width="304" height="26" rx="13" fill="#ecece8"/>
+</svg>

@@ -1,0 +1,54 @@
+/* The Agent panel (screens/Agent.tsx), opened from Chat in the Assistant's column or phone sheet: plain rows,
+   hairline separators, no boxed cards or coloured edges. */
+.agent-page > * { max-width: 760px; }
+
+.agent-facts { margin: 0; display: flex; flex-direction: column; }
+.agent-fact { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--dl-line); font-size: 14px; min-height: 44px; align-items: start; }
+.agent-fact:last-child { border-bottom: 0; }
+.agent-fact dt { color: var(--dl-ink-muted); font-weight: 500; padding-top: 1px; }
+.agent-fact dd { margin: 0; min-width: 0; }
+@container (max-width: 520px) { .agent-fact { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .agent-fact { grid-template-columns: minmax(0, 1fr); } }
+
+.agent-link { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 0; border: 0; background: none; color: var(--dl-ink); font: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--dl-line-strong); text-underline-offset: 3px; cursor: pointer; }
+.agent-link:hover { text-decoration-color: currentColor; }
+.agent-link > .text-ink-muted { text-decoration: none; }
+.agent-link.agent-disclosure { flex-direction: row; align-items: center; gap: 4px; }
+.agent-disclosure .agent-chevron { margin-top: 0; }
+.agent-log-count { flex-shrink: 0; margin-left: auto; padding-left: 8px; color: var(--dl-ink-faint); font-variant-numeric: tabular-nums; }
+
+.agent-select { height: 34px; max-width: 100%; padding: 0 28px 0 10px; border: 1px solid var(--dl-line); border-radius: 9px; background: var(--dl-panel); color: var(--dl-ink); font: inherit; font-size: 13.5px; }
+.agent-select:disabled { opacity: .55; }
+
+.agent-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.agent-row { display: flex; flex-direction: column; border-bottom: 1px solid var(--dl-line); }
+.agent-row:last-child { border-bottom: 0; }
+.agent-row-main { display: flex; align-items: center; gap: 12px; }
+.agent-row-head { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.agent-row > .agent-row-head { width: 100%; }
+.agent-row-head:disabled { cursor: default; opacity: 1; }
+.agent-row-head:hover:not(:disabled) .agent-chevron { color: var(--dl-ink); }
+.agent-chevron { flex-shrink: 0; margin-top: 3px; color: var(--dl-ink-faint); transition: transform 160ms var(--dl-ease); }
+[aria-expanded="true"] > .agent-chevron { transform: rotate(90deg); }
+
+/* What opens under a row: in place, pushing the rows below down (the founder's accordion, 2026-11-30). */
+.agent-detail { display: flex; flex-direction: column; gap: 10px; margin: 0 0 12px 24px; animation: tool-group-in 160ms var(--dl-ease) both; }
+.agent-md { font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.agent-md :is(h1, h2, h3) { font-size: 14px; margin: 12px 0 4px; }
+.agent-md p { margin: 0 0 8px; }
+.agent-why { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 13px; }
+.agent-why dt { color: var(--dl-ink-muted); }
+.agent-why dd { margin: 0; }
+
+.agent-log { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; font-size: 12.5px; }
+.agent-log-line { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 5px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.agent-log-line:disabled { cursor: default; opacity: 1; }
+.agent-log-line time { flex-shrink: 0; min-width: 4.8em; }
+.agent-log-open { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 6px; }
+.agent-log-open .agent-pre { flex: 1; margin-bottom: 0; }
+.agent-log-open > :only-child { margin-left: 21px; }
+.agent-pre { margin: 2px 0 8px 21px; padding: 10px 12px; border-radius: 10px; background: var(--dl-panel-sunk); font-family: var(--dl-mono, ui-monospace, monospace); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+@media (prefers-reduced-motion: reduce) { .agent-detail { animation: none; } .agent-chevron { transition: none; } }
+/* In the panel: the tabs stay put, the tab's content scrolls (2026-12-01). */
+.agent-tabs { padding: 10px 12px; border-bottom: 1px solid var(--dl-line); }
+.drawer-body.agent-page { display: block; overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px 28px; container-type: inline-size; }

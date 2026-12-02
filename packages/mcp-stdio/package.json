@@ -1,0 +1,9 @@
+{
+  "name": "@dayline/mcp-stdio",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "dayline-mcp-stdio": "./bin.mjs" },
+  "scripts": { "typecheck": "echo ok", "build": "echo ok", "test": "node --test test.mjs" }
+}

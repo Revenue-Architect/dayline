@@ -1,0 +1,110 @@
+/* ---------- chat ----------
+   Founder, 2026-11-30: polish this area, heavy inspiration from GrokBot (ideas, not its look or assets, ADR-023).
+   One quiet history column, one conversation that scrolls on its own at the pane's edge, a centred reading column,
+   assistant text on the page and the person's turns in a soft bubble, tool calls as quiet lines, and one rounded
+   composer box that holds everything you send. Nothing here scrolls sideways. */
+.chat { display: grid; grid-template-columns: 264px minmax(0, 1fr); flex: 1; min-height: 0; width: 100%; }
+.chat.compact { grid-template-columns: minmax(0, 1fr); height: 100%; }
+
+/* History */
+.chat-list { border-right: 1px solid var(--dl-line); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; overflow-x: hidden; min-width: 0; }
+.chat-new { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; margin-bottom: 6px; border: 0; border-radius: 10px; background: none; color: var(--dl-ink); font-weight: 600; text-align: left; transition: background-color 150ms var(--dl-ease); }
+.chat-new:hover:not(:disabled) { background: var(--dl-panel-sunk); }
+.chat-new svg { color: var(--dl-ink-muted); }
+/* The Agent's panel opens from here (2026-12-01): the same row as New chat, quieter, sunk while its panel is open. */
+.chat-new:has(+ .chat-agent) { margin-bottom: 0; }
+.chat-agent { font-weight: 500; }
+.chat-agent[aria-pressed="true"] { background: var(--dl-panel-sunk); }
+.chat-switch [aria-controls="agent-drawer"][aria-pressed="true"] { background: var(--dl-panel-sunk); color: var(--dl-ink); }
+.chat-list input[aria-label="Search conversations"] { border-color: transparent; background: var(--dl-panel-sunk); }
+.chat-list input[aria-label="Search conversations"]:focus-visible { border-color: var(--dl-field-line); background: var(--dl-card); }
+.chat-day { display: flex; flex-direction: column; gap: 1px; margin-top: 10px; min-width: 0; }
+.chat-day-label { margin: 0 0 4px; padding: 0 10px; font-size: 12px; font-weight: 600; color: var(--dl-ink-faint); }
+.chat-row { display: flex; align-items: center; min-width: 0; border-radius: 10px; transition: background-color 150ms var(--dl-ease); }
+@media (hover: hover) and (pointer: fine) { .chat-row:hover { background: var(--dl-panel-sunk); } .chat-row .chat-item:hover { background: none; } }
+.chat-row.active { background: var(--dl-panel-sunk); }
+.chat-item { text-align: left; border: 0; background: none; border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; min-width: 0; }
+.chat-item .t { font-size: 14px; color: var(--dl-ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-row.active .chat-item .t { color: var(--dl-ink); font-weight: 600; }
+/* The row's ⋯ shows on hover, focus or for the open chat, so the list reads as titles only. */
+@media (hover: hover) and (pointer: fine) { .chat-row:not(.active):not(:hover):not(:focus-within) .dl-pop-scene > button { opacity: 0; } }
+
+/* Conversation */
+.chat-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
+.chat-switch { display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--dl-line); }
+.chat-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.messages { padding: 28px 24px 12px; display: flex; flex-direction: column; gap: 22px; max-width: 760px; width: 100%; margin: 0 auto; min-width: 0; }
+.messages.is-empty { min-height: 100%; justify-content: center; }
+.chat-main.is-empty { justify-content: center; }
+.chat-main.is-empty .chat-scroll { flex: 0 0 auto; }
+.chat-main.is-empty .messages.is-empty { min-height: 0; padding-bottom: 20px; }
+.chat-main.is-empty .composer-dock::before { display: none; }
+.chat-main.is-empty .chat-hello { margin: 0; }
+.chat-hello { margin: 0 0 8vh; text-align: center; font-size: 26px; font-weight: 650; letter-spacing: -0.02em; color: var(--dl-ink); }
+.msg { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.msg.user { align-items: flex-end; }
+.msg .bubble { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; max-width: 100%; font-size: 15px; }
+.msg.user .bubble { background: var(--dl-panel-sunk); border-radius: 22px; padding: 10px 16px; max-width: min(85%, 560px); }
+.msg.system .bubble { color: var(--dl-ink-faint); font-size: 13px; }
+.msg.wake { display: flex; justify-content: center; }
+.wake-note { padding: 3px 10px; border-radius: 999px; background: var(--dl-panel-sunk); color: var(--dl-ink-muted); font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Generated UI (ADR-031): normal wrapping. Agent Markdown is styled in markdown.css. */
+.dl-genui { white-space: normal; margin: 4px 0; }
+.typing { color: var(--dl-ink-faint); }
+
+/* Tool calls: quiet lines that unfold in place to their input and output, not filled chips or a floating card. */
+.tool-lines { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; max-width: 100%; }
+.tool-line { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 0 8px 0 6px; border: 0; border-radius: 8px; background: none; color: var(--dl-ink-muted); font-size: 13px; transition: background-color 150ms var(--dl-ease), color 150ms var(--dl-ease); }
+button.tool-line:hover { background: var(--dl-panel-sunk); color: var(--dl-ink); }
+.tool-line.is-failed { color: var(--dl-danger-ink); }
+.tool-line.is-running { color: var(--dl-ink-faint); }
+.tool-call { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; }
+.tool-detail { display: flex; flex-direction: column; gap: 10px; align-self: stretch; min-width: 0; margin: 2px 0 8px 18px; animation: tool-group-in 160ms var(--dl-ease) both; }
+.tool-pre { margin: 0; max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--dl-radius-control); background: var(--dl-panel-sunk); padding: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .tool-detail { animation: none; } }
+/* More than three calls fold into one line that opens in place (founder, 2026-11-30); the list sits indented under it. */
+.tool-group { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; max-width: 100%; }
+.tool-group-names { color: var(--dl-ink-faint); }
+.tool-group-list { padding-left: 18px; animation: tool-group-in 160ms var(--dl-ease) both; }
+@keyframes tool-group-in { from { opacity: 0; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .tool-group-list { animation: none; } }
+
+/* Composer: one rounded box, docked under the conversation with a soft fade above it. */
+.composer-dock { position: relative; padding: 0 16px 16px; }
+.composer-dock::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 24px; background: linear-gradient(to bottom, transparent, var(--dl-panel)); pointer-events: none; }
+.composer { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; max-width: 760px; width: 100%; margin: 0 auto; border: 1px solid var(--dl-line-strong); border-radius: 24px; background: var(--dl-card); box-shadow: var(--dl-shadow-card); transition: border-color 150ms var(--dl-ease), box-shadow 150ms var(--dl-ease); }
+.composer:focus-within { border-color: var(--dl-field-line); box-shadow: var(--dl-shadow-lift); }
+.composer-field { min-height: 44px; max-height: 40vh; resize: none; border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 4px 0 !important; font-size: 15px; line-height: 1.55; field-sizing: content; }
+.composer-field:focus-visible { outline: none; box-shadow: none !important; }
+.composer-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.composer-bar .dl-pop-scene { min-width: 0; max-width: 100%; }
+.composer-bar .dl-pop-scene > button { max-width: 100%; }
+.composer-send { border-radius: 999px !important; width: 36px; height: 36px; }
+.chat.compact .composer-dock { padding: 0 12px 12px; }
+
+/* What the agent will be told is open: one line, truncated inside its pill (founder, 2026-11-30: text outside the pill). */
+.ctx-chip { display: inline-flex; align-self: flex-start; align-items: center; gap: 4px; max-width: 100%; min-width: 0; height: 26px; padding: 0 3px 0 10px; border-radius: 999px; background: var(--dl-panel-sunk); color: var(--dl-ink-muted); font-size: 12px; font-weight: 600; overflow: hidden; }
+.ctx-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-chip button { position: relative; flex-shrink: 0; border: 0; background: none; color: inherit; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; }
+.ctx-chip button::before { content: ""; position: absolute; inset: -12px; }
+
+/* Reading back while a reply streams: the conversation stays put and "Latest" brings you back (chat gaps doc, defect 1). */
+.chat-latest { position: absolute; left: 50%; bottom: 128px; z-index: 3; translate: -50% 0; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--dl-line-strong); border-radius: 999px; background: var(--dl-card); color: var(--dl-ink); font-size: 13px; font-weight: 600; box-shadow: var(--dl-shadow-lift); animation: tool-group-in 160ms var(--dl-ease) both; }
+.chat-latest:active { scale: 0.97; }
+.chat.compact .chat-latest { bottom: 112px; }
+
+/* Under a finished reply: Copy and Ask again, quiet until the reply is hovered or focused (always on touch). */
+.reply-actions { display: flex; gap: 2px; margin-left: -6px; opacity: 0; transition: opacity 150ms var(--dl-ease); }
+.msg:hover .reply-actions, .reply-actions:focus-within { opacity: 1; }
+@media (hover: none) { .reply-actions { opacity: 1; } }
+.reply-action { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--dl-ink-faint); font-size: 12.5px; transition: background-color 150ms var(--dl-ease), color 150ms var(--dl-ease); }
+.reply-action:hover:not(:disabled) { background: var(--dl-panel-sunk); color: var(--dl-ink); }
+.reply-action:disabled { opacity: 0.5; }
+
+/* A code block in agent text, with its own Copy. */
+.dl-code { position: relative; }
+.dl-code-copy { position: absolute; top: 6px; right: 6px; height: 24px; padding: 0 8px; border: 1px solid var(--dl-line); border-radius: 6px; background: var(--dl-card); color: var(--dl-ink-muted); font-size: 12px; opacity: 0; transition: opacity 150ms var(--dl-ease); }
+.dl-code:hover .dl-code-copy, .dl-code-copy:focus-visible { opacity: 1; }
+@media (hover: none) { .dl-code-copy { opacity: 1; } }/* What the agent did by itself: one folded group under the person's own chats (unslop review). */
+.chat-background > summary { cursor: pointer; list-style: none; }
+.chat-background > summary::-webkit-details-marker { display: none; }

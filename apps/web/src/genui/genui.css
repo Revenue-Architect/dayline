@@ -1,0 +1,11 @@
+/* Generated UI sits inside Dayline's white cards: OpenUI's own cards take the sunk surface so they read as
+   tiles, not as invisible white on white (visual pass, 2026-11-28). Unlayered, so it wins over OpenUI's layer. */
+.dl-genui .openui-card-card { background: var(--dl-panel-sunk); border-radius: var(--dl-radius-card); padding: 14px 16px; }
+/* A tile in a row may shrink, and a long unbroken value (a large amount) wraps inside it instead of
+   running past its edge (QA Theo, 2026-11-29: a 13-digit amount on a phone). */
+.dl-genui .openui-card-card { min-width: 0; overflow-wrap: anywhere; }
+
+/* The MCP Apps widget (ADR-042): a plain page inside another client, no app shell around it. */
+.dl-widget { font-family: var(--dl-font); color: var(--dl-ink); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.dl-widget-title { margin: 0; font-size: 16px; font-weight: 650; }
+.dl-widget-open { align-self: flex-start; border: 1px solid var(--dl-line); background: var(--dl-card); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }

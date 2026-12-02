@@ -1,0 +1,72 @@
+name: Install
+
+# The self-host quickstart from README.md, end to end on a clean runner: compose up, the setup code in the
+# log, the owner created with it, setup closed, Talon connected, and the password reset command.
+on:
+  push:
+    branches: [master]
+    paths: ["Dockerfile", ".dockerignore", "deploy/**", "apps/**", "packages/**", "pnpm-lock.yaml", ".github/workflows/install.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quickstart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: deploy/selfhost
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: .env from the example
+        run: |
+          cp .env.example .env
+          sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 32)|" .env
+          sed -i "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -hex 32)|" .env
+          sed -i "s|^DAYLINE_MASTER_KEY=.*|DAYLINE_MASTER_KEY=$(openssl rand -base64 32)|" .env
+          sed -i "s|^TALON_MODEL=.*|TALON_MODEL=test-model|" .env
+
+      - name: Compose up (Dayline built from this commit)
+        run: docker compose -f docker-compose.yml -f build.yml up -d --build
+
+      - name: Setup code in the log
+        run: |
+          for i in $(seq 1 90); do
+            code=$(docker compose logs dayline 2>/dev/null | grep -o 'Dayline setup code: [A-Z0-9-]*' | tail -1 | cut -d' ' -f4)
+            [ -n "$code" ] && break; sleep 2
+          done
+          [ -n "$code" ] || { docker compose logs; exit 1; }
+          echo "CODE=$code" >> "$GITHUB_ENV"
+          # The code is printed once the server listens; healthz confirms it.
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://localhost:4400/healthz
+
+      - name: Owner created with the code, then setup closes
+        run: |
+          curl -fsS http://localhost:4400/api/setup | grep -q '"needed":true'
+          wrong=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:4400/api/auth/sign-up/email -H 'content-type: application/json' -H 'origin: http://localhost:4400' -H 'x-dayline-setup-code: AAAA-AAAA-AAAA' -d '{"email":"owner@example.test","password":"correct-horse-battery","name":"owner"}')
+          [ "$wrong" = 403 ]
+          curl -fsS -X POST http://localhost:4400/api/auth/sign-up/email -H 'content-type: application/json' -H 'origin: http://localhost:4400' -H "x-dayline-setup-code: $CODE" -d '{"email":"owner@example.test","password":"correct-horse-battery","name":"owner"}' > /dev/null
+          curl -fsS http://localhost:4400/api/setup | grep -q '"needed":false'
+
+      - name: Connect Talon, restart, still healthy
+        run: |
+          docker compose -f docker-compose.yml -f build.yml exec -T dayline node --import tsx src/cli/connect-talon.ts
+          docker compose -f docker-compose.yml -f build.yml restart talon dayline
+          for i in $(seq 1 60); do curl -fsS http://localhost:4400/healthz > /dev/null && break; sleep 2; done
+          curl -fsS http://localhost:4400/healthz
+
+      - name: Password reset prints a working password
+        run: |
+          pw=$(docker compose -f docker-compose.yml -f build.yml exec -T dayline node --import tsx src/cli/reset-password.ts | sed -n 's/^New password: //p')
+          [ -n "$pw" ]
+          curl -fsS -X POST http://localhost:4400/api/auth/sign-in/email -H 'content-type: application/json' -H 'origin: http://localhost:4400' -d "{\"email\":\"owner@example.test\",\"password\":\"$pw\"}" > /dev/null
+
+      - if: failure()
+        run: docker compose logs

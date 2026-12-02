@@ -1,0 +1,30 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 1fb921f0598021e3ed00876fbec3031bdf6a2985..d83bb1ea9524340f5cf7bd03a5661d00e0d1a9fb 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -499,6 +499,10 @@ const builtins = [
+ 			return [...array].sort((a, b) => {
+ 				const av = f ? resolveField(a, f) : a;
+ 				const bv = f ? resolveField(b, f) : b;
++				// Dayline (2026-11-30): a missing value sorts last whichever the direction, so undated tasks never sit
++				// above overdue ones (unslop-anything review of the "Open work" dashboard).
++				const aNone = av == null || av === "", bNone = bv == null || bv === "";
++				if (aNone || bNone) return aNone === bNone ? 0 : aNone ? 1 : -1;
+ 				const aIsNumeric = typeof av === "number" || typeof av === "string" && !isNaN(Number(av)) && av !== "";
+ 				const bIsNumeric = typeof bv === "number" || typeof bv === "string" && !isNaN(Number(bv)) && bv !== "";
+ 				if (aIsNumeric && bIsNumeric) {
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 143e36334b032cbcfde6112ec05ba6994dbe88d9..6f8cb628d0388248ffa1e3774c86a20557611b1c 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -497,6 +497,10 @@ const builtins = [
+ 			return [...array].sort((a, b) => {
+ 				const av = f ? resolveField(a, f) : a;
+ 				const bv = f ? resolveField(b, f) : b;
++				// Dayline (2026-11-30): a missing value sorts last whichever the direction, so undated tasks never sit
++				// above overdue ones (unslop-anything review of the "Open work" dashboard).
++				const aNone = av == null || av === "", bNone = bv == null || bv === "";
++				if (aNone || bNone) return aNone === bNone ? 0 : aNone ? 1 : -1;
+ 				const aIsNumeric = typeof av === "number" || typeof av === "string" && !isNaN(Number(av)) && av !== "";
+ 				const bIsNumeric = typeof bv === "number" || typeof bv === "string" && !isNaN(Number(bv)) && bv !== "";
+ 				if (aIsNumeric && bIsNumeric) {

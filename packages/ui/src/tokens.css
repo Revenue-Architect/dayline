@@ -1,0 +1,210 @@
+/* Dayline design tokens (PRD §12). Founder direction: black app background, white card surfaces,
+   restrained vermilion accent. Contrast ratios computed under WCAG 2.x and checked in CI. */
+:root {
+  --dl-shell: #101012;          /* app background + rail */
+  --dl-shell-soft: #1c1d1f;     /* rail hover */
+  --dl-shell-active: #2a2b2e;   /* rail active pill */
+  --dl-shell-ink: #ecece8;      /* rail text, 15.9:1 on shell */
+  --dl-shell-muted: #9a9b95;    /* rail secondary, 6.9:1 on shell */
+  --dl-panel: #fefefd;          /* workspace surface: nearly white (founder, 2026-11-30) */
+  --dl-panel-sunk: #f6f6f4;     /* inset areas, inputs, tiles */
+  --dl-card: #ffffff;           /* cards on the panel */
+  --dl-line: #e7e7e2;           /* hairlines */
+  --dl-line-strong: #d6d6cf;
+  --dl-field-line: #8f8f89;     /* text field edges, 3.25:1 on card (WCAG 1.4.11) */
+  --dl-ink: #181818;            /* body text, 17.3:1 */
+  --dl-ink-muted: #52525b;      /* secondary text, 7.53:1 */
+  --dl-ink-faint: #6b6b65;      /* meta, 5.36:1 on card, 4.87:1 on panel-sunk */
+  --dl-accent: #ff5039;         /* dots, icons, large text, shell accents (5.85:1 on shell) */
+  --dl-accent-strong: #c9331e;  /* links, small accent text, white-text buttons (5.15:1 on panel) */
+  --dl-accent-ink: #181818;     /* text on accent fills (5.46:1) */
+  --dl-accent-wash: #fff1ee;    /* selected card wash */
+  /* Status (founder, 2026-11-30: one colour system; spec 2026-11-30 §8 and §11 Q7). One meaning each: ok = done or
+     healthy, info = under way or waiting on someone, warn = needs a look, danger = late or broken. Danger is crimson
+     (OKLCH hue 12), 19 degrees from the vermilion accent (hue 31), so "overdue" and "create" differ at a glance. */
+  --dl-ok: #2f7d4f;
+  --dl-ok-wash: #dcf9e5;        /* OKLCH 0.955 0.04 155 */
+  --dl-ok-ink: #1b683e;         /* text on ok-wash, 6.05:1 */
+  --dl-info: #3049a4;           /* OKLCH 0.44 0.15 268; text on card 8.03:1, on info-wash 7.03:1 */
+  --dl-info-wash: #eaf0fe;
+  --dl-warn: #9a5b00;
+  --dl-warn-wash: #fff4d6;      /* warning banner fill */
+  --dl-danger-wash: #ffeaec;    /* error banner fill, OKLCH 0.955 0.022 12 */
+  --dl-danger-ink: #a21f42;     /* OKLCH 0.47 0.165 12; text on danger-wash 6.49:1, on card 7.47:1 */
+  --dl-ink-hover: #2b2b2b;      /* primary (black) button hover */
+  --dl-accent-hover: #b02c19;   /* brand button hover */
+  --dl-shell-ink-soft: #c4c4be; /* inactive labels on the phone glass bar, kbd on black */
+  --dl-radius-panel: 18px;
+  --dl-radius-card: 14px;
+  --dl-radius-control: 10px;
+  --dl-gap: 12px;
+  --dl-font: "Hanken Grotesk Variable", "Segoe UI", system-ui, sans-serif;
+  --dl-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dl-shadow-card: 0 1px 0 rgba(16, 16, 18, 0.04), 0 1px 2px rgba(16, 16, 18, 0.05);
+  --dl-shadow-lift: 0 2px 6px rgba(16, 16, 18, 0.06), 0 12px 32px rgba(16, 16, 18, 0.08);
+  /* Roles that differ between themes (dark mode plan 2026-11-29, D1/D3). Light keeps today's look exactly. */
+  --dl-shell-accent: #ff5039;   /* frame mark, frame focus, pressed Assistant glyph */
+  --dl-shell-ok: #2f7d4f;       /* the rail's live dot */
+  --dl-primary-fill: #181818;   /* primary buttons, generated-UI buttons, a checked switch: ink in light */
+  --dl-primary-fill-hover: #2b2b2b;
+  --dl-primary-foreground: #ffffff; /* labels and checks on ink fills */
+  --dl-brand-foreground: #ffffff;   /* labels on the brand fill */
+  --dl-kbd-on-primary: #c4c4be; /* a shortcut inside a primary button */
+  --dl-alert-warn-ink: #5a3a00; /* text on the warn wash */
+  --dl-alert-error-ink: #74142d; /* text on the danger wash, 9.70:1 */
+  --dl-switch-thumb-off: #fcfcfb;
+  --dl-switch-thumb-on: #fcfcfb;
+  --dl-toast-bg: #181818;
+  --dl-toast-ink: #ffffff;
+  --dl-cal-track: #d6d6cf;      /* a meeting's progress track */
+  --dl-cal-arc: #ff5039;        /* its live arc: the now colour (--dl-now) */
+  --dl-event-dot: #d6d6cf;      /* Today's week strip: a day with something on it */
+  /* Identity kit (spec 2026-12-01 §4.3). The now line marks the present on anything with time on it, and is the
+     only accent inside content. The lead tile is the one tile per page in the frame's colour; its values match the
+     shell's in each theme (hex here so scripts/check-contrast.mjs reads them), and status text on it takes the other
+     theme's status inks. The ramp orders stages and phases by ink strength, never hue: steps 1 and 2 are under 3:1,
+     so a ramp always has its labels in text. */
+  --dl-now: #ff5039;
+  --dl-lead: #101012;
+  --dl-lead-ink: #ecece8;
+  --dl-lead-muted: #9a9b95;
+  --dl-lead-soft: #1c1d1f;      /* a glyph chip or hover on the lead tile */
+  --dl-lead-now: #ff5039;
+  --dl-lead-ok: #71c895;
+  --dl-lead-info: #a2bcff;
+  --dl-lead-warn: #f2bd57;
+  --dl-lead-danger: #f78d9b;
+  --dl-lead-grid: #232427;      /* the day grid inside the lead tile */
+  --dl-ramp-1: #c3c3c3;
+  --dl-ramp-2: #999999;
+  --dl-ramp-3: #676767;
+  --dl-ramp-4: #181818;
+  --dl-grid-line: #f1f1f1;
+  --dl-avatar-1: #e4e0cf; --dl-avatar-1-ink: #4f4826;
+  --dl-avatar-2: #d8e6dc; --dl-avatar-2-ink: #234a37;
+  --dl-avatar-3: #d9e3ee; --dl-avatar-3-ink: #27425f;
+  --dl-avatar-4: #e7dcea; --dl-avatar-4-ink: #4d2f56;
+  --dl-radius-pill: 999px;
+  /* Module identity (founder, 2026-11-30, Q8 "can add a bit more"): a tint on a module's own glyph only, never a
+     border, bar or card. OKLCH L 0.55 C 0.12 on light surfaces, L 0.76 C 0.11 on dark; hues spaced across the gaps
+     the status hues leave (each >= 20 degrees from accent, danger, warn, ok and info). Every glyph >= 3:1 where drawn.
+     The rail is dark in light mode and light in dark mode, so it takes the other theme's values. */
+  --dl-mod-notes: #916a00;
+  --dl-mod-finance: #627d23;
+  --dl-mod-tasks: #00876d;
+  --dl-mod-calendar: #00839a;
+  --dl-mod-views: #2e76b4;
+  --dl-mod-projects: #7b60ae;
+  --dl-mod-crm: #9d538a;
+  --dl-shell-mod-notes: #d1ac5a;
+  --dl-shell-mod-finance: #a1bd6e;
+  --dl-shell-mod-tasks: #58c8ad;
+  --dl-shell-mod-calendar: #4ac3da;
+  --dl-shell-mod-views: #77b7f4;
+  --dl-shell-mod-projects: #b9a2ee;
+  --dl-shell-mod-crm: #df95c9;
+  --dl-fc-faint: #00000006;     /* FullCalendar Forma's five neutral greys */
+  --dl-fc-muted: #0000000d;
+  --dl-fc-strong: #00000017;
+  --dl-fc-stronger: #00000021;
+  --dl-fc-strongest: #0000002b;
+  color-scheme: light;
+}
+
+/*
+ * Dark (option A, dark mode plan 2026-11-29): the frame (canvas, rail, top bar, phone bar) turns a warm light
+ * off-white with ink text, and the workspace turns dark grey with near-white text. Ratios from Codex's review
+ * are in the plan; scripts/check-contrast.mjs checks every pair in both themes.
+ */
+:root[data-theme="dark"] {
+  --dl-shell: #f1f1ee;
+  --dl-shell-soft: #e9e9e4;
+  --dl-shell-active: #e1e1dc;
+  --dl-shell-ink: #181818;
+  --dl-shell-muted: #5d5d57;
+  --dl-shell-ink-soft: #4c4c46;
+  --dl-shell-accent: #c9331e;
+  --dl-shell-ok: #2f7d4f;
+  --dl-panel: #17181a;
+  --dl-panel-sunk: #232427;
+  --dl-card: #202124;
+  --dl-line: #2c2d31;
+  --dl-line-strong: #3a3b40;
+  --dl-field-line: #76767a;
+  --dl-ink: #ececea;
+  --dl-ink-muted: #a9a9a3;
+  --dl-ink-faint: #969690;
+  --dl-accent: #ff5f4a;
+  --dl-accent-strong: #ff7664;
+  --dl-accent-ink: #181818;
+  --dl-accent-wash: #3b231f;
+  --dl-ok: #71c895;
+  --dl-ok-wash: #173523;
+  --dl-ok-ink: #71c895;
+  --dl-info: #a2bcff;
+  --dl-info-wash: #212c4c;
+  --dl-warn: #f2bd57;
+  --dl-warn-wash: #352a0f;
+  --dl-danger-wash: #421f24;
+  --dl-danger-ink: #f78d9b;
+  --dl-ink-hover: #d9d9d5;
+  --dl-accent-hover: #ff8c79;
+  /* Dark keeps the vermilion where light has its strongest fill: primary actions stay red, not white (founder). */
+  --dl-primary-fill: #ff5f4a;
+  --dl-primary-fill-hover: #ff8c79;
+  --dl-primary-foreground: #202124;
+  --dl-brand-foreground: #202124;
+  --dl-kbd-on-primary: #4a1810;
+  --dl-alert-warn-ink: #f2bd57;
+  --dl-alert-error-ink: #f78d9b;
+  --dl-switch-thumb-off: #ececea;
+  --dl-switch-thumb-on: #17181a;
+  --dl-toast-bg: #2c2d31;
+  --dl-toast-ink: #ececea;
+  --dl-cal-track: #45464b;  /* dark enough that the red arc on it reads (3.13:1) */
+  --dl-cal-arc: #ff5f4a;
+  --dl-event-dot: #76767a;
+  --dl-now: #ff5f4a;
+  --dl-lead: #f1f1ee;
+  --dl-lead-ink: #181818;
+  --dl-lead-muted: #5d5d57;
+  --dl-lead-soft: #e1e1dc;
+  --dl-lead-now: #c9331e;
+  --dl-lead-ok: #1b683e;
+  --dl-lead-info: #3049a4;
+  --dl-lead-warn: #8a5100;
+  --dl-lead-danger: #a21f42;
+  --dl-lead-grid: #e6e6e1;
+  --dl-ramp-1: #555657;
+  --dl-ramp-2: #7a7a7b;
+  --dl-ramp-3: #a7a7a7;
+  --dl-ramp-4: #ececea;
+  --dl-grid-line: #2e2f32;
+  --dl-avatar-1: #3a3626; --dl-avatar-1-ink: #d9cf9c;
+  --dl-avatar-2: #22382d; --dl-avatar-2-ink: #a9d6ba;
+  --dl-avatar-3: #22303f; --dl-avatar-3-ink: #a9c6e6;
+  --dl-avatar-4: #37283c; --dl-avatar-4-ink: #dbb5e4;
+  --dl-mod-notes: #d1ac5a;
+  --dl-mod-finance: #a1bd6e;
+  --dl-mod-tasks: #58c8ad;
+  --dl-mod-calendar: #4ac3da;
+  --dl-mod-views: #77b7f4;
+  --dl-mod-projects: #b9a2ee;
+  --dl-mod-crm: #df95c9;
+  --dl-shell-mod-notes: #916a00;
+  --dl-shell-mod-finance: #627d23;
+  --dl-shell-mod-tasks: #00876d;
+  --dl-shell-mod-calendar: #00839a;
+  --dl-shell-mod-views: #2e76b4;
+  --dl-shell-mod-projects: #7b60ae;
+  --dl-shell-mod-crm: #9d538a;
+  --dl-fc-faint: color-mix(in srgb, #ececea 2.35%, transparent);
+  --dl-fc-muted: color-mix(in srgb, #ececea 5.1%, transparent);
+  --dl-fc-strong: color-mix(in srgb, #ececea 9.02%, transparent);
+  --dl-fc-stronger: color-mix(in srgb, #ececea 12.94%, transparent);
+  --dl-fc-strongest: color-mix(in srgb, #ececea 16.86%, transparent);
+  --dl-shadow-card: 0 1px 0 rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --dl-shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
+  /* Native controls, scrollbars and portals follow the dark workspace; the light frame pins itself back to light. */
+  color-scheme: dark;
+}

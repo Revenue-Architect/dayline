@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/knip@6.49.0/schema.json",
+  "ignore": [".claude/**", "packages/ui/src/vendor/**"],
+  "ignoreBinaries": ["pg_dump"],
+  "workspaces": {
+    ".": {},
+    "apps/server": {
+      "entry": ["scripts/**/*.{ts,mjs}", "src/cli/*.ts"],
+      "project": ["src/**/*.ts", "scripts/**/*.{ts,mjs}", "test/**/*.ts"]
+    },
+    "apps/web": {
+      "entry": ["src/gallery/main.tsx", "public/*.js", "scripts/*.{ts,mjs}"],
+      "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.{ts,mjs}", "tests/**/*.ts"]
+    }
+  }
+}

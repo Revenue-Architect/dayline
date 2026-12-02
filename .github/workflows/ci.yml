@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The commands live in the root package.json; AGENTS.md documents them.
+      - name: Check (typechecks, contrast, import boundaries)
+        run: pnpm check
+
+      - name: Tests (MCP stdio shim, server)
+        run: pnpm test
+
+      - name: Web build (app and widget)
+        run: pnpm --filter @dayline/web build
+
+      - name: Playwright UI tests
+        run: pnpm test:ui

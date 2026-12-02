@@ -1,0 +1,4 @@
+/* ---------- inbox ---------- */
+.inbox { display: grid; grid-template-columns: minmax(240px, min(420px, 40%)) minmax(0, 1fr); gap: 18px; align-items: start; }
+.inbox.no-detail { grid-template-columns: minmax(0, 1fr); }
+.detail { background: var(--dl-card); border: 1px solid var(--dl-line); border-radius: var(--dl-radius-card); padding: 22px 24px; box-shadow: var(--dl-shadow-card); min-height: 240px; }

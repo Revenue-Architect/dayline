@@ -1,0 +1,16 @@
+/*
+ * App layout only: the shell, rail, page frame, inbox grid and chat layout. Everything reusable
+ * (buttons, pills, banners, fields, tabs, menus, rows) lives in the design system, @dayline/ui
+ * (ADR-025), which is imported before this file. Unlayered, so these rules win over utilities.
+ */
+
+/* In this order, unlayered: base rules come before their narrow, phone and reduced-motion overrides. */
+@import "./styles/shell.css";
+@import "./styles/inbox.css";
+@import "./styles/crm.css";
+@import "./styles/chat.css";
+@import "./styles/responsive.css";
+@import "./styles/today.css";
+@import "./styles/calendar.css";
+@import "./styles/agent.css";
+@import "./styles/today-work.css";

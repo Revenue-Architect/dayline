@@ -1,0 +1,141 @@
+/*
+ * Dayline design system stylesheet: the one place the app gets its look from (ADR-025).
+ * Import once, first, in the app: `import "@dayline/ui/styles.css"`.
+ *
+ *  1. Layer order. Morphlet and FluidKit (liquid-blur) sit under Tailwind, so utilities restyle them.
+ *  2. Tokens: --dl-* in tokens.css are the source of truth; everything below points at them.
+ *  3. Tailwind theme: Dayline names (shell, panel, ink, brand…) plus the shadcn names Watermelon
+ *     components use (background, primary, muted, accent = hover grey, ring…). Dayline's vermilion is
+ *     `brand`, never `accent`.
+ */
+@layer morphlet, liquid-blur, theme, base, components, utilities;
+
+@import "@fontsource-variable/hanken-grotesk";
+@import "../tokens.css";
+@import "tailwindcss";
+@import "@fluidkit/react/style.css";
+@import "../motion/motion.css";
+@import "./identity.css";
+
+/* Scan the design system's own sources (the app's are found automatically). */
+@source "../";
+/* The Notes editor's shadcn adapter (BlockNote, plan 2026-11-29 D6) uses these utilities. */
+@source "../../../../apps/web/node_modules/@blocknote/shadcn/dist";
+
+@theme inline {
+  --font-sans: var(--dl-font);
+
+  /* Dayline names */
+  --color-shell: var(--dl-shell);
+  --color-shell-soft: var(--dl-shell-soft);
+  --color-shell-active: var(--dl-shell-active);
+  --color-shell-ink: var(--dl-shell-ink);
+  --color-shell-muted: var(--dl-shell-muted);
+  --color-panel: var(--dl-panel);
+  --color-panel-sunk: var(--dl-panel-sunk);
+  --color-line: var(--dl-line);
+  --color-line-strong: var(--dl-line-strong);
+  --color-field-line: var(--dl-field-line);
+  --color-ink: var(--dl-ink);
+  --color-ink-muted: var(--dl-ink-muted);
+  --color-ink-faint: var(--dl-ink-faint);
+  --color-brand: var(--dl-accent);
+  --color-brand-strong: var(--dl-accent-strong);
+  --color-brand-ink: var(--dl-accent-ink);
+  --color-brand-wash: var(--dl-accent-wash);
+  --color-ok: var(--dl-ok);
+  --color-ok-wash: var(--dl-ok-wash);
+  --color-ok-ink: var(--dl-ok-ink);
+  --color-info: var(--dl-info);
+  --color-info-wash: var(--dl-info-wash);
+  --color-warn: var(--dl-warn);
+  --color-warn-wash: var(--dl-warn-wash);
+  --color-danger-wash: var(--dl-danger-wash);
+  --color-danger-ink: var(--dl-danger-ink);
+  --color-ink-hover: var(--dl-ink-hover);
+  --color-brand-hover: var(--dl-accent-hover);
+  --color-shell-ink-soft: var(--dl-shell-ink-soft);
+  --color-shell-accent: var(--dl-shell-accent);
+  --color-on-primary: var(--dl-primary-foreground);
+  --color-on-brand: var(--dl-brand-foreground);
+  --color-kbd-on-primary: var(--dl-kbd-on-primary);
+  --color-alert-warn-ink: var(--dl-alert-warn-ink);
+  --color-alert-error-ink: var(--dl-alert-error-ink);
+  --color-toast: var(--dl-toast-bg);
+  --color-toast-ink: var(--dl-toast-ink);
+  --color-thumb-off: var(--dl-switch-thumb-off);
+  --color-thumb-on: var(--dl-switch-thumb-on);
+
+  /* shadcn / Watermelon names */
+  --color-background: var(--dl-panel);
+  --color-foreground: var(--dl-ink);
+  --color-card: var(--dl-card);
+  --color-card-foreground: var(--dl-ink);
+  --color-popover: var(--dl-card);
+  --color-popover-foreground: var(--dl-ink);
+  --color-primary: var(--dl-primary-fill);
+  --color-primary-fill: var(--dl-primary-fill);
+  --color-primary-fill-hover: var(--dl-primary-fill-hover);
+  --color-primary-foreground: var(--dl-primary-foreground);
+  --color-secondary: var(--dl-panel-sunk);
+  --color-secondary-foreground: var(--dl-ink);
+  --color-muted: var(--dl-panel-sunk);
+  --color-muted-foreground: var(--dl-ink-muted);
+  --color-accent: var(--dl-panel-sunk);
+  --color-accent-foreground: var(--dl-ink);
+  --color-destructive: var(--dl-accent-strong);
+  --color-border: var(--dl-line);
+  --color-input: var(--dl-field-line);
+  --color-ring: var(--dl-accent);
+
+  --radius-panel: var(--dl-radius-panel);
+  --radius-card: var(--dl-radius-card);
+  --radius-control: var(--dl-radius-control);
+  --radius-sm: 6px;
+  --radius-md: var(--dl-radius-control);
+  --radius-lg: var(--dl-radius-card);
+  --radius-xl: var(--dl-radius-panel);
+  --shadow-card: var(--dl-shadow-card);
+  --shadow-lift: var(--dl-shadow-lift);
+
+  /* Motion (docs/08-ui-system.md §4): never ease-in for UI */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    background: var(--dl-shell);
+    color: var(--dl-ink);
+    font-family: var(--dl-font);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--dl-accent); outline-offset: 2px; }
+  /* A text field keeps focus while you type: an ink ring, so a vermilion ring never reads as an error. */
+  input:focus-visible, textarea:focus-visible { outline-color: var(--dl-ink); }
+}
+
+/* `dark:` follows the app's chosen theme on <html>, not the OS, and never a component's own data-theme (the phone
+   bar's FluidKit glass sets one): dark mode plan 2026-11-29, D3. */
+@custom-variant dark (&:where(:root[data-theme="dark"], :root[data-theme="dark"] *));
+
+/* Switching theme (KaizenOS's reveal, plan D5): nothing else transitions while the new palette lands, and the
+   new snapshot is revealed by a growing circle (lib/theme.ts), not the default crossfade. */
+.theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 2; }
+
+/* Text selection: accent with its ink in the workspace (both themes keep their own look). */
+:root[data-theme="dark"] ::selection { background: var(--dl-accent); color: var(--dl-accent-ink); }
+
+/* Hover only where a fine pointer can hover (docs/08-ui-system.md §4). */
+@custom-variant hover {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover { @slot; }
+  }
+}

@@ -1,0 +1,126 @@
+/*
+ * The identity kit (components/identity.tsx; spec 2026-12-01 §4.3). Neutral fills and ink strengths only: no
+ * coloured border, bar or edge anywhere (design rule #1). The accent appears inside content only as the now line.
+ * Motion: ease-out (cubic-bezier(0.23, 1, 0.32, 1)); reduced motion keeps the fades and drops the movement.
+ */
+@layer components {
+  /* ---------- numerals ---------- */
+  .dl-num { font-size: 28px; font-weight: 600; line-height: 1.1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+
+  /* ---------- the lead tile: the frame's colour inside the workspace, once per page ----------
+     It re-points the workspace roles at the lead values, so whatever sits inside (Stat's label, value, context,
+     glyph chip, a module glyph, a now mark) takes the inverted look without knowing it. */
+  .dl-lead, .dl-stat-strip[data-lead] > :first-child {
+    --dl-panel-sunk: var(--dl-lead);
+    --dl-card: var(--dl-lead-soft);
+    --dl-line: var(--dl-lead-soft);
+    --dl-ink: var(--dl-lead-ink);
+    --dl-ink-muted: var(--dl-lead-muted);
+    --dl-ink-faint: var(--dl-lead-muted);
+    --dl-ok: var(--dl-lead-ok);
+    --dl-ok-ink: var(--dl-lead-ok);
+    --dl-info: var(--dl-lead-info);
+    --dl-warn: var(--dl-lead-warn);
+    --dl-danger-ink: var(--dl-lead-danger);
+    --dl-now: var(--dl-lead-now);
+    --dl-mod-notes: var(--dl-shell-mod-notes);
+    --dl-mod-finance: var(--dl-shell-mod-finance);
+    --dl-mod-tasks: var(--dl-shell-mod-tasks);
+    --dl-mod-calendar: var(--dl-shell-mod-calendar);
+    --dl-mod-views: var(--dl-shell-mod-views);
+    --dl-mod-projects: var(--dl-shell-mod-projects);
+    --dl-mod-crm: var(--dl-shell-mod-crm);
+    --dl-grid-line: var(--dl-lead-grid);
+    background-color: var(--dl-lead);
+    color: var(--dl-lead-ink);
+    /* The day grid at low strength, only toward the right edge, so it never runs through the number or its label. */
+    background-image: linear-gradient(to right, var(--dl-lead) 55%, transparent 92%), repeating-linear-gradient(to top, transparent 0 23px, var(--dl-lead-grid) 23px 24px);
+  }
+  .dl-lead .dl-num, .dl-stat-strip[data-lead] > :first-child .dl-num { font-size: 40px; letter-spacing: -0.06em; line-height: 1.05; }
+
+  /* ---------- the strip ---------- */
+  .dl-stat-wrap { container-type: inline-size; min-width: 0; }
+  .dl-stat-strip { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @container (min-width: 560px) {
+    .dl-stat-strip { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .dl-stat-strip[data-lead] { grid-template-columns: minmax(0, 1.45fr) repeat(var(--n), minmax(0, 1fr)); }
+    .dl-stat-strip[data-alone] { grid-template-columns: minmax(0, 1fr); }
+  }
+  /* Narrow: the lead spans the row, the rest two to a row; its value steps down to 34 px. */
+  .dl-stat-strip[data-lead] > :first-child { grid-column: 1 / -1; }
+  .dl-stat-strip[data-lead] > :last-child:nth-child(even) { grid-column: 1 / -1; }
+  @container (min-width: 560px) { .dl-stat-strip[data-lead] > :first-child, .dl-stat-strip[data-lead] > :last-child:nth-child(even) { grid-column: auto; } }
+  /* A lead and one other tile sit side by side at every width (spec 2026-12-02 §3c). */
+  .dl-stat-strip[data-lead][data-pair] > :nth-child(n) { grid-column: auto; }
+  @container (max-width: 479px) { .dl-stat-strip[data-lead] > :first-child .dl-num { font-size: 34px; } }
+
+  /* ---------- the now line ---------- */
+  .dl-now-line { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--dl-now); pointer-events: none; z-index: 1; }
+  .dl-now-line[data-dot]::before { content: ""; position: absolute; top: -3px; left: -2px; width: 6px; height: 6px; border-radius: 999px; background: var(--dl-now); }
+
+  /* ---------- the stage bar ---------- */
+  .dl-stage-bar { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .dl-stage-track { display: flex; gap: 4px; height: 14px; width: 100%; }
+  .dl-stage-seg { min-width: 6px; height: 100%; border-radius: 999px; transform-origin: left center; animation: dl-grow 300ms cubic-bezier(0.23, 1, 0.32, 1) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+  .dl-stage-seg.is-empty { flex: 1; background: var(--dl-line); animation: none; }
+  [data-step="1"] { background: var(--dl-ramp-1); }
+  [data-step="2"] { background: var(--dl-ramp-2); }
+  [data-step="3"] { background: var(--dl-ramp-3); }
+  [data-step="4"] { background: var(--dl-ramp-4); }
+  .dl-stage-legend { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 14px; font-size: 12.5px; }
+  .dl-stage-legend li { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+  .dl-stage-swatch { flex-shrink: 0; width: 8px; height: 8px; border-radius: 3px; transform: translateY(-1px); }
+
+  /* ---------- the phase track ---------- */
+  .dl-phase { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .dl-phase-track { position: relative; display: flex; gap: 4px; height: 8px; margin: 3px 0; }
+  .dl-phase-seg { min-width: 4px; height: 100%; border-radius: 999px; transform-origin: left center; animation: dl-grow 300ms cubic-bezier(0.23, 1, 0.32, 1) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+  .dl-phase-seg[data-state="done"] { background: var(--dl-ramp-2); }
+  .dl-phase-seg[data-state="current"] { background: var(--dl-ink); }
+  .dl-phase-seg[data-state="upcoming"] { background: var(--dl-line-strong); }
+  .dl-phase-mark { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; background: var(--dl-ink); transform: rotate(45deg); border-radius: 1.5px; z-index: 1; }
+  .dl-phase-labels { display: flex; gap: 4px; font-size: 12px; color: var(--dl-ink-faint); }
+  .dl-phase-labels > span { min-width: 0; flex-basis: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dl-phase-labels > [data-state="current"] { color: var(--dl-ink); font-weight: 600; }
+
+  /* ---------- the stage stepper ---------- */
+  .dl-stepper { position: relative; margin: 0; padding: 4px; list-style: none; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; border-radius: var(--dl-radius-card); background: var(--dl-panel-sunk); }
+  .dl-stepper::-webkit-scrollbar { display: none; }
+  .dl-stepper > li { flex-shrink: 0; scroll-snap-align: start; }
+  .dl-stepper { scroll-snap-type: x proximity; scroll-padding-inline: 4px; }
+  .dl-step { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--dl-ink-muted); font: inherit; font-size: 13px; font-weight: 550; white-space: nowrap; transition: background-color 160ms ease-out, color 160ms ease-out, scale 160ms ease-out; }
+  .dl-step[data-state="done"] { background: var(--dl-card); color: var(--dl-ink); }
+  :root[data-theme="dark"] .dl-step[data-state="done"] { background: var(--dl-line-strong); }
+  .dl-step[data-state="current"] { background: var(--dl-ink); color: var(--dl-panel); font-weight: 650; }
+  button.dl-step:active:not(:disabled) { scale: 0.97; }
+  @media (hover: hover) and (pointer: fine) { button.dl-step[data-state="later"]:hover:not(:disabled) { background: var(--dl-line); color: var(--dl-ink); } }
+  @media (max-width: 767px) { .dl-step { height: 36px; } }
+
+  /* ---------- avatars ---------- */
+  .dl-avatar { display: inline-grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 999px; font-size: 11px; font-weight: 650; letter-spacing: 0.01em; line-height: 1; user-select: none; }
+  .dl-avatar[data-size="20"] { width: 20px; height: 20px; font-size: 8.5px; }
+  .dl-avatar[data-tint="1"] { background: var(--dl-avatar-1); color: var(--dl-avatar-1-ink); }
+  .dl-avatar[data-tint="2"] { background: var(--dl-avatar-2); color: var(--dl-avatar-2-ink); }
+  .dl-avatar[data-tint="3"] { background: var(--dl-avatar-3); color: var(--dl-avatar-3-ink); }
+  .dl-avatar[data-tint="4"] { background: var(--dl-avatar-4); color: var(--dl-avatar-4-ink); }
+
+  /* ---------- the day grid ---------- */
+  .dl-day-grid { position: relative; overflow: hidden; min-height: 168px; padding: 12px 0;
+    background-image: repeating-linear-gradient(to bottom, transparent 0 23px, var(--dl-grid-line) 23px 24px); }
+  .dl-day-grid-body { position: relative; z-index: 1; width: fit-content; max-width: 100%; padding-right: 12px; background: var(--dl-panel); }
+  .dl-day-grid-now { position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--dl-now); transform-origin: left center; animation: dl-grow 400ms cubic-bezier(0.23, 1, 0.32, 1) backwards; }
+  .dl-day-grid-now::before { content: ""; position: absolute; left: 0; top: -2px; width: 6px; height: 6px; border-radius: 999px; background: var(--dl-now); }
+
+  /* ---------- rising digits ---------- */
+  .dl-rise { display: inline-flex; flex-wrap: wrap; }
+  .dl-rise::before { content: attr(data-value); position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dl-rise > span { display: inline-block; animation: dl-rise 240ms cubic-bezier(0.23, 1, 0.32, 1) backwards; animation-delay: calc(var(--i, 0) * 25ms); }
+}
+
+@keyframes dl-grow { from { transform: scaleX(0); } }
+@keyframes dl-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes dl-fade { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .dl-stage-seg, .dl-phase-seg, .dl-day-grid-now, .dl-rise > span { animation-name: dl-fade; }
+}

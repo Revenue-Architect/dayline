@@ -1,0 +1,112 @@
+{
+  "PUT /api/w/:ws/modules/tasks": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "only owners and admins can change modules",
+        "retryable": false
+      }
+    }
+  },
+  "POST /api/w/:ws/mcp-apps": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "only owners and admins can manage integrations",
+        "retryable": false
+      }
+    }
+  },
+  "DELETE /api/w/:ws/mcp-apps/mas_x": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "only owners and admins can manage integrations",
+        "retryable": false
+      }
+    }
+  },
+  "POST /api/w/:ws/runtime/connect": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "only owners and admins can connect the agent",
+        "retryable": false
+      }
+    }
+  },
+  "PUT /api/w/:ws/integrations/google/client": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "only owners and admins can manage integrations",
+        "retryable": false
+      }
+    }
+  },
+  "POST /api/w/:ws/integrations/google/start": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "only owners and admins can manage integrations",
+        "retryable": false
+      }
+    }
+  },
+  "PUT /api/w/:ws/integrations/acc_x/calendars": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "only owners and admins can manage integrations",
+        "retryable": false
+      }
+    }
+  },
+  "DELETE /api/w/:ws/integrations/acc_x": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "only owners and admins can manage integrations",
+        "retryable": false
+      }
+    }
+  },
+  "GET /api/w/:ws/mcp-tokens": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "only owners and admins can see agent tokens",
+        "retryable": false
+      }
+    }
+  },
+  "DELETE /api/w/:ws/mcp-tokens/mct_x": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "only owners and admins can revoke agent tokens",
+        "retryable": false
+      }
+    }
+  },
+  "POST /api/w/:ws/mcp-tokens": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "FORBIDDEN",
+        "message": "only owners and admins can create agent tokens",
+        "retryable": false
+      }
+    }
+  }
+}

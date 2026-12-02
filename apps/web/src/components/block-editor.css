@@ -1,0 +1,53 @@
+/*
+ * BlockNote in Dayline's look (plan 2026-11-29 D6): its own colour variables mapped to Dayline tokens, so light
+ * and dark follow the app; neutral lines and fills only (design rule #1: no coloured borders or accent bars).
+ * Loaded with the editor's lazy chunk.
+ */
+.dl-block-editor .bn-container,
+.bn-container.dl-block-editor-root {
+  --bn-font-family: var(--dl-font);
+  --bn-colors-editor-background: transparent;
+  --bn-colors-editor-text: var(--dl-ink);
+  --bn-colors-menu-background: var(--dl-card);
+  --bn-colors-menu-text: var(--dl-ink);
+  --bn-colors-tooltip-background: var(--dl-ink);
+  --bn-colors-tooltip-text: var(--dl-card);
+  --bn-colors-hovered-background: var(--dl-panel-sunk);
+  --bn-colors-hovered-text: var(--dl-ink);
+  --bn-colors-selected-background: var(--dl-panel-sunk);
+  --bn-colors-selected-text: var(--dl-ink);
+  --bn-colors-disabled-background: var(--dl-panel-sunk);
+  --bn-colors-disabled-text: var(--dl-ink-faint);
+  --bn-colors-shadow: rgba(16, 16, 18, 0.08);
+  --bn-colors-border: var(--dl-line);
+  --bn-colors-side-menu: var(--dl-ink-faint);
+  --bn-border-radius: var(--dl-radius-control);
+  --bn-border-radius-small: 6px;
+  --bn-border-radius-medium: var(--dl-radius-control);
+  --bn-border-radius-large: var(--dl-radius-card);
+}
+
+/* Menus over a dark workspace need a deeper shadow to lift off it (dark mode plan D6). */
+:root[data-theme="dark"] .dl-block-editor .bn-container, :root[data-theme="dark"] .bn-container.dl-block-editor-root { --bn-colors-shadow: rgba(0, 0, 0, 0.45); }
+
+/* The document sits flush with the note page: Dayline's page already gives it its frame. */
+/* The note title (Notes.tsx #note-title, pl-9 max-md:pl-7) starts at this text edge. */
+.dl-block-editor .bn-editor { padding-inline: 2.25rem 0.5rem; min-height: 16rem; font-size: 15px; line-height: 1.6; }
+@media (max-width: 767px) { .dl-block-editor .bn-editor { padding-inline: 1.75rem 0; } }
+
+/* A wide table scrolls inside the note, never the page. */
+.dl-block-editor .bn-block-content[data-content-type="table"] { overflow-x: auto; max-width: 100%; }
+/* BlockNote draws table cells with a fixed #ddd: right on white, a glare on dark (Haiku QA Vera). */
+.dl-block-editor .bn-container[data-color-scheme="dark"] [data-content-type="table"] :is(th, td) { border-color: var(--dl-line-strong); }
+
+/* Headings in Dayline's type scale: the note's own title is 20px, so a heading in its body never outshouts it. */
+.dl-block-editor [data-content-type="heading"] { --level: 1.3em; } /* level 1 is BlockNote's default and has no data-level */
+.dl-block-editor [data-content-type="heading"][data-level="2"] { --level: 1.15em; }
+.dl-block-editor [data-content-type="heading"][data-level="3"] { --level: 1.07em; }
+.dl-block-editor [data-content-type="heading"] { letter-spacing: -0.015em; }
+/* The level-change animation starts from --prev-level: the same scale, so a heading never flashes large (Codex). */
+.dl-block-editor [data-prev-level="1"] { --prev-level: 1.3em; }
+.dl-block-editor [data-prev-level="2"] { --prev-level: 1.15em; }
+.dl-block-editor [data-prev-level="3"] { --prev-level: 1.07em; }
+/* Links read as the app's own: ink, underlined, never the browser's blue or visited violet (final QA). */
+.dl-block-editor .bn-editor a, .bn-container.dl-block-editor-root .bn-editor a { color: var(--dl-ink); text-decoration: underline; text-decoration-color: var(--dl-line-strong); text-underline-offset: 2px; }

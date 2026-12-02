@@ -1,0 +1,21 @@
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+.dayline-data
+research
+graphify-out
+graft
+**/test-results
+**/playwright-report
+*.log
+# Never in an image (ADR-059): internal notes, staging and review material.
+HANDOFF.md
+docs/handoff
+docs/reviews
+docs/plans
+docs/ops/coolify-*
+deploy/coolify
+scripts
+.claude

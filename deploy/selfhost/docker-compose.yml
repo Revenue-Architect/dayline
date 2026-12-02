@@ -1,0 +1,72 @@
+# Dayline for self-hosters: Dayline, Talon (the agent runtime) and PostgreSQL in one stack.
+# Quickstart: README.md at the repository root. Copy .env.example to .env and fill it in first.
+#
+# Dayline shares Talon's network namespace (network_mode: service:talon), so it reaches Talon's bridge on
+# 127.0.0.1 and Talon's self-signed bridge certificate is valid; that is why the web port is published on
+# the talon service. Dayline mounts Talon's data volume to find the bridge certificate and to hand Talon
+# the MCP shim.
+
+name: dayline
+
+services:
+  dayline:
+    # The released image. To build from this checkout instead: docker compose -f docker-compose.yml -f build.yml up -d --build
+    image: ${DAYLINE_IMAGE:-ghcr.io/revenue-architect/dayline:latest}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      talon: { condition: service_started }
+    environment:
+      DATABASE_URL: postgres://dayline:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/dayline
+      DAYLINE_MASTER_KEY: ${DAYLINE_MASTER_KEY:?set DAYLINE_MASTER_KEY in .env}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
+      DAYLINE_PUBLIC_URL: ${DAYLINE_PUBLIC_URL:-http://localhost:4400}
+      DAYLINE_OWNER_EMAIL: ${DAYLINE_OWNER_EMAIL:-}
+      DAYLINE_OWNER_PASSWORD: ${DAYLINE_OWNER_PASSWORD:-}
+      DAYLINE_WORKSPACE_NAME: ${DAYLINE_WORKSPACE_NAME:-Personal}
+      DAYLINE_TIMEZONE: ${DAYLINE_TIMEZONE:-UTC}
+      DAYLINE_MODEL_BASE_URL: ${DAYLINE_MODEL_BASE_URL:-}
+      DAYLINE_TALON_HOME: /talon-data/.talon
+      DAYLINE_TALON_DATA: /talon-data
+      DAYLINE_BACKUP_DIR: /backups
+    network_mode: "service:talon"
+    volumes:
+      - talon-data:/talon-data
+      - backups:/backups
+
+  talon:
+    # Upstream Talon at a pinned tag, unpatched (ADR-013).
+    build:
+      context: https://github.com/thefalconry/talon.git#v5.40.1
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      TALON_FRONTEND: native
+      TALON_BACKEND: openai-agents
+      TALON_MODEL: ${TALON_MODEL:?set TALON_MODEL in .env}
+      # The key for the model endpoint (OpenAI, or any OpenAI-compatible endpoint in DAYLINE_MODEL_BASE_URL).
+      TALON_AGENTS_KEY: ${TALON_AGENTS_KEY:-}
+    ports:
+      - "${DAYLINE_PORT:-4400}:4400" # Dayline, in this service's network namespace
+    volumes:
+      - talon-data:/data
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dayline
+      POSTGRES_DB: dayline
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dayline -d dayline"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  talon-data:
+  pg-data:
+  backups:

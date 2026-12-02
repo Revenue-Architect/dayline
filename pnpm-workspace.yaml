@@ -1,0 +1,15 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+minimumReleaseAgeExclude:
+  - hono@4.13.23
+  - lucide-react@1.82.0
+allowBuilds:
+  esbuild: true
+  "@embedded-postgres/windows-x64": true
+  "@embedded-postgres/linux-x64": true
+  # Its install script only sends usage telemetry; the package ships built.
+  "@openuidev/lang-core": false
+patchedDependencies:
+  '@fluidkit/core@2.0.0': patches/@fluidkit__core@2.0.0.patch
+  '@openuidev/lang-core@1.2.0': patches/@openuidev__lang-core@1.2.0.patch

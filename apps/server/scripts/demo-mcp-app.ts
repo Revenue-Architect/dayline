@@ -1,0 +1,74 @@
+/**
+ * A tiny MCP App server for testing Dayline as an MCP Apps host (ADR-042), with no outside network:
+ * one tool, `count_tasks_widget`, whose widget (ui://demo/counter) shows the tool's result and has a
+ * button that calls the server's `add_one` tool back through the host. The widget speaks the MCP Apps
+ * messages by hand (ui/initialize, tool input and result, tools/call, size), so it checks the host's
+ * bridge rather than a library talking to itself.
+ *
+ * Run: npx tsx scripts/demo-mcp-app.ts [port]   (default 4610; add it in Settings → MCP Apps)
+ */
+import { createServer, type Server as HttpServer } from "node:http";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { CallToolRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+
+const URI = "ui://demo/counter";
+const MIME = "text/html;profile=mcp-app";
+const WIDGET = `<!doctype html><html><head><meta charset="utf-8"><style>
+body{font:14px system-ui;margin:0;padding:14px;color:#181818}button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid #ccc;background:#fff;cursor:pointer}
+#n{font-size:28px;font-weight:700;margin:6px 0}</style></head><body>
+<div>Demo counter</div><div id="n">…</div><button id="b">Add one</button><div id="log"></div>
+<script>
+let id=0;const wait=new Map();
+const send=(m)=>parent.postMessage(m,"*");
+const req=(method,params)=>new Promise((res,rej)=>{const i=++id;wait.set(i,{res,rej});send({jsonrpc:"2.0",id:i,method,params});});
+const show=(r)=>{const t=(r.content||[]).find(c=>c.type==="text");document.getElementById("n").textContent=r.structuredContent&&"count" in r.structuredContent?r.structuredContent.count:(t?t.text:"?");};
+window.addEventListener("message",(e)=>{const m=e.data;if(!m||m.jsonrpc!=="2.0")return;
+  if(m.id!==undefined&&wait.has(m.id)){const w=wait.get(m.id);wait.delete(m.id);m.error?w.rej(m.error):w.res(m.result);return;}
+  if(m.method==="ui/notifications/tool-result")show(m.params);
+  if(m.method==="ui/notifications/tool-input")document.getElementById("log").textContent="input "+JSON.stringify(m.params.arguments||{});
+});
+req("ui/initialize",{appInfo:{name:"demo",version:"1"},appCapabilities:{},protocolVersion:"2026-01-26"}).then(()=>{send({jsonrpc:"2.0",method:"ui/notifications/initialized",params:{}});send({jsonrpc:"2.0",method:"ui/notifications/size-changed",params:{height:document.body.scrollHeight}});});
+document.getElementById("b").onclick=()=>{const cur=Number(document.getElementById("n").textContent)||0;req("tools/call",{name:"add_one",arguments:{n:cur}}).then(show);};
+</script></body></html>`;
+
+function mcp(): Server {
+  const s = new Server({ name: "demo-mcp-app", version: "1.0.0" }, { capabilities: { tools: {}, resources: {} } });
+  s.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: [
+      { name: "count_tasks_widget", description: "Show a counter starting at n.", inputSchema: { type: "object", properties: { n: { type: "number" } } }, _meta: { ui: { resourceUri: URI } } },
+      { name: "add_one", description: "Add one to n.", inputSchema: { type: "object", properties: { n: { type: "number" } } } },
+    ],
+  }));
+  s.setRequestHandler(CallToolRequestSchema, async (r) => {
+    const n = Number((r.params.arguments as { n?: number } | undefined)?.n ?? 0);
+    const count = r.params.name === "add_one" ? n + 1 : n;
+    return { content: [{ type: "text", text: String(count) }], structuredContent: { count } };
+  });
+  s.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: [{ uri: URI, name: "Counter", mimeType: MIME }] }));
+  s.setRequestHandler(ReadResourceRequestSchema, async () => ({ contents: [{ uri: URI, mimeType: MIME, text: WIDGET, _meta: { ui: { csp: { resourceDomains: [], connectDomains: [] } } } }] }));
+  return s;
+}
+
+/** Starts the demo on `port`; `token`, when given, is required as a bearer token. */
+export function startDemoMcpApp(port: number, token?: string): Promise<HttpServer> {
+  const http = createServer(async (req, res) => {
+    if (token && req.headers.authorization !== `Bearer ${token}`) { res.writeHead(401).end(); return; }
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const request = new Request(`http://127.0.0.1:${port}${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, body: chunks.length ? Buffer.concat(chunks) : undefined });
+    const server = mcp();
+    const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    await server.connect(transport);
+    const out = await transport.handleRequest(request);
+    res.writeHead(out.status, Object.fromEntries(out.headers.entries()));
+    res.end(Buffer.from(await out.arrayBuffer()));
+    void transport.close(); void server.close();
+  });
+  return new Promise((resolve) => http.listen(port, "127.0.0.1", () => resolve(http)));
+}
+
+if (process.argv[1]?.endsWith("demo-mcp-app.ts")) {
+  const port = Number(process.argv[2] ?? 4610);
+  void startDemoMcpApp(port).then(() => console.log(`demo MCP App server on http://127.0.0.1:${port}/mcp`));
+}

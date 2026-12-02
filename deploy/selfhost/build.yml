@@ -1,0 +1,4 @@
+# Build Dayline from this checkout instead of pulling the released image (CI, development).
+services:
+  dayline:
+    build: { context: ../.., dockerfile: Dockerfile }

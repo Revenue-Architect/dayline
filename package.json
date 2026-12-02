@@ -1,0 +1,23 @@
+{
+  "name": "dayline",
+  "private": true,
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.15.0",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev:server": "pnpm --filter @dayline/server dev",
+    "dev:web": "pnpm --filter @dayline/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "check": "pnpm --filter @dayline/contracts --filter @dayline/server --filter @dayline/web --filter @dayline/ui typecheck && pnpm --filter @dayline/web typecheck:tests && pnpm --filter @dayline/ui contrast && pnpm boundaries && pnpm knip",
+    "test": "node --test packages/mcp-stdio/test.mjs && pnpm --filter @dayline/server exec vitest run --pool=forks --maxWorkers=1",
+    "test:ui": "pnpm --filter @dayline/web test:ui",
+    "boundaries": "depcruise --config .dependency-cruiser.cjs apps/server/src apps/web/src packages/contracts/src packages/ui/src packages/mcp-stdio",
+    "knip": "knip",
+    "check:cards": "pnpm --filter @dayline/server check:cards"
+  },
+  "devDependencies": {
+    "dependency-cruiser": "18.9.0",
+    "knip": "6.49.0"
+  }
+}

@@ -1,0 +1,71 @@
+/* Calendar (ADR-045): FullCalendar v7's Forma theme on Dayline's tokens, scoped to the calendar. */
+.dl-cal-layout { display: flex; gap: 16px; height: calc(100dvh - 190px); min-height: 520px; container-type: inline-size; }
+.dl-cal-back { display: none; }
+/* Too narrow for the grid beside a meeting: the meeting takes the space, with a way back (Codex K9). */
+@container (max-width: 860px) { .dl-calendar.has-detail { display: none; } .dl-cal-detail { width: 100%; } .dl-cal-back { display: inline-flex; } }
+.dl-calendar { flex: 1; min-width: 0; height: 100%; font-size: 13px; }
+/* The palette sits on the root: FullCalendar's drag mirror is a clone appended to <body>, outside .dl-calendar,
+   and must keep its tile colours (Codex dark mode review). */
+:root {
+  --fc-forma-primary: var(--dl-ink); --fc-forma-primary-over: var(--dl-ink-hover); --fc-forma-primary-down: var(--dl-ink); --fc-forma-primary-foreground: var(--dl-primary-foreground);
+  --fc-forma-event: var(--dl-panel-sunk); --fc-forma-event-contrast: var(--dl-ink); --fc-forma-background-event: var(--dl-panel-sunk); --fc-forma-highlight: var(--dl-panel-sunk);
+  --fc-forma-background: var(--dl-card); --fc-forma-faint: var(--dl-fc-faint); --fc-forma-muted: var(--dl-fc-muted); --fc-forma-strong: var(--dl-fc-strong); --fc-forma-stronger: var(--dl-fc-stronger); --fc-forma-strongest: var(--dl-fc-strongest);
+  --fc-forma-foreground: var(--dl-ink); --fc-forma-faint-foreground: var(--dl-ink-faint); --fc-forma-muted-foreground: var(--dl-ink-muted);
+  --fc-forma-border: var(--dl-line); --fc-forma-muted-border: var(--dl-line); --fc-forma-strong-border: var(--dl-line-strong); --fc-forma-ring-color: var(--dl-accent); }
+.dl-calendar * { font-family: var(--dl-font); }
+.dl-cal-detail { width: 380px; flex-shrink: 0; overflow: auto; }
+.dl-cal-item { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; padding: 1px 4px; font-size: 12.5px; line-height: 1.35; overflow: hidden; }
+.dl-progress { flex-shrink: 0; overflow: visible; }
+.dl-progress-track { fill: none; stroke: var(--dl-cal-track); stroke-width: 1.75; }
+.dl-progress-fill { fill: none; stroke: var(--dl-cal-arc); stroke-width: 1.75; stroke-linecap: round; transition: stroke-dashoffset .6s var(--dl-ease); }
+.dl-progress-done { fill: var(--dl-ink-faint); }
+.dl-progress-check { fill: none; stroke: var(--dl-primary-foreground); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dl-cal-check { position: relative; width: 24px; height: 24px; margin: -5.5px -4px -5.5px -6px; flex-shrink: 0; border: 0; padding: 0; background: transparent; cursor: pointer; }
+.dl-cal-check::after { content: ""; position: absolute; inset: 5.5px; border: 1.5px solid var(--dl-ink-faint); border-radius: 999px; background: var(--dl-card); transition: border-color .15s var(--dl-ease); }
+.dl-cal-check:hover::after, .dl-cal-check:focus-visible::after { border-color: var(--dl-ink); }
+.dl-cal-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+/* Whatever its length, an event's text stays inside its card (founder, 2026-11-30). */
+.dl-calendar :where(.dl-cal-meeting, .dl-cal-task) { overflow: hidden; container-type: inline-size; }
+@container (max-width: 170px) { .dl-cal-item:not(.is-stacked) .dl-cal-time { display: none; } }
+.dl-cal-item { min-width: 0; max-width: 100%; overflow: hidden; }
+.dl-cal-time { flex-shrink: 0; margin-left: auto; color: var(--dl-ink-muted); font-variant-numeric: tabular-nums; }
+.dl-cal-meeting.is-selected { box-shadow: 0 0 0 2px var(--dl-ink); }
+.dl-cal-item.is-stacked { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; align-items: center; padding: 2px 4px; }
+.dl-cal-item.is-stacked .dl-cal-time { grid-column: 2; margin-left: 0; font-size: 11.5px; }
+/* Design rule #1: no colored borders on cards; neutral fills, status in an inline glyph (a reference app). */
+.dl-calendar .dl-cal-meeting, .dl-calendar .dl-cal-task { border: 0 !important; border-radius: 8px !important; box-shadow: none; }
+:where(.dl-calendar) :where(.dl-cal-meeting, .dl-cal-task) > div:first-child:empty { display: none; }
+@media (max-width: 767px) { .dl-cal-layout { height: calc(100dvh - 230px); } }
+/* A tall card has room for two lines of title before it cuts (unslop review: "2200 M"). */
+.dl-cal-item.is-tall .dl-cal-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+/* Identity kit (spec 2026-12-01 §4.3): work and meetings differ by fill and by glyph (checkbox against ring); what is
+   past steps back; the present is the now line, 2 px with a 6 px dot at the time axis. All neutral but the line. */
+.dl-calendar .is-past { opacity: 0.72; }
+.dl-calendar .dl-now { border-color: var(--dl-now) !important; border-top-width: 2px !important; background: var(--dl-now); }
+.dl-calendar .dl-now-head { border-color: var(--dl-now) !important; background: var(--dl-now) !important; width: 6px !important; height: 6px !important; }
+/* The planner (spec 2026-12-01 §3.3): the shelf beside the grid, each day's load in its heading, a planned block's
+   deadline flag, Join on a meeting about to start, the dates layer's chips and the card a drawn block grows into. */
+.dl-cal-shelf { width: 260px; flex-shrink: 0; overflow: auto; padding-top: 2px; }
+.dl-shelf-item { cursor: grab; touch-action: none; }
+.dl-shelf-item:hover { background: var(--dl-panel-sunk); }
+.dl-day-head { display: inline-flex; align-items: center; gap: 6px; }
+.dl-day-load { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; color: var(--dl-ink-muted); }
+.dl-day-load.is-over { color: var(--dl-warn); font-weight: 600; }
+.dl-cal-item { position: relative; }
+.dl-cal-flag { flex-shrink: 0; color: var(--dl-ink-muted); }
+.dl-cal-join { display: grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; margin: -2px -2px -2px auto; border: 0; border-radius: 999px; background: var(--dl-ink); color: var(--dl-primary-foreground); cursor: pointer; }
+.dl-cal-join:focus-visible { outline: 2px solid var(--dl-ink); outline-offset: 2px; }
+.dl-calendar .dl-cal-date { border: 0 !important; border-radius: 8px !important; background: var(--dl-card) !important; box-shadow: inset 0 0 0 1px var(--dl-line); }
+/* Outside working hours steps back a shade more than Forma's own faint fill (F4). */
+.dl-calendar .dl-off-hours { background: var(--dl-panel-sunk); opacity: 0.6; }
+.dl-draw-card { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; background: var(--dl-card); box-shadow: var(--dl-shadow-lift); animation: dl-draw-grow .18s var(--dl-ease) both; }
+@keyframes dl-draw-grow { from { opacity: 0; transform: scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .dl-draw-card { animation: none; } }
+/* A drawn selection and a shelf row on its way in are neutral blocks: the accent is the now line only (spec §4.3). */
+.dl-calendar .dl-cal-mirror { border: 0 !important; border-radius: 8px !important; box-shadow: inset 0 0 0 1.5px var(--dl-line-strong); }
+/* A card squeezed beside another (week view next to the shelf): the title takes all the room it has, side by side, never overlapped (visual QA). */
+@container (max-width: 72px) { .dl-cal-item .dl-cal-check, .dl-cal-item .dl-cal-time, .dl-cal-item .dl-progress, .dl-cal-item .dl-cal-flag { display: none; } .dl-cal-item, .dl-cal-item.is-stacked { display: block; align-self: flex-start; height: 100%; padding: 1px 3px; } .dl-cal-item .dl-cal-title { white-space: normal; overflow-wrap: normal; word-break: normal; hyphens: manual; font-size: 11.5px; line-height: 1.25; } }
+/* The shelf's drag grip shows only where a row can be dragged; a phone plans with Plan (final QA). */
+@media (max-width: 767px) { .dl-shelf-grip { display: none; } }
+/* "+N": a quiet neutral chip, no border (spec 2026-12-02 §5); in week and day views it opens that day. */
+.dl-calendar .dl-cal-more { border: 0 !important; box-shadow: none !important; background: var(--dl-panel-sunk) !important; color: var(--dl-ink-muted); font-weight: 600; border-radius: 8px; }

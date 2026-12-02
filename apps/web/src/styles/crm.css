@@ -1,0 +1,22 @@
+/* CRM depth (spec 2026-12-01 §3.1): the Deals board. Columns on the panel's sunk fill, cards on white with the card
+   shadow, no coloured borders (design rule #1). While a card is dragged it rides above everything, and the two wells
+   at the right edge, Won and Lost, come forward; at rest they hold their room, faint, so the snap points never move. */
+.dl-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 88px; gap: 10px; align-items: start; }
+.dl-board-col { display: flex; flex-direction: column; gap: 8px; min-height: 180px; padding: 8px; border-radius: 16px; background: var(--dl-panel-sunk); }
+.dl-board-head { display: flex; align-items: baseline; gap: 6px; margin: 0; padding: 2px 4px; font-size: 12.5px; font-weight: 600; color: var(--dl-ink-muted); min-width: 0; }
+.dl-board-card { position: relative; cursor: grab; }
+.dl-board-card.is-dragging { z-index: 30; cursor: grabbing; }
+.dl-board-card.is-dragging > button { box-shadow: var(--dl-shadow-lift); }
+.dl-board-wells { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 8px; opacity: 0.35; transition: opacity .15s var(--dl-ease); }
+.dl-board.is-dragging .dl-board-wells { opacity: 1; }
+.dl-board-well { display: grid; place-items: center; height: 120px; border-radius: 16px; background: var(--dl-panel-sunk); font-size: 13px; font-weight: 600; color: var(--dl-ink-muted); }
+.dl-board.is-dragging .dl-board-well { background: var(--dl-line); color: var(--dl-ink); }
+/* In Board view the deals take the whole width; an opened deal shows in the board's place, with the way back. */
+.inbox.crm.is-board { grid-template-columns: minmax(0, 1fr); }
+.inbox.crm.is-board .list-col.has-detail { display: none; }
+.inbox.crm.is-board .back-narrow { display: inline-flex; }
+.inbox.crm.is-board .detail-wrap:empty { display: none; }
+/* A list column that takes the whole width (the Projects timeline); an opened record shows in its place. */
+.inbox.is-wide { grid-template-columns: minmax(0, 1fr); }
+.inbox.is-wide .list-col.has-detail { display: none; }
+.inbox.is-wide .back-narrow { display: inline-flex; }

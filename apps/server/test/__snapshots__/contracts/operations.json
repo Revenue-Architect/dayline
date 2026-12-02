@@ -1,0 +1,747 @@
+[
+  {
+    "name": "inbox_publish",
+    "module": "inbox",
+    "effect": "write",
+    "actors": [
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "inbox_update",
+    "module": "inbox",
+    "effect": "write",
+    "actors": [
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "inbox_act",
+    "module": "inbox",
+    "effect": "write",
+    "actors": [
+      "human"
+    ],
+    "tool": false
+  },
+  {
+    "name": "inbox_edit_draft",
+    "module": "inbox",
+    "effect": "write",
+    "actors": [
+      "human"
+    ],
+    "tool": false
+  },
+  {
+    "name": "inbox_get",
+    "module": "inbox",
+    "effect": "read",
+    "actors": [
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "inbox_list",
+    "module": "inbox",
+    "effect": "read",
+    "actors": [
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "tasks_create",
+    "module": "tasks",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "tasks_update",
+    "module": "tasks",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "tasks_delete",
+    "module": "tasks",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "tasks_restore",
+    "module": "tasks",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "tasks_list",
+    "module": "tasks",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "notes_create",
+    "module": "notes",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "notes_update",
+    "module": "notes",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "notes_delete",
+    "module": "notes",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "notes_restore",
+    "module": "notes",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "notes_list",
+    "module": "notes",
+    "effect": "read",
+    "actors": [
+      "human"
+    ],
+    "tool": false
+  },
+  {
+    "name": "calendar_list_events",
+    "module": "calendar",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "calendar_get_event",
+    "module": "calendar",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "calendar_today",
+    "module": "calendar",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "calendar_find_free_time",
+    "module": "calendar",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "calendar_load",
+    "module": "calendar",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "views_list",
+    "module": "views",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "views_get",
+    "module": "views",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "views_create",
+    "module": "views",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "views_update",
+    "module": "views",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "views_pin",
+    "module": "views",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "views_delete",
+    "module": "views",
+    "effect": "write",
+    "actors": [
+      "human"
+    ],
+    "tool": false
+  },
+  {
+    "name": "apps_list",
+    "module": "apps",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_company_create",
+    "module": "crm",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_company_update",
+    "module": "crm",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_person_create",
+    "module": "crm",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_person_update",
+    "module": "crm",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_deal_create",
+    "module": "crm",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_deal_update",
+    "module": "crm",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_delete",
+    "module": "crm",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_restore",
+    "module": "crm",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_list",
+    "module": "crm",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_timeline",
+    "module": "crm",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_pipeline",
+    "module": "crm",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_log_activity",
+    "module": "crm",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_activity_delete",
+    "module": "crm",
+    "effect": "write",
+    "actors": [
+      "human"
+    ],
+    "tool": false
+  },
+  {
+    "name": "crm_attention",
+    "module": "crm",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "crm_match_emails",
+    "module": "crm",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "projects_create",
+    "module": "projects",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "projects_update",
+    "module": "projects",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "projects_list",
+    "module": "projects",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "projects_plan",
+    "module": "projects",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "projects_milestone_add",
+    "module": "projects",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "projects_milestone_update",
+    "module": "projects",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "projects_phase_assign",
+    "module": "projects",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "projects_copy_plan",
+    "module": "projects",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "projects_reschedule",
+    "module": "projects",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "projects_digest",
+    "module": "projects",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "projects_milestone_delete",
+    "module": "projects",
+    "effect": "write",
+    "actors": [
+      "human"
+    ],
+    "tool": false
+  },
+  {
+    "name": "projects_delete",
+    "module": "projects",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "projects_restore",
+    "module": "projects",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "finance_invoice_create",
+    "module": "finance",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "finance_invoice_update",
+    "module": "finance",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "finance_invoice_status",
+    "module": "finance",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "finance_invoice_delete",
+    "module": "finance",
+    "effect": "write",
+    "actors": [
+      "human"
+    ],
+    "tool": false
+  },
+  {
+    "name": "finance_payment_record",
+    "module": "finance",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "finance_payment_void",
+    "module": "finance",
+    "effect": "write",
+    "actors": [
+      "human"
+    ],
+    "tool": false
+  },
+  {
+    "name": "finance_expense_create",
+    "module": "finance",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "finance_expense_update",
+    "module": "finance",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "finance_expense_delete",
+    "module": "finance",
+    "effect": "write",
+    "actors": [
+      "human"
+    ],
+    "tool": false
+  },
+  {
+    "name": "finance_list",
+    "module": "finance",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "finance_summary",
+    "module": "finance",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "workspace_guide",
+    "module": "workspace",
+    "effect": "read",
+    "actors": [
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "workspace_get_context",
+    "module": "workspace",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "workspace_activity",
+    "module": "workspace",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "workspace_search",
+    "module": "workspace",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "workspace_link",
+    "module": "workspace",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "workspace_unlink",
+    "module": "workspace",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "workspace_dates",
+    "module": "workspace",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "workspace_hours_set",
+    "module": "workspace",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "workspace_changes",
+    "module": "workspace",
+    "effect": "read",
+    "actors": [
+      "agent"
+    ],
+    "tool": true
+  }
+]

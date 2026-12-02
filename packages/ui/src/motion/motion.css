@@ -1,0 +1,34 @@
+/* Dayline skins for the motion primitives (ADR-024). Motion itself is owned by morphlet. */
+
+/* MorphPopover panel */
+.dl-tray-panel { color: var(--dl-ink); font-family: var(--dl-font); }
+.dl-tray-body { display: flex; flex-direction: column; padding: 6px; }
+.morphlet-card { box-shadow: var(--dl-shadow-lift); }
+
+/* MorphButton: every state's label in one grid cell, so the widest sets the width */
+.dl-morph-label { display: inline-grid; }
+.dl-morph-label > * { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.dl-morph-sizer { visibility: hidden; }
+.dl-morph-current .morphlet-switch-live { flex-direction: row; align-items: center; justify-content: center; gap: 7px; }
+
+/* FluidKit Morph cards (useMorphCard): the trigger and its card are one light surface, so the shape grows
+   from the trigger without a colour change (founder's references, 2026-11-28). A card is laid out where it
+   appears, over its trigger, and hidden by CSS until it is the current state (FluidKit's rule). */
+.dl-morph-scene { position: relative; }
+/* The scene whose card is open or flying sits above the scenes after it (Gemini QA round 2, 5). */
+.dl-morph-scene:has(> [data-fk-part]), .dl-morph-scene:has(> .dl-morph-card:not([inert])) { z-index: 40; }
+/* Clear of the phone's floating bar when a card is brought into view. */
+@media (max-width: 767px) { .dl-morph-card { scroll-margin-bottom: 96px; } }
+.dl-morph-card { position: absolute; z-index: 40; visibility: hidden; box-sizing: border-box; background: var(--dl-card); color: var(--dl-ink); border-radius: 20px; box-shadow: var(--dl-shadow-lift); }
+.dl-morph-pill { background: var(--dl-card); color: var(--dl-ink); border-radius: 999px; box-shadow: 0 0 0 1px var(--dl-line), var(--dl-shadow-card); }
+/* A state FluidKit isn't at stays laid out and transparent (it measures it, and draws the arriving state's
+   contents from the real element mid-flight, so it can't be visibility: hidden). It never takes a press;
+   useMorphCard makes it inert as well, out of focus and the accessibility tree. */
+.dl-morph-scene > [data-fk-away] { pointer-events: none; }
+
+/* MorphPopover on FluidKit: the panel grows from its button, toward the room there is. */
+.dl-pop-scene { display: inline-block; }
+.dl-pop { max-height: min(70vh, 520px); overflow-y: auto; border-radius: 14px; }
+.dl-pop--below { top: 0; } .dl-pop--above { bottom: 0; }
+.dl-pop--start { left: 0; } .dl-pop--end { right: 0; }
+@media (max-width: 767px) { .dl-pop { border-radius: 20px; } }

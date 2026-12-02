@@ -1,0 +1,61 @@
+{
+  "raw_rows": [
+    {
+      "row": 1,
+      "verb": "notes.note.created",
+      "subject": "notes:note:not#1",
+      "actor": "human:usr_test"
+    },
+    {
+      "row": 2,
+      "verb": "notes.note.deleted",
+      "subject": "notes:note:not#1",
+      "actor": "human:usr_test"
+    }
+  ],
+  "before_purge": {
+    "stored_cursor": {
+      "changes": [],
+      "cursor": "after row 2",
+      "more": false,
+      "open_agent_tasks": 0
+    },
+    "since_start": {
+      "changes": [],
+      "cursor": "after row 2",
+      "more": false,
+      "open_agent_tasks": 0
+    }
+  },
+  "after_purge": {
+    "stored_cursor": {
+      "changes": [],
+      "cursor": "after row 2",
+      "more": false,
+      "open_agent_tasks": 0
+    },
+    "since_start": {
+      "changes": [
+        {
+          "seq": "row 1",
+          "verb": "notes.note.created",
+          "ref": "notes:note:not#1",
+          "title": "Purged note",
+          "actor": "human",
+          "at": "<time>"
+        },
+        {
+          "seq": "row 2",
+          "verb": "notes.note.deleted",
+          "ref": "notes:note:not#1",
+          "title": "Purged note",
+          "actor": "human",
+          "at": "<time>"
+        }
+      ],
+      "cursor": "after row 2",
+      "more": false,
+      "open_agent_tasks": 0
+    }
+  }
+}

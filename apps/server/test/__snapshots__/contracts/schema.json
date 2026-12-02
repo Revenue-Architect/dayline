@@ -1,0 +1,3999 @@
+{
+  "tables": [
+    "public.actions (r)",
+    "public.auth_account (r)",
+    "public.auth_session (r)",
+    "public.auth_verification (r)",
+    "public.cards (r)",
+    "public.chat_sessions (r)",
+    "public.crm_activities (r)",
+    "public.crm_companies (r)",
+    "public.crm_deal_stage_history (r)",
+    "public.crm_deals (r)",
+    "public.crm_people (r)",
+    "public.entity_links (r)",
+    "public.finance_expenses (r)",
+    "public.finance_invoice_lines (r)",
+    "public.finance_invoices (r)",
+    "public.finance_payments (r)",
+    "public.idempotency_keys (r)",
+    "public.integration_accounts (r)",
+    "public.integration_cache (r)",
+    "public.mcp_app_servers (r)",
+    "public.mcp_tokens (r)",
+    "public.memberships (r)",
+    "public.notes (r)",
+    "public.notification_channels (r)",
+    "public.oauth_states (r)",
+    "public.project_milestones (r)",
+    "public.project_task_phases (r)",
+    "public.projects (r)",
+    "public.push_subscriptions (r)",
+    "public.recipes (r)",
+    "public.runtime_connections (r)",
+    "public.runtime_cursors (r)",
+    "public.schema_migrations (r)",
+    "public.secrets (r)",
+    "public.task_dependencies (r)",
+    "public.tasks (r)",
+    "public.users (r)",
+    "public.views (r)",
+    "public.workspace_modules (r)",
+    "public.workspaces (r)"
+  ],
+  "enums": {
+    "public.card_kind": "{briefing,draft,approval,followup,commitment,report,alert}",
+    "public.card_priority": "{urgent,high,normal,low}",
+    "public.card_resolution": "{approved,denied,done,dismissed,expired,converted,timeout}",
+    "public.card_state": "{open,snoozed,executing,resolved,archived}",
+    "public.compat_status": "{certified,untested,incompatible}",
+    "public.conn_status": "{connected,connecting,degraded,disconnected,error}",
+    "public.exec_outcome": "{pending,ok,error,unknown}",
+    "public.member_role": "{owner,admin,member}"
+  },
+  "columns": {
+    "public.actions": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "actor",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "verb",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "subject",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "before",
+        "type": "jsonb",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "after",
+        "type": "jsonb",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "runtime_turn_ref",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "correlation_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "seq",
+        "type": "bigint",
+        "not_null": true,
+        "default": null,
+        "identity": "always"
+      },
+      {
+        "name": "xid",
+        "type": "xid8",
+        "not_null": true,
+        "default": "pg_current_xact_id()"
+      }
+    ],
+    "public.auth_account": [
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "accountId",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "providerId",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "userId",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "accessToken",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "refreshToken",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "idToken",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "accessTokenExpiresAt",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "refreshTokenExpiresAt",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "scope",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "password",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "createdAt",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "CURRENT_TIMESTAMP"
+      },
+      {
+        "name": "updatedAt",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": null
+      }
+    ],
+    "public.auth_session": [
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "expiresAt",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "token",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "createdAt",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "CURRENT_TIMESTAMP"
+      },
+      {
+        "name": "updatedAt",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "ipAddress",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "userAgent",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "userId",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      }
+    ],
+    "public.auth_verification": [
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "identifier",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "value",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "expiresAt",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "createdAt",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "CURRENT_TIMESTAMP"
+      },
+      {
+        "name": "updatedAt",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "CURRENT_TIMESTAMP"
+      }
+    ],
+    "public.cards": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "kind",
+        "type": "card_kind",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "state",
+        "type": "card_state",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "resolution",
+        "type": "card_resolution",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "dismiss_reason",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "dedupe_key",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "version",
+        "type": "integer",
+        "not_null": true,
+        "default": "1"
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "summary",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "body",
+        "type": "jsonb",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "priority",
+        "type": "card_priority",
+        "not_null": true,
+        "default": "'normal'::card_priority"
+      },
+      {
+        "name": "due_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "snoozed_until",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "resolved_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "source",
+        "type": "jsonb",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "on_approve",
+        "type": "jsonb",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "actions",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'[]'::jsonb"
+      },
+      {
+        "name": "approval_nonce",
+        "type": "bytea",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "payload_sha256",
+        "type": "bytea",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "approved_by",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "approved_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "execution_session_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "execution_turn_ref",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "execution_started_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "execution_outcome",
+        "type": "exec_outcome",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "notified",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'{}'::jsonb"
+      },
+      {
+        "name": "web_links",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'[]'::jsonb"
+      }
+    ],
+    "public.chat_sessions": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "connection_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "runtime_session_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "last_activity_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "last_preview",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "unread",
+        "type": "boolean",
+        "not_null": true,
+        "default": "false"
+      },
+      {
+        "name": "archived",
+        "type": "boolean",
+        "not_null": true,
+        "default": "false"
+      }
+    ],
+    "public.crm_activities": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "direction",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "occurred_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "summary",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "person_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "company_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "deal_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.crm_companies": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "name",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "domain",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "notes",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "tags",
+        "type": "text[]",
+        "not_null": true,
+        "default": "'{}'::text[]"
+      },
+      {
+        "name": "version",
+        "type": "integer",
+        "not_null": true,
+        "default": "1"
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "deleted_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "search",
+        "type": "tsvector",
+        "not_null": false,
+        "generated": "stored",
+        "expression": "to_tsvector('simple'::regconfig, ((((COALESCE(name, ''::text) || ' '::text) || COALESCE(domain, ''::text)) || ' '::text) || COALESCE(notes, ''::text)))"
+      }
+    ],
+    "public.crm_deal_stage_history": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "deal_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "from_stage",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "to_stage",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "changed_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "changed_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      }
+    ],
+    "public.crm_deals": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "stage",
+        "type": "text",
+        "not_null": true,
+        "default": "'lead'::text"
+      },
+      {
+        "name": "amount",
+        "type": "numeric(14,2)",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "currency",
+        "type": "character(3)",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "expected_close",
+        "type": "date",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "closed_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "company_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "person_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "notes",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "tags",
+        "type": "text[]",
+        "not_null": true,
+        "default": "'{}'::text[]"
+      },
+      {
+        "name": "version",
+        "type": "integer",
+        "not_null": true,
+        "default": "1"
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "deleted_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "search",
+        "type": "tsvector",
+        "not_null": false,
+        "generated": "stored",
+        "expression": "to_tsvector('simple'::regconfig, ((COALESCE(title, ''::text) || ' '::text) || COALESCE(notes, ''::text)))"
+      },
+      {
+        "name": "close_reason",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "close_note",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      }
+    ],
+    "public.crm_people": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "name",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "email",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "phone",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "job_title",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "company_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "notes",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "tags",
+        "type": "text[]",
+        "not_null": true,
+        "default": "'{}'::text[]"
+      },
+      {
+        "name": "version",
+        "type": "integer",
+        "not_null": true,
+        "default": "1"
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "deleted_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "search",
+        "type": "tsvector",
+        "not_null": false,
+        "generated": "stored",
+        "expression": "to_tsvector('simple'::regconfig, ((((((COALESCE(name, ''::text) || ' '::text) || COALESCE(email, ''::text)) || ' '::text) || COALESCE(job_title, ''::text)) || ' '::text) || COALESCE(notes, ''::text)))"
+      },
+      {
+        "name": "keep_in_touch_days",
+        "type": "integer",
+        "not_null": false,
+        "default": null
+      }
+    ],
+    "public.entity_links": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "from_ref",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "to_ref",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "not_null": true,
+        "default": "'related'::text"
+      },
+      {
+        "name": "meta",
+        "type": "jsonb",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.finance_expenses": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "description",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "category",
+        "type": "text",
+        "not_null": true,
+        "default": "'other'::text"
+      },
+      {
+        "name": "vendor",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "amount",
+        "type": "numeric(14,2)",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "currency",
+        "type": "character(3)",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "incurred_on",
+        "type": "date",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "billable",
+        "type": "boolean",
+        "not_null": true,
+        "default": "false"
+      },
+      {
+        "name": "invoice_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "notes",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "version",
+        "type": "integer",
+        "not_null": true,
+        "default": "1"
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "search",
+        "type": "tsvector",
+        "not_null": false,
+        "generated": "stored",
+        "expression": "to_tsvector('simple'::regconfig, ((((COALESCE(description, ''::text) || ' '::text) || COALESCE(vendor, ''::text)) || ' '::text) || COALESCE(notes, ''::text)))"
+      }
+    ],
+    "public.finance_invoice_lines": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "invoice_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "description",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "quantity",
+        "type": "numeric(12,2)",
+        "not_null": true,
+        "default": "1"
+      },
+      {
+        "name": "unit_price",
+        "type": "numeric(14,2)",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "position",
+        "type": "integer",
+        "not_null": true,
+        "default": "0"
+      }
+    ],
+    "public.finance_invoices": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "number",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": "'draft'::text"
+      },
+      {
+        "name": "bill_to",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "issue_date",
+        "type": "date",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "due_date",
+        "type": "date",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "currency",
+        "type": "character(3)",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "tax_rate",
+        "type": "numeric(6,4)",
+        "not_null": true,
+        "default": "0"
+      },
+      {
+        "name": "notes",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "sent_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "paid_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "voided_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "version",
+        "type": "integer",
+        "not_null": true,
+        "default": "1"
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "search",
+        "type": "tsvector",
+        "not_null": false,
+        "generated": "stored",
+        "expression": "to_tsvector('simple'::regconfig, ((((COALESCE(number, ''::text) || ' '::text) || COALESCE(bill_to, ''::text)) || ' '::text) || COALESCE(notes, ''::text)))"
+      }
+    ],
+    "public.finance_payments": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "invoice_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "amount",
+        "type": "numeric(14,2)",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "paid_on",
+        "type": "date",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "method",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "note",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "voided_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "void_reason",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      }
+    ],
+    "public.idempotency_keys": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "actor",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "key",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "request_hash",
+        "type": "bytea",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "status_code",
+        "type": "integer",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "response",
+        "type": "jsonb",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "(now() + '24:00:00'::interval)"
+      }
+    ],
+    "public.integration_accounts": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "provider",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "auth_type",
+        "type": "text",
+        "not_null": true,
+        "default": "'oauth'::text"
+      },
+      {
+        "name": "account_email",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "secret_ref",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "scopes",
+        "type": "text[]",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": "'ok'::text"
+      },
+      {
+        "name": "last_error",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "config",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'{}'::jsonb"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.integration_cache": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "account_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "cache_key",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "payload",
+        "type": "jsonb",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "fetched_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": null
+      }
+    ],
+    "public.mcp_app_servers": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "label",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "url",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "secret_ref",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.mcp_tokens": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "actor_type",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "actor_label",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "connection_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "token_hash",
+        "type": "bytea",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "scopes",
+        "type": "text[]",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "revoked_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "last_used_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "grants",
+        "type": "text[]",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "feed_cursor",
+        "type": "bigint",
+        "not_null": true,
+        "default": "0"
+      },
+      {
+        "name": "feed_cursor_xid",
+        "type": "xid8",
+        "not_null": true,
+        "default": "'0'::xid8"
+      }
+    ],
+    "public.memberships": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "user_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "role",
+        "type": "member_role",
+        "not_null": true,
+        "default": null
+      }
+    ],
+    "public.notes": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "body",
+        "type": "text",
+        "not_null": true,
+        "default": "''::text"
+      },
+      {
+        "name": "version",
+        "type": "integer",
+        "not_null": true,
+        "default": "1"
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "search",
+        "type": "tsvector",
+        "not_null": false,
+        "generated": "stored",
+        "expression": "to_tsvector('simple'::regconfig, ((COALESCE(title, ''::text) || ' '::text) || COALESCE(body, ''::text)))"
+      },
+      {
+        "name": "deleted_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      }
+    ],
+    "public.notification_channels": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "type",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "config",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'{}'::jsonb"
+      },
+      {
+        "name": "secret_ref",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "enabled",
+        "type": "boolean",
+        "not_null": true,
+        "default": "true"
+      }
+    ],
+    "public.oauth_states": [
+      {
+        "name": "state",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "user_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "provider",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "pkce_verifier",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": null
+      }
+    ],
+    "public.project_milestones": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "project_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "due_date",
+        "type": "date",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "done_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "position",
+        "type": "integer",
+        "not_null": true,
+        "default": "0"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "start_date",
+        "type": "date",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "bill_amount",
+        "type": "numeric(14,2)",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "bill_currency",
+        "type": "character(3)",
+        "not_null": false,
+        "default": null
+      }
+    ],
+    "public.project_task_phases": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "project_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "task_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "milestone_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      }
+    ],
+    "public.projects": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "name",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": "'active'::text"
+      },
+      {
+        "name": "health",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "start_date",
+        "type": "date",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "target_date",
+        "type": "date",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "completed_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "summary",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "tags",
+        "type": "text[]",
+        "not_null": true,
+        "default": "'{}'::text[]"
+      },
+      {
+        "name": "version",
+        "type": "integer",
+        "not_null": true,
+        "default": "1"
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "deleted_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "search",
+        "type": "tsvector",
+        "not_null": false,
+        "generated": "stored",
+        "expression": "to_tsvector('simple'::regconfig, ((COALESCE(name, ''::text) || ' '::text) || COALESCE(summary, ''::text)))"
+      }
+    ],
+    "public.push_subscriptions": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "user_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "endpoint",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "keys",
+        "type": "jsonb",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "ua",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.recipes": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "connection_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "recipe_key",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "version",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "enabled",
+        "type": "boolean",
+        "not_null": true,
+        "default": "true"
+      },
+      {
+        "name": "install_mode",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "runtime_refs",
+        "type": "jsonb",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "schedule",
+        "type": "jsonb",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "prerequisites",
+        "type": "jsonb",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "last_run_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      }
+    ],
+    "public.runtime_connections": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "type",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "label",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "is_primary",
+        "type": "boolean",
+        "not_null": true,
+        "default": "true"
+      },
+      {
+        "name": "config",
+        "type": "jsonb",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "secret_ref",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "pinned_version",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "detected_version",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "bridge_protocol",
+        "type": "integer",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "compatibility",
+        "type": "compat_status",
+        "not_null": true,
+        "default": "'untested'::compat_status"
+      },
+      {
+        "name": "capability_snapshot",
+        "type": "jsonb",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "status",
+        "type": "conn_status",
+        "not_null": true,
+        "default": "'disconnected'::conn_status"
+      },
+      {
+        "name": "last_error",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "last_event_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.runtime_cursors": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "connection_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "session_key",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "cursor",
+        "type": "jsonb",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.schema_migrations": [
+      {
+        "name": "name",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "applied_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.secrets": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "ciphertext",
+        "type": "bytea",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "nonce",
+        "type": "bytea",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "key_version",
+        "type": "integer",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.task_dependencies": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "blocker_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "blocked_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.tasks": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "notes",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "due_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": "'open'::text"
+      },
+      {
+        "name": "completed_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "version",
+        "type": "integer",
+        "not_null": true,
+        "default": "1"
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "assignee",
+        "type": "text",
+        "not_null": true,
+        "default": "'person'::text"
+      },
+      {
+        "name": "priority",
+        "type": "smallint",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "tags",
+        "type": "text[]",
+        "not_null": true,
+        "default": "'{}'::text[]"
+      },
+      {
+        "name": "parent_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "owner",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "external_ref",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "reminder_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "deleted_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "due_all_day",
+        "type": "boolean",
+        "not_null": true,
+        "default": "false"
+      },
+      {
+        "name": "planned_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "estimate_minutes",
+        "type": "integer",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "actual_minutes",
+        "type": "integer",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "recurrence_rule",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "waiting_on",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      }
+    ],
+    "public.users": [
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "email",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "name",
+        "type": "text",
+        "not_null": true,
+        "default": "''::text"
+      },
+      {
+        "name": "image",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "timezone",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "email_verified",
+        "type": "boolean",
+        "not_null": true,
+        "default": "false"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.views": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "program",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "pinned",
+        "type": "boolean",
+        "not_null": true,
+        "default": "false"
+      },
+      {
+        "name": "pin_order",
+        "type": "integer",
+        "not_null": true,
+        "default": "0"
+      },
+      {
+        "name": "version",
+        "type": "integer",
+        "not_null": true,
+        "default": "1"
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.workspace_modules": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "module_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "enabled",
+        "type": "boolean",
+        "not_null": true,
+        "default": "true"
+      },
+      {
+        "name": "config",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'{}'::jsonb"
+      }
+    ],
+    "public.workspaces": [
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "name",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "timezone",
+        "type": "text",
+        "not_null": true,
+        "default": "'UTC'::text"
+      },
+      {
+        "name": "settings",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'{}'::jsonb"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "working_hours",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'{\"end\": \"17:00\", \"days\": [1, 2, 3, 4, 5], \"start\": \"09:00\"}'::jsonb"
+      }
+    ]
+  },
+  "constraints": {
+    "public.actions": [
+      {
+        "name": "actions_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "actions_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.auth_account": [
+      {
+        "name": "auth_account_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "auth_account_userId_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (\"userId\") REFERENCES users(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.auth_session": [
+      {
+        "name": "auth_session_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "auth_session_token_key",
+        "type": "u",
+        "def": "UNIQUE (token)"
+      },
+      {
+        "name": "auth_session_userId_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (\"userId\") REFERENCES users(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.auth_verification": [
+      {
+        "name": "auth_verification_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (id)"
+      }
+    ],
+    "public.cards": [
+      {
+        "name": "cards_check",
+        "type": "c",
+        "def": "CHECK (state <> 'snoozed'::card_state OR snoozed_until IS NOT NULL)"
+      },
+      {
+        "name": "cards_check1",
+        "type": "c",
+        "def": "CHECK ((state = ANY (ARRAY['resolved'::card_state, 'archived'::card_state])) = (resolution IS NOT NULL))"
+      },
+      {
+        "name": "cards_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "cards_summary_check",
+        "type": "c",
+        "def": "CHECK (length(summary) <= 280)"
+      },
+      {
+        "name": "cards_title_check",
+        "type": "c",
+        "def": "CHECK (length(title) <= 80)"
+      },
+      {
+        "name": "cards_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.chat_sessions": [
+      {
+        "name": "chat_sessions_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "chat_sessions_workspace_id_connection_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, connection_id) REFERENCES runtime_connections(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "chat_sessions_workspace_id_connection_id_runtime_session_id_key",
+        "type": "u",
+        "def": "UNIQUE (workspace_id, connection_id, runtime_session_id)"
+      }
+    ],
+    "public.crm_activities": [
+      {
+        "name": "crm_activities_check",
+        "type": "c",
+        "def": "CHECK (person_id IS NOT NULL OR company_id IS NOT NULL OR deal_id IS NOT NULL)"
+      },
+      {
+        "name": "crm_activities_direction_check",
+        "type": "c",
+        "def": "CHECK (direction IS NULL OR (direction = ANY (ARRAY['in'::text, 'out'::text])))"
+      },
+      {
+        "name": "crm_activities_kind_check",
+        "type": "c",
+        "def": "CHECK (kind = ANY (ARRAY['call'::text, 'meeting'::text, 'email'::text, 'note'::text]))"
+      },
+      {
+        "name": "crm_activities_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "crm_activities_workspace_id_company_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, company_id) REFERENCES crm_companies(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "crm_activities_workspace_id_deal_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, deal_id) REFERENCES crm_deals(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "crm_activities_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "crm_activities_workspace_id_person_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, person_id) REFERENCES crm_people(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.crm_companies": [
+      {
+        "name": "crm_companies_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "crm_companies_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.crm_deal_stage_history": [
+      {
+        "name": "crm_deal_stage_history_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "crm_deal_stage_history_workspace_id_deal_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, deal_id) REFERENCES crm_deals(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.crm_deals": [
+      {
+        "name": "crm_deals_check",
+        "type": "c",
+        "def": "CHECK (amount IS NULL AND currency IS NULL OR amount IS NOT NULL AND currency IS NOT NULL AND amount >= 0::numeric AND currency ~ '^[A-Z]{3}$'::text)"
+      },
+      {
+        "name": "crm_deals_close_reason_check",
+        "type": "c",
+        "def": "CHECK (close_reason IS NULL OR (close_reason = ANY (ARRAY['price'::text, 'timing'::text, 'competitor'::text, 'no_budget'::text, 'no_decision'::text, 'not_a_fit'::text, 'fit'::text, 'value'::text, 'relationship'::text, 'referral'::text, 'other'::text])))"
+      },
+      {
+        "name": "crm_deals_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "crm_deals_stage_check",
+        "type": "c",
+        "def": "CHECK (stage = ANY (ARRAY['lead'::text, 'qualified'::text, 'proposal'::text, 'negotiation'::text, 'won'::text, 'lost'::text]))"
+      },
+      {
+        "name": "crm_deals_workspace_id_company_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, company_id) REFERENCES crm_companies(workspace_id, id) ON DELETE SET NULL (company_id)",
+        "on_delete": "set null",
+        "on_update": "no action"
+      },
+      {
+        "name": "crm_deals_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "crm_deals_workspace_id_person_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, person_id) REFERENCES crm_people(workspace_id, id) ON DELETE SET NULL (person_id)",
+        "on_delete": "set null",
+        "on_update": "no action"
+      }
+    ],
+    "public.crm_people": [
+      {
+        "name": "crm_people_keep_in_touch_days_check",
+        "type": "c",
+        "def": "CHECK (keep_in_touch_days IS NULL OR keep_in_touch_days >= 7 AND keep_in_touch_days <= 365)"
+      },
+      {
+        "name": "crm_people_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "crm_people_workspace_id_company_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, company_id) REFERENCES crm_companies(workspace_id, id) ON DELETE SET NULL (company_id)",
+        "on_delete": "set null",
+        "on_update": "no action"
+      },
+      {
+        "name": "crm_people_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.entity_links": [
+      {
+        "name": "entity_links_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, from_ref, to_ref, kind)"
+      },
+      {
+        "name": "entity_links_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.finance_expenses": [
+      {
+        "name": "finance_expenses_amount_check",
+        "type": "c",
+        "def": "CHECK (amount > 0::numeric)"
+      },
+      {
+        "name": "finance_expenses_category_check",
+        "type": "c",
+        "def": "CHECK (category = ANY (ARRAY['software'::text, 'hardware'::text, 'subcontractor'::text, 'travel'::text, 'office'::text, 'other'::text]))"
+      },
+      {
+        "name": "finance_expenses_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "finance_expenses_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "finance_expenses_workspace_id_invoice_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, invoice_id) REFERENCES finance_invoices(workspace_id, id) ON DELETE SET NULL (invoice_id)",
+        "on_delete": "set null",
+        "on_update": "no action"
+      }
+    ],
+    "public.finance_invoice_lines": [
+      {
+        "name": "finance_invoice_lines_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "finance_invoice_lines_quantity_check",
+        "type": "c",
+        "def": "CHECK (quantity > 0::numeric)"
+      },
+      {
+        "name": "finance_invoice_lines_unit_price_check",
+        "type": "c",
+        "def": "CHECK (unit_price >= 0::numeric)"
+      },
+      {
+        "name": "finance_invoice_lines_workspace_id_invoice_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, invoice_id) REFERENCES finance_invoices(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.finance_invoices": [
+      {
+        "name": "finance_invoices_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "finance_invoices_status_check",
+        "type": "c",
+        "def": "CHECK (status = ANY (ARRAY['draft'::text, 'sent'::text, 'paid'::text, 'void'::text]))"
+      },
+      {
+        "name": "finance_invoices_tax_rate_check",
+        "type": "c",
+        "def": "CHECK (tax_rate >= 0::numeric AND tax_rate < 1::numeric)"
+      },
+      {
+        "name": "finance_invoices_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "finance_invoices_workspace_id_number_key",
+        "type": "u",
+        "def": "UNIQUE (workspace_id, number)"
+      }
+    ],
+    "public.finance_payments": [
+      {
+        "name": "finance_payments_amount_check",
+        "type": "c",
+        "def": "CHECK (amount > 0::numeric)"
+      },
+      {
+        "name": "finance_payments_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "finance_payments_void_reason",
+        "type": "c",
+        "def": "CHECK (voided_at IS NULL OR void_reason IS NOT NULL)"
+      },
+      {
+        "name": "finance_payments_workspace_id_invoice_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, invoice_id) REFERENCES finance_invoices(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.idempotency_keys": [
+      {
+        "name": "idempotency_keys_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, actor, key)"
+      },
+      {
+        "name": "idempotency_keys_status_check",
+        "type": "c",
+        "def": "CHECK (status = ANY (ARRAY['in_progress'::text, 'completed'::text]))"
+      },
+      {
+        "name": "idempotency_keys_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.integration_accounts": [
+      {
+        "name": "integration_accounts_auth_type_check",
+        "type": "c",
+        "def": "CHECK (auth_type = ANY (ARRAY['oauth'::text, 'apikey'::text]))"
+      },
+      {
+        "name": "integration_accounts_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "integration_accounts_status_check",
+        "type": "c",
+        "def": "CHECK (status = ANY (ARRAY['ok'::text, 'reauth_required'::text, 'error'::text]))"
+      },
+      {
+        "name": "integration_accounts_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "integration_accounts_workspace_id_secret_ref_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, secret_ref) REFERENCES secrets(workspace_id, id)",
+        "on_delete": "no action",
+        "on_update": "no action"
+      }
+    ],
+    "public.integration_cache": [
+      {
+        "name": "integration_cache_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, account_id, cache_key)"
+      },
+      {
+        "name": "integration_cache_workspace_id_account_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, account_id) REFERENCES integration_accounts(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.mcp_app_servers": [
+      {
+        "name": "mcp_app_servers_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "mcp_app_servers_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.mcp_tokens": [
+      {
+        "name": "mcp_tokens_actor_type_check",
+        "type": "c",
+        "def": "CHECK (actor_type = ANY (ARRAY['runtime'::text, 'external_client'::text]))"
+      },
+      {
+        "name": "mcp_tokens_check",
+        "type": "c",
+        "def": "CHECK (actor_type <> 'runtime'::text OR connection_id IS NOT NULL)"
+      },
+      {
+        "name": "mcp_tokens_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "mcp_tokens_workspace_id_connection_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, connection_id) REFERENCES runtime_connections(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "mcp_tokens_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.memberships": [
+      {
+        "name": "memberships_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, user_id)"
+      },
+      {
+        "name": "memberships_user_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "memberships_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.notes": [
+      {
+        "name": "notes_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "notes_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.notification_channels": [
+      {
+        "name": "notification_channels_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "notification_channels_type_check",
+        "type": "c",
+        "def": "CHECK (type = ANY (ARRAY['teams'::text, 'slack'::text, 'telegram'::text, 'ntfy'::text, 'email'::text, 'webhook'::text]))"
+      },
+      {
+        "name": "notification_channels_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "notification_channels_workspace_id_secret_ref_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, secret_ref) REFERENCES secrets(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.oauth_states": [
+      {
+        "name": "oauth_states_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (state)"
+      },
+      {
+        "name": "oauth_states_user_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "oauth_states_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.project_milestones": [
+      {
+        "name": "project_milestones_bill_amount_check",
+        "type": "c",
+        "def": "CHECK (bill_amount IS NULL OR bill_amount >= 0::numeric)"
+      },
+      {
+        "name": "project_milestones_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "project_milestones_span",
+        "type": "c",
+        "def": "CHECK (start_date IS NULL OR due_date IS NULL OR due_date >= start_date)"
+      },
+      {
+        "name": "project_milestones_workspace_id_project_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, project_id) REFERENCES projects(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.project_task_phases": [
+      {
+        "name": "project_task_phases_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, project_id, task_id)"
+      },
+      {
+        "name": "project_task_phases_workspace_id_milestone_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, milestone_id) REFERENCES project_milestones(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "project_task_phases_workspace_id_project_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, project_id) REFERENCES projects(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "project_task_phases_workspace_id_task_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, task_id) REFERENCES tasks(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.projects": [
+      {
+        "name": "projects_health_check",
+        "type": "c",
+        "def": "CHECK (health = ANY (ARRAY['on_track'::text, 'at_risk'::text, 'off_track'::text]))"
+      },
+      {
+        "name": "projects_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "projects_status_check",
+        "type": "c",
+        "def": "CHECK (status = ANY (ARRAY['planned'::text, 'active'::text, 'on_hold'::text, 'done'::text, 'cancelled'::text]))"
+      },
+      {
+        "name": "projects_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.push_subscriptions": [
+      {
+        "name": "push_subscriptions_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "push_subscriptions_user_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "push_subscriptions_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "push_subscriptions_workspace_id_user_id_endpoint_key",
+        "type": "u",
+        "def": "UNIQUE (workspace_id, user_id, endpoint)"
+      }
+    ],
+    "public.recipes": [
+      {
+        "name": "recipes_install_mode_check",
+        "type": "c",
+        "def": "CHECK (install_mode = ANY (ARRAY['managed'::text, 'manual'::text]))"
+      },
+      {
+        "name": "recipes_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "recipes_workspace_id_connection_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, connection_id) REFERENCES runtime_connections(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "recipes_workspace_id_connection_id_recipe_key_key",
+        "type": "u",
+        "def": "UNIQUE (workspace_id, connection_id, recipe_key)"
+      }
+    ],
+    "public.runtime_connections": [
+      {
+        "name": "runtime_connections_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "runtime_connections_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "runtime_connections_workspace_id_secret_ref_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, secret_ref) REFERENCES secrets(workspace_id, id)",
+        "on_delete": "no action",
+        "on_update": "no action"
+      }
+    ],
+    "public.runtime_cursors": [
+      {
+        "name": "runtime_cursors_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, connection_id, session_key)"
+      },
+      {
+        "name": "runtime_cursors_workspace_id_connection_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, connection_id) REFERENCES runtime_connections(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.schema_migrations": [
+      {
+        "name": "schema_migrations_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (name)"
+      }
+    ],
+    "public.secrets": [
+      {
+        "name": "secrets_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "secrets_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.task_dependencies": [
+      {
+        "name": "task_dependencies_check",
+        "type": "c",
+        "def": "CHECK (blocker_id <> blocked_id)"
+      },
+      {
+        "name": "task_dependencies_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, blocker_id, blocked_id)"
+      },
+      {
+        "name": "task_dependencies_workspace_id_blocked_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, blocked_id) REFERENCES tasks(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "task_dependencies_workspace_id_blocker_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, blocker_id) REFERENCES tasks(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.tasks": [
+      {
+        "name": "tasks_actual_minutes_check",
+        "type": "c",
+        "def": "CHECK (actual_minutes IS NULL OR actual_minutes >= 0 AND actual_minutes <= 100000)"
+      },
+      {
+        "name": "tasks_all_day_has_date",
+        "type": "c",
+        "def": "CHECK (NOT due_all_day OR due_at IS NOT NULL)"
+      },
+      {
+        "name": "tasks_assignee_check",
+        "type": "c",
+        "def": "CHECK (assignee = ANY (ARRAY['person'::text, 'agent'::text]))"
+      },
+      {
+        "name": "tasks_estimate_minutes_check",
+        "type": "c",
+        "def": "CHECK (estimate_minutes IS NULL OR estimate_minutes >= 5 AND estimate_minutes <= 1440)"
+      },
+      {
+        "name": "tasks_parent_fk",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, parent_id) REFERENCES tasks(workspace_id, id) ON DELETE SET NULL (parent_id)",
+        "on_delete": "set null",
+        "on_update": "no action"
+      },
+      {
+        "name": "tasks_parent_not_self",
+        "type": "c",
+        "def": "CHECK (parent_id IS NULL OR parent_id <> id)"
+      },
+      {
+        "name": "tasks_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "tasks_priority_check",
+        "type": "c",
+        "def": "CHECK (priority IS NULL OR priority >= 1 AND priority <= 3)"
+      },
+      {
+        "name": "tasks_status_check",
+        "type": "c",
+        "def": "CHECK (status = ANY (ARRAY['open'::text, 'done'::text, 'cancelled'::text]))"
+      },
+      {
+        "name": "tasks_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.users": [
+      {
+        "name": "users_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (id)"
+      }
+    ],
+    "public.views": [
+      {
+        "name": "views_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "views_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.workspace_modules": [
+      {
+        "name": "workspace_modules_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, module_id)"
+      },
+      {
+        "name": "workspace_modules_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.workspaces": [
+      {
+        "name": "workspaces_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (id)"
+      }
+    ]
+  },
+  "indexes": {
+    "public.actions": [
+      {
+        "name": "actions_feed",
+        "def": "CREATE INDEX actions_feed ON public.actions USING btree (workspace_id, seq)"
+      },
+      {
+        "name": "actions_feed_xid",
+        "def": "CREATE INDEX actions_feed_xid ON public.actions USING btree (workspace_id, xid, seq)"
+      },
+      {
+        "name": "actions_pkey",
+        "def": "CREATE UNIQUE INDEX actions_pkey ON public.actions USING btree (workspace_id, id)"
+      },
+      {
+        "name": "actions_seq",
+        "def": "CREATE UNIQUE INDEX actions_seq ON public.actions USING btree (seq)"
+      },
+      {
+        "name": "actions_subject",
+        "def": "CREATE INDEX actions_subject ON public.actions USING btree (workspace_id, subject, at DESC)"
+      }
+    ],
+    "public.auth_account": [
+      {
+        "name": "auth_account_pkey",
+        "def": "CREATE UNIQUE INDEX auth_account_pkey ON public.auth_account USING btree (id)"
+      },
+      {
+        "name": "auth_account_userId_idx",
+        "def": "CREATE INDEX \"auth_account_userId_idx\" ON public.auth_account USING btree (\"userId\")"
+      }
+    ],
+    "public.auth_session": [
+      {
+        "name": "auth_session_pkey",
+        "def": "CREATE UNIQUE INDEX auth_session_pkey ON public.auth_session USING btree (id)"
+      },
+      {
+        "name": "auth_session_token_key",
+        "def": "CREATE UNIQUE INDEX auth_session_token_key ON public.auth_session USING btree (token)"
+      },
+      {
+        "name": "auth_session_userId_idx",
+        "def": "CREATE INDEX \"auth_session_userId_idx\" ON public.auth_session USING btree (\"userId\")"
+      }
+    ],
+    "public.auth_verification": [
+      {
+        "name": "auth_verification_identifier_idx",
+        "def": "CREATE INDEX auth_verification_identifier_idx ON public.auth_verification USING btree (identifier)"
+      },
+      {
+        "name": "auth_verification_pkey",
+        "def": "CREATE UNIQUE INDEX auth_verification_pkey ON public.auth_verification USING btree (id)"
+      }
+    ],
+    "public.cards": [
+      {
+        "name": "cards_dedupe_history",
+        "def": "CREATE INDEX cards_dedupe_history ON public.cards USING btree (workspace_id, dedupe_key, resolved_at DESC)"
+      },
+      {
+        "name": "cards_exec",
+        "def": "CREATE INDEX cards_exec ON public.cards USING btree (COALESCE(execution_started_at, approved_at)) WHERE (state = 'executing'::card_state)"
+      },
+      {
+        "name": "cards_expiring",
+        "def": "CREATE INDEX cards_expiring ON public.cards USING btree (expires_at) WHERE (state = ANY (ARRAY['open'::card_state, 'snoozed'::card_state]))"
+      },
+      {
+        "name": "cards_live_dedupe",
+        "def": "CREATE UNIQUE INDEX cards_live_dedupe ON public.cards USING btree (workspace_id, dedupe_key) WHERE (state = ANY (ARRAY['open'::card_state, 'snoozed'::card_state, 'executing'::card_state]))"
+      },
+      {
+        "name": "cards_pkey",
+        "def": "CREATE UNIQUE INDEX cards_pkey ON public.cards USING btree (workspace_id, id)"
+      },
+      {
+        "name": "cards_resolved",
+        "def": "CREATE INDEX cards_resolved ON public.cards USING btree (resolved_at) WHERE (state = 'resolved'::card_state)"
+      },
+      {
+        "name": "cards_snoozed",
+        "def": "CREATE INDEX cards_snoozed ON public.cards USING btree (snoozed_until) WHERE (state = 'snoozed'::card_state)"
+      },
+      {
+        "name": "cards_triage",
+        "def": "CREATE INDEX cards_triage ON public.cards USING btree (workspace_id, state, priority, due_at)"
+      }
+    ],
+    "public.chat_sessions": [
+      {
+        "name": "chat_sessions_pkey",
+        "def": "CREATE UNIQUE INDEX chat_sessions_pkey ON public.chat_sessions USING btree (workspace_id, id)"
+      },
+      {
+        "name": "chat_sessions_workspace_id_connection_id_runtime_session_id_key",
+        "def": "CREATE UNIQUE INDEX chat_sessions_workspace_id_connection_id_runtime_session_id_key ON public.chat_sessions USING btree (workspace_id, connection_id, runtime_session_id)"
+      }
+    ],
+    "public.crm_activities": [
+      {
+        "name": "crm_activities_company",
+        "def": "CREATE INDEX crm_activities_company ON public.crm_activities USING btree (workspace_id, company_id, occurred_at DESC)"
+      },
+      {
+        "name": "crm_activities_deal",
+        "def": "CREATE INDEX crm_activities_deal ON public.crm_activities USING btree (workspace_id, deal_id, occurred_at DESC)"
+      },
+      {
+        "name": "crm_activities_person",
+        "def": "CREATE INDEX crm_activities_person ON public.crm_activities USING btree (workspace_id, person_id, occurred_at DESC)"
+      },
+      {
+        "name": "crm_activities_pkey",
+        "def": "CREATE UNIQUE INDEX crm_activities_pkey ON public.crm_activities USING btree (workspace_id, id)"
+      }
+    ],
+    "public.crm_companies": [
+      {
+        "name": "crm_companies_domain_unique",
+        "def": "CREATE UNIQUE INDEX crm_companies_domain_unique ON public.crm_companies USING btree (workspace_id, lower(domain)) WHERE ((domain IS NOT NULL) AND (deleted_at IS NULL))"
+      },
+      {
+        "name": "crm_companies_name",
+        "def": "CREATE INDEX crm_companies_name ON public.crm_companies USING btree (workspace_id, lower(name))"
+      },
+      {
+        "name": "crm_companies_pkey",
+        "def": "CREATE UNIQUE INDEX crm_companies_pkey ON public.crm_companies USING btree (workspace_id, id)"
+      },
+      {
+        "name": "crm_companies_search",
+        "def": "CREATE INDEX crm_companies_search ON public.crm_companies USING gin (search)"
+      }
+    ],
+    "public.crm_deal_stage_history": [
+      {
+        "name": "crm_deal_stage_history_deal",
+        "def": "CREATE INDEX crm_deal_stage_history_deal ON public.crm_deal_stage_history USING btree (workspace_id, deal_id, changed_at)"
+      },
+      {
+        "name": "crm_deal_stage_history_pkey",
+        "def": "CREATE UNIQUE INDEX crm_deal_stage_history_pkey ON public.crm_deal_stage_history USING btree (workspace_id, id)"
+      }
+    ],
+    "public.crm_deals": [
+      {
+        "name": "crm_deals_company",
+        "def": "CREATE INDEX crm_deals_company ON public.crm_deals USING btree (workspace_id, company_id)"
+      },
+      {
+        "name": "crm_deals_pkey",
+        "def": "CREATE UNIQUE INDEX crm_deals_pkey ON public.crm_deals USING btree (workspace_id, id)"
+      },
+      {
+        "name": "crm_deals_search",
+        "def": "CREATE INDEX crm_deals_search ON public.crm_deals USING gin (search)"
+      },
+      {
+        "name": "crm_deals_stage",
+        "def": "CREATE INDEX crm_deals_stage ON public.crm_deals USING btree (workspace_id, stage)"
+      }
+    ],
+    "public.crm_people": [
+      {
+        "name": "crm_people_company",
+        "def": "CREATE INDEX crm_people_company ON public.crm_people USING btree (workspace_id, company_id)"
+      },
+      {
+        "name": "crm_people_email_unique",
+        "def": "CREATE UNIQUE INDEX crm_people_email_unique ON public.crm_people USING btree (workspace_id, lower(email)) WHERE ((email IS NOT NULL) AND (deleted_at IS NULL))"
+      },
+      {
+        "name": "crm_people_pkey",
+        "def": "CREATE UNIQUE INDEX crm_people_pkey ON public.crm_people USING btree (workspace_id, id)"
+      },
+      {
+        "name": "crm_people_search",
+        "def": "CREATE INDEX crm_people_search ON public.crm_people USING gin (search)"
+      }
+    ],
+    "public.entity_links": [
+      {
+        "name": "entity_links_pkey",
+        "def": "CREATE UNIQUE INDEX entity_links_pkey ON public.entity_links USING btree (workspace_id, from_ref, to_ref, kind)"
+      },
+      {
+        "name": "entity_links_reverse",
+        "def": "CREATE INDEX entity_links_reverse ON public.entity_links USING btree (workspace_id, to_ref)"
+      }
+    ],
+    "public.finance_expenses": [
+      {
+        "name": "finance_expenses_incurred",
+        "def": "CREATE INDEX finance_expenses_incurred ON public.finance_expenses USING btree (workspace_id, incurred_on DESC)"
+      },
+      {
+        "name": "finance_expenses_pkey",
+        "def": "CREATE UNIQUE INDEX finance_expenses_pkey ON public.finance_expenses USING btree (workspace_id, id)"
+      },
+      {
+        "name": "finance_expenses_search",
+        "def": "CREATE INDEX finance_expenses_search ON public.finance_expenses USING gin (search)"
+      }
+    ],
+    "public.finance_invoice_lines": [
+      {
+        "name": "finance_invoice_lines_invoice",
+        "def": "CREATE INDEX finance_invoice_lines_invoice ON public.finance_invoice_lines USING btree (workspace_id, invoice_id, \"position\")"
+      },
+      {
+        "name": "finance_invoice_lines_pkey",
+        "def": "CREATE UNIQUE INDEX finance_invoice_lines_pkey ON public.finance_invoice_lines USING btree (workspace_id, id)"
+      }
+    ],
+    "public.finance_invoices": [
+      {
+        "name": "finance_invoices_pkey",
+        "def": "CREATE UNIQUE INDEX finance_invoices_pkey ON public.finance_invoices USING btree (workspace_id, id)"
+      },
+      {
+        "name": "finance_invoices_search",
+        "def": "CREATE INDEX finance_invoices_search ON public.finance_invoices USING gin (search)"
+      },
+      {
+        "name": "finance_invoices_status",
+        "def": "CREATE INDEX finance_invoices_status ON public.finance_invoices USING btree (workspace_id, status)"
+      },
+      {
+        "name": "finance_invoices_workspace_id_number_key",
+        "def": "CREATE UNIQUE INDEX finance_invoices_workspace_id_number_key ON public.finance_invoices USING btree (workspace_id, number)"
+      }
+    ],
+    "public.finance_payments": [
+      {
+        "name": "finance_payments_invoice",
+        "def": "CREATE INDEX finance_payments_invoice ON public.finance_payments USING btree (workspace_id, invoice_id)"
+      },
+      {
+        "name": "finance_payments_pkey",
+        "def": "CREATE UNIQUE INDEX finance_payments_pkey ON public.finance_payments USING btree (workspace_id, id)"
+      }
+    ],
+    "public.idempotency_keys": [
+      {
+        "name": "idempotency_keys_expires",
+        "def": "CREATE INDEX idempotency_keys_expires ON public.idempotency_keys USING btree (expires_at)"
+      },
+      {
+        "name": "idempotency_keys_pkey",
+        "def": "CREATE UNIQUE INDEX idempotency_keys_pkey ON public.idempotency_keys USING btree (workspace_id, actor, key)"
+      }
+    ],
+    "public.integration_accounts": [
+      {
+        "name": "integration_accounts_identity",
+        "def": "CREATE UNIQUE INDEX integration_accounts_identity ON public.integration_accounts USING btree (workspace_id, provider, kind, account_email)"
+      },
+      {
+        "name": "integration_accounts_pkey",
+        "def": "CREATE UNIQUE INDEX integration_accounts_pkey ON public.integration_accounts USING btree (workspace_id, id)"
+      }
+    ],
+    "public.integration_cache": [
+      {
+        "name": "integration_cache_pkey",
+        "def": "CREATE UNIQUE INDEX integration_cache_pkey ON public.integration_cache USING btree (workspace_id, account_id, cache_key)"
+      }
+    ],
+    "public.mcp_app_servers": [
+      {
+        "name": "mcp_app_servers_pkey",
+        "def": "CREATE UNIQUE INDEX mcp_app_servers_pkey ON public.mcp_app_servers USING btree (workspace_id, id)"
+      }
+    ],
+    "public.mcp_tokens": [
+      {
+        "name": "mcp_tokens_active",
+        "def": "CREATE UNIQUE INDEX mcp_tokens_active ON public.mcp_tokens USING btree (token_hash) WHERE (revoked_at IS NULL)"
+      },
+      {
+        "name": "mcp_tokens_pkey",
+        "def": "CREATE UNIQUE INDEX mcp_tokens_pkey ON public.mcp_tokens USING btree (workspace_id, id)"
+      }
+    ],
+    "public.memberships": [
+      {
+        "name": "memberships_pkey",
+        "def": "CREATE UNIQUE INDEX memberships_pkey ON public.memberships USING btree (workspace_id, user_id)"
+      }
+    ],
+    "public.notes": [
+      {
+        "name": "notes_active",
+        "def": "CREATE INDEX notes_active ON public.notes USING btree (workspace_id, updated_at DESC) WHERE (deleted_at IS NULL)"
+      },
+      {
+        "name": "notes_deleted",
+        "def": "CREATE INDEX notes_deleted ON public.notes USING btree (deleted_at) WHERE (deleted_at IS NOT NULL)"
+      },
+      {
+        "name": "notes_pkey",
+        "def": "CREATE UNIQUE INDEX notes_pkey ON public.notes USING btree (workspace_id, id)"
+      },
+      {
+        "name": "notes_recent",
+        "def": "CREATE INDEX notes_recent ON public.notes USING btree (workspace_id, updated_at DESC)"
+      },
+      {
+        "name": "notes_search",
+        "def": "CREATE INDEX notes_search ON public.notes USING gin (search)"
+      }
+    ],
+    "public.notification_channels": [
+      {
+        "name": "notification_channels_pkey",
+        "def": "CREATE UNIQUE INDEX notification_channels_pkey ON public.notification_channels USING btree (workspace_id, id)"
+      }
+    ],
+    "public.oauth_states": [
+      {
+        "name": "oauth_states_expires",
+        "def": "CREATE INDEX oauth_states_expires ON public.oauth_states USING btree (expires_at)"
+      },
+      {
+        "name": "oauth_states_pkey",
+        "def": "CREATE UNIQUE INDEX oauth_states_pkey ON public.oauth_states USING btree (state)"
+      }
+    ],
+    "public.project_milestones": [
+      {
+        "name": "project_milestones_pkey",
+        "def": "CREATE UNIQUE INDEX project_milestones_pkey ON public.project_milestones USING btree (workspace_id, id)"
+      },
+      {
+        "name": "project_milestones_project",
+        "def": "CREATE INDEX project_milestones_project ON public.project_milestones USING btree (workspace_id, project_id, \"position\")"
+      }
+    ],
+    "public.project_task_phases": [
+      {
+        "name": "project_task_phases_milestone",
+        "def": "CREATE INDEX project_task_phases_milestone ON public.project_task_phases USING btree (workspace_id, milestone_id)"
+      },
+      {
+        "name": "project_task_phases_pkey",
+        "def": "CREATE UNIQUE INDEX project_task_phases_pkey ON public.project_task_phases USING btree (workspace_id, project_id, task_id)"
+      }
+    ],
+    "public.projects": [
+      {
+        "name": "projects_pkey",
+        "def": "CREATE UNIQUE INDEX projects_pkey ON public.projects USING btree (workspace_id, id)"
+      },
+      {
+        "name": "projects_search",
+        "def": "CREATE INDEX projects_search ON public.projects USING gin (search)"
+      },
+      {
+        "name": "projects_status",
+        "def": "CREATE INDEX projects_status ON public.projects USING btree (workspace_id, status) WHERE (deleted_at IS NULL)"
+      }
+    ],
+    "public.push_subscriptions": [
+      {
+        "name": "push_subscriptions_pkey",
+        "def": "CREATE UNIQUE INDEX push_subscriptions_pkey ON public.push_subscriptions USING btree (workspace_id, id)"
+      },
+      {
+        "name": "push_subscriptions_workspace_id_user_id_endpoint_key",
+        "def": "CREATE UNIQUE INDEX push_subscriptions_workspace_id_user_id_endpoint_key ON public.push_subscriptions USING btree (workspace_id, user_id, endpoint)"
+      }
+    ],
+    "public.recipes": [
+      {
+        "name": "recipes_pkey",
+        "def": "CREATE UNIQUE INDEX recipes_pkey ON public.recipes USING btree (workspace_id, id)"
+      },
+      {
+        "name": "recipes_workspace_id_connection_id_recipe_key_key",
+        "def": "CREATE UNIQUE INDEX recipes_workspace_id_connection_id_recipe_key_key ON public.recipes USING btree (workspace_id, connection_id, recipe_key)"
+      }
+    ],
+    "public.runtime_connections": [
+      {
+        "name": "one_primary_runtime",
+        "def": "CREATE UNIQUE INDEX one_primary_runtime ON public.runtime_connections USING btree (workspace_id) WHERE is_primary"
+      },
+      {
+        "name": "runtime_connections_pkey",
+        "def": "CREATE UNIQUE INDEX runtime_connections_pkey ON public.runtime_connections USING btree (workspace_id, id)"
+      }
+    ],
+    "public.runtime_cursors": [
+      {
+        "name": "runtime_cursors_pkey",
+        "def": "CREATE UNIQUE INDEX runtime_cursors_pkey ON public.runtime_cursors USING btree (workspace_id, connection_id, session_key)"
+      }
+    ],
+    "public.schema_migrations": [
+      {
+        "name": "schema_migrations_pkey",
+        "def": "CREATE UNIQUE INDEX schema_migrations_pkey ON public.schema_migrations USING btree (name)"
+      }
+    ],
+    "public.secrets": [
+      {
+        "name": "secrets_pkey",
+        "def": "CREATE UNIQUE INDEX secrets_pkey ON public.secrets USING btree (workspace_id, id)"
+      }
+    ],
+    "public.task_dependencies": [
+      {
+        "name": "task_dependencies_blocked",
+        "def": "CREATE INDEX task_dependencies_blocked ON public.task_dependencies USING btree (workspace_id, blocked_id)"
+      },
+      {
+        "name": "task_dependencies_pkey",
+        "def": "CREATE UNIQUE INDEX task_dependencies_pkey ON public.task_dependencies USING btree (workspace_id, blocker_id, blocked_id)"
+      }
+    ],
+    "public.tasks": [
+      {
+        "name": "tasks_active",
+        "def": "CREATE INDEX tasks_active ON public.tasks USING btree (workspace_id, status, priority, due_at) WHERE (deleted_at IS NULL)"
+      },
+      {
+        "name": "tasks_agent_open",
+        "def": "CREATE INDEX tasks_agent_open ON public.tasks USING btree (workspace_id) WHERE ((assignee = 'agent'::text) AND (status = 'open'::text))"
+      },
+      {
+        "name": "tasks_deleted",
+        "def": "CREATE INDEX tasks_deleted ON public.tasks USING btree (deleted_at) WHERE (deleted_at IS NOT NULL)"
+      },
+      {
+        "name": "tasks_open",
+        "def": "CREATE INDEX tasks_open ON public.tasks USING btree (workspace_id, status, due_at)"
+      },
+      {
+        "name": "tasks_parent",
+        "def": "CREATE INDEX tasks_parent ON public.tasks USING btree (workspace_id, parent_id) WHERE (parent_id IS NOT NULL)"
+      },
+      {
+        "name": "tasks_pkey",
+        "def": "CREATE UNIQUE INDEX tasks_pkey ON public.tasks USING btree (workspace_id, id)"
+      },
+      {
+        "name": "tasks_planned",
+        "def": "CREATE INDEX tasks_planned ON public.tasks USING btree (workspace_id, planned_at) WHERE ((planned_at IS NOT NULL) AND (deleted_at IS NULL))"
+      },
+      {
+        "name": "tasks_tags",
+        "def": "CREATE INDEX tasks_tags ON public.tasks USING gin (tags)"
+      }
+    ],
+    "public.users": [
+      {
+        "name": "users_email_lower",
+        "def": "CREATE UNIQUE INDEX users_email_lower ON public.users USING btree (lower(email))"
+      },
+      {
+        "name": "users_pkey",
+        "def": "CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)"
+      }
+    ],
+    "public.views": [
+      {
+        "name": "views_pinned",
+        "def": "CREATE INDEX views_pinned ON public.views USING btree (workspace_id, pin_order) WHERE pinned"
+      },
+      {
+        "name": "views_pkey",
+        "def": "CREATE UNIQUE INDEX views_pkey ON public.views USING btree (workspace_id, id)"
+      }
+    ],
+    "public.workspace_modules": [
+      {
+        "name": "workspace_modules_pkey",
+        "def": "CREATE UNIQUE INDEX workspace_modules_pkey ON public.workspace_modules USING btree (workspace_id, module_id)"
+      }
+    ],
+    "public.workspaces": [
+      {
+        "name": "workspaces_pkey",
+        "def": "CREATE UNIQUE INDEX workspaces_pkey ON public.workspaces USING btree (id)"
+      }
+    ]
+  }
+}

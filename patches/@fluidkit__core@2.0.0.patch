@@ -1,0 +1,54 @@
+diff --git a/dist/index.js b/dist/index.js
+index 6c842c0640c8a8c63155e9a3682a4b233979c5cb..bb16731ed18099c918fa80990a7109de1428e38d 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -4558,7 +4558,7 @@ const STUB_SPAN = .35;
+ const BIG_FROM = .08;
+ const BIG_SPAN = .87;
+ /** Their blur at the smaller end, px; below a third of a pixel it's dropped */
+-const BIG_BLUR = 14;
++const BIG_BLUR = 4;
+ /** Share of the progress in the middle over which matched pieces cross over */
+ const MATCH_FROM = .2;
+ const MATCH_SPAN = .6;
+@@ -5005,7 +5005,7 @@ function createMorph({ states, initial = states[0], container, spring: given, on
+ 	const big = (u) => {
+ 		const k = smooth(clamp01((u - BIG_FROM) / BIG_SPAN));
+ 		return {
+-			s: 1 + .44999999999999996 * (1 - k),
++			s: 1 + .06 * (1 - k),
+ 			blur: BIG_BLUR * (1 - k),
+ 			o: smooth(clamp01((u - BIG_FROM) / (BIG_SPAN * .65)))
+ 		};
+@@ -5032,6 +5032,9 @@ function createMorph({ states, initial = states[0], container, spring: given, on
+ 		if (a.box.shape !== 1 || b.box.shape !== 1) shape.style.setProperty("corner-shape", `superellipse(${k})`);
+ 		else shape.style.removeProperty("corner-shape");
+ 		const aSmall = area(a.box) <= area(b.box);
++		const edge = (lo1, len1, lo2, len2) => Math.abs(lo1 - lo2) <= 2 ? 0 : Math.abs(lo1 + len1 - (lo2 + len2)) <= 2 ? 1 : .5;
++		const ax = edge(a.box.x, a.box.width, b.box.x, b.box.width);
++		const ay = edge(a.box.y, a.box.height, b.box.y, b.box.height);
+ 		const u = aSmall ? p : 1 - p;
+ 		if (skins) {
+ 			const o = skins.small ? 1 - smooth(clamp01(u / SKIN_SPAN)) : 0;
+@@ -5056,8 +5059,8 @@ function createMorph({ states, initial = states[0], container, spring: given, on
+ 				piece.s = m.s;
+ 				piece.blur = m.blur;
+ 				piece.o = m.o * fade;
+-				piece.left = x + w / 2 - piece.w * m.s / 2;
+-				piece.top = y + h / 2 - piece.h * m.s / 2;
++				piece.left = x + (w - piece.w * m.s) * ax;
++				piece.top = y + (h - piece.h * m.s) * ay;
+ 			}
+ 			draw(piece, x, y);
+ 		};
+@@ -5069,8 +5072,8 @@ function createMorph({ states, initial = states[0], container, spring: given, on
+ 			const box = flight[live.end].box;
+ 			const m = big(u);
+ 			const c = m.s;
+-			const dx = x + w / 2 - box.x - c * box.width / 2;
+-			const dy = y + h / 2 - box.y - c * box.height / 2;
++			const dx = x + (w - c * box.width) * ax - box.x;
++			const dy = y + (h - c * box.height) * ay - box.y;
+ 			el.style.transform = `translate(${px(dx + (1 - c) * shift.x)}, ${px(dy + (1 - c) * shift.y)}) scale(${Math.round(c * 1e4) / 1e4})${base}`;
+ 			const top = (y - box.y - dy) / c;
+ 			const left = (x - box.x - dx) / c;

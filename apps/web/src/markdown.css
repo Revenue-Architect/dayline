@@ -1,0 +1,20 @@
+/* Agent-written Markdown (ADR-031): normal wrapping, compact spacing. Shared by the app and the MCP Apps widget. */
+.dl-markdown { white-space: normal; line-height: 1.6; overflow-wrap: anywhere; }
+.dl-markdown > :first-child { margin-top: 0; }
+.dl-markdown > :last-child { margin-bottom: 0; }
+.dl-markdown p, .dl-markdown ul, .dl-markdown ol { margin: 0 0 0.6em; }
+.dl-markdown ul, .dl-markdown ol { padding-left: 1.3em; }
+.dl-markdown ul { list-style: disc; }
+/* A quote reads as a quote: a neutral rule and muted ink, as the note editor draws it (QA Lena, 2026-11-29). */
+.dl-markdown blockquote { margin: 0 0 0.6em; padding-left: 0.85em; border-left: 3px solid var(--dl-line-strong); color: var(--dl-ink-muted); }
+.dl-markdown ol { list-style: decimal; }
+.dl-markdown h1, .dl-markdown h2, .dl-markdown h3 { font-size: 15px; font-weight: 650; margin: 0.8em 0 0.3em; }
+.dl-md-table { overflow-x: auto; margin: 0 0 0.8em; border: 1px solid var(--dl-line); border-radius: 10px; }
+.dl-md-table table { border-collapse: collapse; width: 100%; font-size: 13px; line-height: 1.45; }
+.dl-md-table th, .dl-md-table td { padding: 6px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--dl-line); }
+.dl-md-table th { background: var(--dl-panel-sunk); font-weight: 600; white-space: nowrap; }
+.dl-md-table tr:last-child td { border-bottom: 0; }
+.dl-markdown del { color: var(--dl-ink-muted); }
+.dl-markdown a { color: var(--dl-ink); text-decoration: underline; text-underline-offset: 2px; }
+.dl-markdown code { font-family: var(--dl-font-mono, ui-monospace, monospace); font-size: 0.92em; background: var(--dl-panel-sunk); border-radius: 4px; padding: 0.05em 0.3em; }
+.dl-markdown pre { white-space: pre-wrap; background: var(--dl-panel-sunk); border-radius: 8px; padding: 10px; }

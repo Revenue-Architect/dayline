@@ -1,0 +1,3 @@
+/* The widget is its own page inside another client: a light card surface, not Dayline's black app shell
+   (visual pass on staging, 2026-11-28: dark text on the shell's black was unreadable). */
+html, body { background: var(--dl-card); color: var(--dl-ink); }

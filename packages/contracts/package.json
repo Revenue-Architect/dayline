@@ -1,0 +1,11 @@
+{
+  "name": "@dayline/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc --noEmit", "build": "tsc --noEmit", "test": "echo no tests" },
+  "dependencies": { "zod": "4.1.12" },
+  "devDependencies": { "typescript": "6.0.3" }
+}

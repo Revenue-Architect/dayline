@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+coverage/
+research/internal/
+research/raw/
+.dayline-data/
+.claude/settings.local.json
+test-results/
+playwright-report/
+.reanimate/

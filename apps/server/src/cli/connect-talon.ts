@@ -1,0 +1,69 @@
+/**
+ * Connect Talon to Dayline: register Dayline's MCP shim in Talon's config.json with a fresh runtime
+ * token (never printed), and list `dayline-tools` among the OpenAI backend's background tools (spec §8.4).
+ * config.json is backed up first. Restart Talon afterwards so it loads the plugin.
+ *   Compose:  docker compose exec dayline node --import tsx src/cli/connect-talon.ts
+ *   Local:    tsx src/cli/connect-talon.ts <TALON_HOME> [mcpUrl]
+ * In compose, Talon runs the shim in its own container, so the defaults follow DAYLINE_TALON_DATA:
+ * `bun` runs the copy the entrypoint put at /data/dayline-mcp.mjs. WIRE_SHIM_COMMAND and WIRE_SHIM_PATH
+ * override them; WIRE_OPENAI_BASE_URL (or DAYLINE_MODEL_BASE_URL) sets Talon's OpenAI-compatible endpoint.
+ */
+import { constants, copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createPool } from "../db/pool.js";
+import { createMcpToken } from "../core/mcp-tokens.js";
+
+/** `workspaceId` defaults to the install's first workspace (one owner, one workspace). */
+export async function connectTalon(home: string, mcpUrl: string, env: NodeJS.ProcessEnv = process.env, workspaceId?: string) {
+  const cfgPath = join(home, "config.json");
+  if (!existsSync(cfgPath)) throw new Error(`Talon hasn't written ${cfgPath} yet: start Talon, wait a minute, and run this again.`);
+  const stamp = new Date().toISOString().replace(/[-:.]/g, "").slice(0, 18);
+  copyFileSync(cfgPath, `${cfgPath}.bak-${stamp}-dayline`, constants.COPYFILE_EXCL);
+  const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+
+  const db = createPool(env.DATABASE_URL || `postgres://dayline:dayline@127.0.0.1:${env.DAYLINE_PG_PORT ?? "54329"}/dayline`);
+  try {
+    const ws = workspaceId ?? (await db.query<{ id: string }>("select id from workspaces order by created_at limit 1")).rows[0]?.id;
+    if (!ws) throw new Error("Dayline has no workspace yet: start the server once first.");
+    // The token belongs to the workspace's Talon connection: the one the server made from DAYLINE_TALON_HOME on
+    // start, or a placeholder made here (primary only when the workspace has none).
+    const existing = (await db.query<{ id: string }>("select id from runtime_connections where workspace_id=$1 and type='talon' order by is_primary desc, created_at limit 1", [ws])).rows[0]?.id;
+    const connId = existing ?? "rtc_" + ws.slice(3);
+    if (!existing) {
+      await db.query("insert into secrets(workspace_id,id,kind,ciphertext,nonce,key_version) values ($1,$2,'placeholder',$3,$3,1) on conflict do nothing", [ws, "sec_placeholder_" + ws.slice(3, 11), Buffer.alloc(1)]);
+      await db.query(`insert into runtime_connections(workspace_id,id,type,label,config,secret_ref,status,is_primary)
+        values ($1,$2,'talon','Talon','{}',$3,'connecting', not exists (select 1 from runtime_connections where workspace_id=$1 and is_primary))`, [ws, connId, "sec_placeholder_" + ws.slice(3, 11)]);
+    }
+    const { token, id: tokenId } = await createMcpToken(db, { workspaceId: ws, actorType: "runtime", actorLabel: "talon", connectionId: connId, scopes: ["rw"] });
+
+    const inCompose = !!env.DAYLINE_TALON_DATA;
+    const shim = resolve(fileURLToPath(new URL("../../../../packages/mcp-stdio/bin.mjs", import.meta.url)));
+    const plugins = (Array.isArray(cfg.plugins) ? cfg.plugins : []).filter((p: { name?: string }) => p.name !== "dayline");
+    plugins.push({
+      name: "dayline",
+      command: env.WIRE_SHIM_COMMAND ?? (inCompose ? "bun" : process.execPath),
+      args: [env.WIRE_SHIM_PATH ?? (inCompose ? "/data/dayline-mcp.mjs" : shim)],
+      env: { DAYLINE_MCP_URL: mcpUrl, DAYLINE_MCP_TOKEN: token },
+    });
+    cfg.plugins = plugins;
+    const baseUrl = env.WIRE_OPENAI_BASE_URL || env.DAYLINE_MODEL_BASE_URL;
+    if (baseUrl) cfg.openaiBaseUrl = baseUrl;
+    const bg = cfg.openaiBackgroundTools;
+    if (bg === undefined || bg === "lean") cfg.openaiBackgroundTools = ["dayline-tools"];
+    else if (Array.isArray(bg) && !bg.includes("dayline-tools")) cfg.openaiBackgroundTools = [...bg, "dayline-tools"];
+    writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+    // Only once Talon's config holds the new token are the old ones revoked, so a failed write leaves Talon working.
+    await db.query("update mcp_tokens set revoked_at=now() where workspace_id=$1 and connection_id=$2 and actor_label='talon' and revoked_at is null and id<>$3", [ws, connId, tokenId]);
+    return { workspaceId: ws, configPath: cfgPath };
+  } finally { await db.end(); }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const home = process.argv[2] ?? process.env.DAYLINE_TALON_HOME;
+  const mcpUrl = process.argv[3] ?? "http://127.0.0.1:4400/mcp";
+  if (!home) { console.error("usage: connect-talon.ts <TALON_HOME> [mcpUrl] (or set DAYLINE_TALON_HOME)"); process.exit(1); }
+  connectTalon(home, mcpUrl)
+    .then((r) => console.log(`Talon is connected (${r.configPath}; a backup sits beside it). Restart Talon to load it: docker compose restart talon dayline`))
+    .catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });
+}

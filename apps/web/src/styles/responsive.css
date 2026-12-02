@@ -1,0 +1,83 @@
+/* ---------- responsive (FR-SH-8) ---------- */
+@media (max-width: 1100px) {
+  /* The Assistant stays its own card beside the workspace (as reference apps do), never on top of it. */
+  .shell { --drawer-col: 340px; --rail-open: 64px; }
+  .drawer { width: 330px; }
+  /* Icons only, but the names stay for screen readers. */
+  .rail .label, .brand .label, .rail-foot .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .nav-item { justify-content: center; position: relative; }
+  .nav-item .count { position: absolute; top: -3px; right: -1px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; box-shadow: 0 0 0 2px var(--dl-shell); }
+}
+.rail-more { display: none; } /* phones only: the rail shows every item from 768 px up */
+.back-narrow { display: none; }
+/* Inbox and Chat follow the workspace card's own width, so opening the Assistant beside it reflows them.
+   `data-narrow` (main.tsx) is set from the width the card is heading to when the Assistant opens or closes, so the
+   layout switches once at the start, not mid-slide when the card passes 560 px (review, 2026-11-28). `:where` keeps
+   the specificity the old container query had, so the phone rules below still win. */
+:where(.workspace[data-narrow]) .inbox { grid-template-columns: minmax(0, 1fr); }
+/* An open card replaces the list, so the list's view tabs go too: Back is the way out (visual pass, 2026-11-28). */
+:where(.workspace[data-narrow]) .page-head.has-detail .tools { display: none; }
+:where(.workspace[data-narrow]) .detail-wrap.hidden-mobile { display: none; }
+/* One column: an open card or note replaces the list, with a way back (Gemini QA, blocker 2). */
+:where(.workspace[data-narrow]) .list-col.has-detail { display: none; }
+/* The open card slides in over the list it came from, instead of appearing in one frame (visual pass finding 18). */
+:where(.workspace[data-narrow]) .list-col.has-detail + .detail-wrap .detail { animation: dl-detail-in 240ms cubic-bezier(0.32, 0.72, 0, 1); }
+:where(.workspace[data-narrow]) .back-narrow { display: inline-flex; }
+:where(.workspace[data-narrow]) .crm-pipeline-wrap.has-record { display: none; }
+:where(.workspace[data-narrow]) .chat { grid-template-columns: minmax(0, 1fr); }
+:where(.workspace[data-narrow]) .chat-list { display: none; }
+:where(.workspace[data-narrow]) .chat-switch { display: flex; }
+@media (max-width: 767px) {
+  .shell, .shell.drawer-open { grid-template-columns: 1fr; padding: 0; transition: none; }
+  .drawer-slot { display: contents; }
+  .workspace { border-radius: 0; }
+  /* floating dark FluidKit glass over the page */
+  .rail { position: fixed; z-index: 20; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); flex-direction: row; justify-content: space-around; padding: 4px; border-radius: 26px; }
+  .rail .nav-item { border-radius: 22px; color: var(--dl-shell-ink-soft); }
+  .rail .nav-item[data-status="active"], .rail .nav-item[aria-pressed="true"] { color: var(--dl-shell-ink); }
+  /* Phones have no room beside the page: the Assistant becomes a full sheet (FR-SH-8). */
+  /* The glass bar steps aside while the sheet covers it, and comes back as the sheet folds into its button,
+     so the sheet's rounded edge never sweeps across a half-covered bar (founder: stutter at the bottom). */
+  .rail { transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+  /* Fades in place: the sheet folds back into the Assistant button, so the button must not move (Gemini QA 5). */
+  .shell.sheet-open .rail { opacity: 0; pointer-events: none; }
+  /* The keyboard shrinks the page (interactive-widget=resizes-content), so the glass bar would ride up onto it:
+     while the keyboard is up (main.tsx sets data-keyboard) it steps aside and the composer sits on the keyboard
+     (spec 2026-12-02 §4). Keyed to the keyboard, not to focus: Android's Back closes the keyboard and keeps focus. */
+  :root[data-keyboard] .rail { opacity: 0; pointer-events: none; }
+  :root[data-keyboard] .page-body.chat-body { padding-bottom: 8px; }
+  .shell.with-drawer .drawer { position: fixed; inset: 10px 10px calc(10px + env(safe-area-inset-bottom)); margin: 0; width: auto; box-shadow: var(--dl-shadow-lift); z-index: 30; }
+  .brand, .rail-spacer, .rail-foot, .rail-extra { display: none; }
+  .rail-more { display: contents; }
+  /* More's button sits in a morph scene: the scene takes the button's share of the bar. */
+  .rail-more .dl-pop-scene { flex: 1 1 0; min-width: 0; display: flex; }
+  .rail-more .dl-pop-scene > .nav-item { flex: 1 1 auto; }
+  .rail .nav-item { flex: 1 1 0; min-width: 0; }
+  .nav-item { flex-direction: column; height: 48px; min-width: 64px; gap: 2px; font-size: 11px; justify-content: center; }
+  .rail .label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  /* "+ New" stays top right on phones too, beside the title (as in KaizenOS). */
+  .page-head, .page-head:has(.new) { padding: 18px 16px 8px; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title new" "sub sub" "tools tools"; }
+  .page-head h1 { font-size: 26px; }
+  .page-head .tools { margin: 10px 0 0; justify-content: flex-start; }
+  .page-body { padding: 14px 16px 104px; }
+  .page-body.chat-body { padding: 0 0 calc(76px + env(safe-area-inset-bottom)); } /* the composer stays above the glass bar */
+  /* A long card's decision buttons stay in reach, just above the glass bar (visual pass, 2026-11-28). */
+  /* The page's bottom padding already clears the glass bar, and sticky stops inside that padding. */
+  .detail-actions { position: sticky; bottom: env(safe-area-inset-bottom); z-index: 1; margin: 20px -24px -22px; padding: 12px 24px; background: var(--dl-card); border-radius: 0 0 var(--dl-radius-card) var(--dl-radius-card); }
+}
+@keyframes dl-detail-in { from { opacity: 0; transform: translateX(24px); } }
+@media (prefers-reduced-motion: reduce) { @keyframes dl-detail-in { from { opacity: 0; } } }
+
+/* Phones: the search pill spans the top; the Assistant stays in the bottom bar. */
+@media (max-width: 767px) {
+  .shell, .shell.drawer-open { grid-template-rows: auto minmax(0, 1fr); }
+  .topbar { display: flex; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: var(--dl-shell); }
+  .topbar-left { display: none; }
+  .topbar-mid { flex: 1; padding: 0; }
+  .search-scene { width: 100%; }
+  .search-pill { height: 40px; }
+}
+/* Key hints mean nothing on a touch screen. */
+@media (pointer: coarse) {
+  .search-kbd { display: none; }
+}

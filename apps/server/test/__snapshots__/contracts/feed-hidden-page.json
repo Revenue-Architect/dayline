@@ -1,0 +1,62 @@
+{
+  "raw_rows": [
+    {
+      "row": 1,
+      "verb": "notes.note.created",
+      "subject": "notes:note:not#1",
+      "actor": "human:usr_test"
+    },
+    {
+      "row": 2,
+      "verb": "notes.note.deleted",
+      "subject": "notes:note:not#1",
+      "actor": "human:usr_test"
+    },
+    {
+      "row": 3,
+      "verb": "tasks.task.created",
+      "subject": "tasks:task:tsk#1",
+      "actor": "agent:rtc_t/talon"
+    },
+    {
+      "row": 4,
+      "verb": "crm.person.created",
+      "subject": "crm:person:per#1",
+      "actor": "human:usr_test"
+    },
+    {
+      "row": 5,
+      "verb": "notes.note.created",
+      "subject": "notes:note:not#2",
+      "actor": "human:usr_test"
+    }
+  ],
+  "limit": 4,
+  "since_start_with_limit": {
+    "changes": [],
+    "cursor": "after row 4",
+    "more": true,
+    "open_agent_tasks": 0
+  },
+  "stored_cursor_first_page": {
+    "changes": [],
+    "cursor": "after row 4",
+    "more": true,
+    "open_agent_tasks": 0
+  },
+  "stored_cursor_second_page": {
+    "changes": [
+      {
+        "seq": "row 5",
+        "verb": "notes.note.created",
+        "ref": "notes:note:not#2",
+        "title": "Visible note",
+        "actor": "human",
+        "at": "<time>"
+      }
+    ],
+    "cursor": "after row 5",
+    "more": false,
+    "open_agent_tasks": 0
+  }
+}
