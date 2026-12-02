@@ -18,7 +18,7 @@ describe("connect-talon", () => {
     const cfg = JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
     expect(cfg.plugins.map((p: { name: string }) => p.name)).toEqual(["other", "dayline"]);
     const p = cfg.plugins[1];
-    expect(p).toMatchObject({ command: "bun", args: ["/data/dayline-mcp.mjs"], env: { DAYLINE_MCP_URL: "http://127.0.0.1:4400/mcp" } });
+    expect(p).toMatchObject({ command: "bun", args: ["/data/dayline/dayline-mcp.mjs"], env: { DAYLINE_MCP_URL: "http://127.0.0.1:4400/mcp" } });
     expect(p.env.DAYLINE_MCP_TOKEN).toMatch(/\S{20,}/);
     expect(cfg.openaiBackgroundTools).toEqual(["dayline-tools"]);
     // Compose hands Talon the endpoint as TALON_AGENTS_URL on every start; a copy in config.json would outlive a change.
@@ -76,6 +76,13 @@ describe("connect-talon", () => {
       writeFileSync(join(home, "config.json"), JSON.stringify({ ...cfg, openaiBaseUrl: "https://old.example.test/v1" }));
       expect(await autoConnectTalon(home, "http://127.0.0.1:4400/mcp", ws, env)).toBe("restarted");
       expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).openaiBaseUrl).toBeUndefined();
+      // A shim an older Dayline put beside Talon's data moves to its own folder: Talon's backups take the whole folder.
+      const moved = JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
+      writeFileSync(join(home, "config.json"), JSON.stringify({ ...moved, plugins: [{ ...moved.plugins[0], args: ["/data/dayline-mcp.mjs"] }] }));
+      const last = new Date(Date.now() + 60_000);
+      utimesSync(join(home, "talon.pid"), last, last);
+      expect(await autoConnectTalon(home, "http://127.0.0.1:4400/mcp", ws, env)).toBe("restarted");
+      expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).plugins[0].args).toEqual(["/data/dayline/dayline-mcp.mjs"]);
       expect(await autoConnectTalon(join(home, "missing"), "http://127.0.0.1:4400/mcp", ws, env)).toBe("no-talon");
     } finally { gw.close(); }
   });

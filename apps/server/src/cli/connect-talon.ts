@@ -6,7 +6,7 @@
  *   Compose:  docker compose exec dayline node --import tsx src/cli/connect-talon.ts
  *   Local:    tsx src/cli/connect-talon.ts <TALON_HOME> [mcpUrl]
  * In compose, Talon runs the shim in its own container, so the defaults follow DAYLINE_TALON_DATA:
- * `bun` runs the copy the entrypoint put at /data/dayline-mcp.mjs. WIRE_SHIM_COMMAND and WIRE_SHIM_PATH
+ * `bun` runs the copy the entrypoint put at /data/dayline/dayline-mcp.mjs. WIRE_SHIM_COMMAND and WIRE_SHIM_PATH
  * override them; WIRE_OPENAI_BASE_URL (or DAYLINE_MODEL_BASE_URL) sets Talon's OpenAI-compatible endpoint.
  */
 import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -15,6 +15,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createPool } from "../db/pool.js";
 import { createMcpToken } from "../core/mcp-tokens.js";
 import { log } from "../core/log.js";
+
+/** Where Talon finds the shim in compose. In /data itself (before 2026-12-02), Talon's backups held all earlier backups. */
+const COMPOSE_SHIM = "/data/dayline/dayline-mcp.mjs";
+const OLD_COMPOSE_SHIM = "/data/dayline-mcp.mjs";
 
 /** `workspaceId` defaults to the install's first workspace (one owner, one workspace). */
 export async function connectTalon(home: string, mcpUrl: string, env: NodeJS.ProcessEnv = process.env, workspaceId?: string) {
@@ -45,7 +49,7 @@ export async function connectTalon(home: string, mcpUrl: string, env: NodeJS.Pro
     plugins.push({
       name: "dayline",
       command: env.WIRE_SHIM_COMMAND ?? (inCompose ? "bun" : process.execPath),
-      args: [env.WIRE_SHIM_PATH ?? (inCompose ? "/data/dayline-mcp.mjs" : shim)],
+      args: [env.WIRE_SHIM_PATH ?? (inCompose ? COMPOSE_SHIM : shim)],
       env: { DAYLINE_MCP_URL: mcpUrl, DAYLINE_MCP_TOKEN: token },
     });
     cfg.plugins = plugins;
@@ -89,15 +93,15 @@ function installIdentity(home: string) {
 export async function autoConnectTalon(home: string, mcpUrl: string, workspaceId: string, env: NodeJS.ProcessEnv = process.env) {
   const cfgPath = join(home, "config.json");
   if (!existsSync(cfgPath)) return "no-talon" as const;
-  const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as { plugins?: { name?: string }[]; openaiBaseUrl?: string };
+  const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as { plugins?: { name?: string; args?: string[] }[]; openaiBaseUrl?: string };
   const connected = Array.isArray(cfg.plugins) && cfg.plugins.some((p) => p.name === "dayline");
   // Connected and Talon has started since (its pid file is newer than the last connect's backup): done. Otherwise
   // the restart didn't happen, or an older Dayline copied the endpoint into config.json, where it would outlive
-  // clearing it in .env: fix what's needed and restart Talon again.
+  // clearing it in .env, or put the shim beside Talon's data: fix what's needed and restart Talon again.
   const mtime = (f: string) => { try { return statSync(join(home, f)).mtimeMs; } catch { return 0; } };
   const lastConnect = Math.max(0, ...readdirSync(home).filter((f) => f.startsWith("config.json.bak-") && f.endsWith("-dayline")).map(mtime));
-  const staleUrl = !!env.DAYLINE_TALON_DATA && !!cfg.openaiBaseUrl;
-  if (connected && !staleUrl && mtime("talon.pid") > lastConnect) return "connected" as const;
+  const stale = !!env.DAYLINE_TALON_DATA && (!!cfg.openaiBaseUrl || !!cfg.plugins?.some((p) => p.name === "dayline" && p.args?.includes(OLD_COMPOSE_SHIM)));
+  if (connected && !stale && mtime("talon.pid") > lastConnect) return "connected" as const;
   // Talon's gateway port is in its pid file and its bearer token in keys/ (talon src/cli/daemon-api.ts). Both
   // are read before the config changes, so a Talon that can't be restarted yet is retried on the next start.
   let port: number | undefined;
@@ -107,7 +111,7 @@ export async function autoConnectTalon(home: string, mcpUrl: string, workspaceId
   }
   if (!port) throw new Error("Talon's gateway hasn't started");
   const token = readFileSync(join(home, "keys", "gateway-token"), "utf8").trim();
-  if (!connected || staleUrl) await connectTalon(home, mcpUrl, env, workspaceId);
+  if (!connected || stale) await connectTalon(home, mcpUrl, env, workspaceId);
   const res = await fetch(`http://127.0.0.1:${port}/shutdown`, {
     method: "POST", body: "{}", signal: AbortSignal.timeout(15_000),
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },

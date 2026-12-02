@@ -7,6 +7,7 @@
 #
 # After the first start, once: give Talon Dayline's tools, from the dayline container's terminal, then restart the stack.
 #   node --import tsx src/cli/connect-talon.ts
+# For a model endpoint other than OpenAI's, put WIRE_OPENAI_BASE_URL=https://... in front of it.
 #
 # Why it is shaped like this: Dayline shares Talon's network namespace (network_mode: service:talon),
 # so Dayline reaches Talon's bridge and gateway on 127.0.0.1 exactly as on a laptop, and Talon's
