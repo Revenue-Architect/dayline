@@ -9,6 +9,9 @@ import { log } from "../core/log.js";
 
 const WAKE_TEXT = WAKE_PREFIX + " Call workspace_changes, then act on each change as workspace_guide describes for its module. If nothing needs doing, do nothing and reply only: OK";
 
+/** The connection itself failed, before a request could go out (Node's and undici's codes). */
+const NOT_CONNECTED = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+
 type Status = "ok" | "error" | "interrupted" | "unknown";
 interface Run { id: string; refs: string[]; session: string | null; started: boolean; /** The event stream came back while the start was still being sent. */ back: boolean; early: { session: string; t: "started" | "ended"; status?: Status }[] }
 interface Lane { refs: Set<string>; timer: NodeJS.Timeout | null; run: Run | null; gap: NodeJS.Timeout | null }
@@ -111,9 +114,9 @@ export class Waker {
       if (run.back && l.run === run && !run.started) this.onReconnect(ws);
     } catch (e) {
       log.warn("wake failed", { workspaceId: ws, err: String(e) });
-      // It never reached the agent: the handover still waits. A timeout
-      // may have reached it, so that one is said on the task instead of being sent twice.
-      if (e instanceof AppError && e.retryable && !/timeout/i.test(String((e.details as { cause?: string } | undefined)?.cause))) {
+      // No connection was made, so it never reached the agent: the handover still waits. Anything else (a timeout, a
+      // connection lost while it answered) may have reached it, and is said on the task instead of being sent twice.
+      if (e instanceof AppError && NOT_CONNECTED.has(String(e.details?.code))) {
         l.run = null;
         await this.db.query("delete from agent_runs where workspace_id=$1 and id=$2", [ws, run.id]);
         this.publish(ws, "offline", refs);

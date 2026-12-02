@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { card, pushStream, stubApi } from "./stub-api";
 import { company, deal, person } from "./stub-crm";
 
@@ -344,6 +344,18 @@ test("an empty pipeline says so once, with no green tick for deals that don't ex
 });
 
 // The Deals board (spec 2026-12-01 §3.1, K3): drag to Lost moves the deal at once, the card asks why, Undo puts it back.
+/** The pipeline above the board loads a moment later and moves it down: a drop counts where the pointer is, so wait for it. */
+const boardStill = async (page: Page) => {
+  await page.waitForFunction(() => {
+  const w = window as unknown as { __y?: number; __n?: number };
+  const y = document.querySelector(".dl-board")?.getBoundingClientRect().top ?? -1;
+  w.__n = y >= 0 && y === w.__y && document.querySelector(".crm-pipeline-wrap [data-widget]") ? (w.__n ?? 0) + 1 : 0;
+  w.__y = y;
+  return w.__n > 3;
+  }, undefined, { polling: 100 });
+  await page.locator(".dl-board").evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+};
+
 test("dropping a card on Lost moves it, shows the reason chips on that card, and Undo puts it back", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "the board needs 760 px of list; a phone moves deals with the stage stepper");
   const calls = await stubApi(page, [], { crm: { deals: [renewal, euro], companies: [acme] } });
@@ -352,6 +364,7 @@ test("dropping a card on Lost moves it, shows the reason chips on that card, and
   const proposal = page.getByRole("region", { name: "Proposal" });
   const card = proposal.locator("[data-deal='d1']");
   await expect(card).toBeVisible();
+  await boardStill(page);
   const from = (await card.boundingBox())!;
   const lost = (await page.locator("[data-drop='lost']").boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -377,6 +390,7 @@ test("a quick drag lands on the column under the pointer, not one a flick would 
   await page.goto("/crm");
   const card = page.getByRole("region", { name: "Proposal" }).locator("[data-deal='d1']");
   await expect(card).toBeVisible();
+  await boardStill(page);
   const from = (await card.boundingBox())!;
   const to = (await page.getByRole("region", { name: "Qualified" }).boundingBox())!;
   const [x0, y0, x1] = [from.x + from.width / 2, from.y + from.height / 2, to.x + to.width / 2];
@@ -413,6 +427,7 @@ test("a deal opened from the board with the keyboard takes the focus, and Back g
   await expect(back).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(button).toBeFocused();
+  await boardStill(page);
   const from = (await c.boundingBox())!, to = (await page.locator('[data-drop="qualified"]').boundingBox())!, board = (await page.locator(".dl-board").boundingBox())!;
   await page.mouse.move(from.x + 40, from.y + 20);
   await page.mouse.down();

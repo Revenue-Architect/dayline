@@ -124,10 +124,10 @@ describe("a task given to the agent", () => {
     expect((await stateOf(t.id))!.state).toBe("stopped");
   });
 
-  it("a start that never reached the agent is kept for when it is back; one that timed out is said, not sent twice", async () => {
+  it("a start that never reached the agent is kept for when it is back; one that may have arrived is said, not sent twice", async () => {
     const { ws, rt, waker, give, stateOf } = await setup();
-    const unreachable = (cause: string) => new AppError("RUNTIME_UNAVAILABLE", "Talon is not reachable", { cause }, true);
-    rt.fail = unreachable("TypeError: fetch failed");
+    const unreachable = (code: string | null) => new AppError("RUNTIME_UNAVAILABLE", "Talon is not reachable", { cause: "TypeError: fetch failed", code }, true);
+    rt.fail = unreachable("ECONNREFUSED");
     const t = await give();
     await wait();
     expect((await stateOf(t.id))!.state).toBe("waiting");
@@ -136,7 +136,7 @@ describe("a task given to the agent", () => {
     expect(rt.woken).toBe(1);
     waker.onTurn(ws, "chat-1", "started"); waker.onTurn(ws, "chat-1", "ended", "ok");
     await wait(40);
-    rt.fail = unreachable("TimeoutError: The operation was aborted due to timeout");
+    rt.fail = unreachable("ECONNRESET"); // it may have arrived before the connection dropped
     const late = await give("Late");
     await wait();
     expect((await stateOf(late.id))!.state).toBe("stopped");

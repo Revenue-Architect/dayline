@@ -11,6 +11,11 @@ export type Values = Record<string, string>;
 export const isDecision = (c: Card) => c.kind === "draft" || c.kind === "approval" || c.kind === "followup" || c.kind === "commitment";
 export const isOpen = (c: Card) => c.state === "open" || c.state === "snoozed";
 export const fieldValues = (card: Card): Values => Object.fromEntries((card.body?.editable?.fields ?? []).map((f) => [f.name, f.value]));
+/** What the person set, without a pick the agent no longer offers. */
+export const keepPicks = (card: Card, set: Values): Values => Object.fromEntries(Object.entries(set).filter(([k, v]) => {
+  const f = card.body?.editable?.fields.find((x) => x.name === k);
+  return !!f && (f.type !== "choice" || !!f.options?.some((o) => o.value === v));
+}));
 export const differs = (card: Card, draft: Values) => (card.body?.editable?.fields ?? []).some((f) => draft[f.name] !== undefined && draft[f.name] !== f.value);
 /** An approved action that ended unconfirmed or failed: it may already have run, so the human checks first. */
 export const uncertain = (c: Card) => c.executionOutcome === "unknown" || c.executionOutcome === "error";

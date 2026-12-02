@@ -6,6 +6,9 @@ import { AppError } from "../../../core/errors.js";
 import { log } from "../../../core/log.js";
 import { normaliseFingerprint, talonFetch, type Fetch } from "./pinned.js";
 
+/** What went wrong on the wire: `code` says whether a connection was made at all (runtime/wake.ts). */
+const failure = (e: unknown) => ({ cause: String(e), code: (e as { cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code ?? null });
+
 /** Talon native bridge v1 (spec §8; appendix 04a Part 1). Loopback, open mode or bearer. */
 export interface TalonConfig {
   baseUrl: string; token?: string | null; talonHome?: string | null;
@@ -150,7 +153,7 @@ export class TalonAdapter implements RuntimeAdapter {
     try {
       res = await this.f(this.cfg.baseUrl + path, { method, headers: this.headers(body !== undefined), body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
     } catch (e) {
-      throw new AppError("RUNTIME_UNAVAILABLE", `Talon is not reachable at ${this.cfg.baseUrl}`, { cause: String(e) }, true);
+      throw new AppError("RUNTIME_UNAVAILABLE", `Talon is not reachable at ${this.cfg.baseUrl}`, failure(e), true);
     }
     // A 403 naming a scope is a credential that works but may not do this (an operator route), not a revoked one.
     if (res.status === 403 && /lacks the .*scope/i.test(await res.clone().text())) throw new AppError("FORBIDDEN", "This connection can read the agent's settings but not change them");
@@ -196,7 +199,7 @@ export class TalonAdapter implements RuntimeAdapter {
   private async whoami(token: string): Promise<WhoAmI | null> {
     let res: Response;
     try { res = await this.f(this.cfg.baseUrl + "/auth/whoami", { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) }); }
-    catch (e) { throw new AppError("RUNTIME_UNAVAILABLE", `Talon is not reachable at ${this.cfg.baseUrl}`, { cause: String(e) }, true); }
+    catch (e) { throw new AppError("RUNTIME_UNAVAILABLE", `Talon is not reachable at ${this.cfg.baseUrl}`, failure(e), true); }
     if (res.status === 401 || res.status === 403) return null;
     if (!res.ok) throw new AppError("RUNTIME_PROTOCOL", `Talon returned HTTP ${res.status} for whoami`);
     return (await res.json()) as WhoAmI;
@@ -319,7 +322,7 @@ export class TalonAdapter implements RuntimeAdapter {
     if (this.refused) throw new AppError("RUNTIME_UNAVAILABLE", "Talon refused Dayline's credentials (pair again)");
     let res: Response;
     try { res = await this.f(`${this.cfg.baseUrl}/upload?filename=${encodeURIComponent(meta.name)}`, { method: "POST", headers: { ...this.headers(), "content-type": meta.mime }, body: data, signal: AbortSignal.timeout(120_000) }); }
-    catch (e) { throw new AppError("RUNTIME_UNAVAILABLE", `Talon is not reachable at ${this.cfg.baseUrl}`, { cause: String(e) }, true); }
+    catch (e) { throw new AppError("RUNTIME_UNAVAILABLE", `Talon is not reachable at ${this.cfg.baseUrl}`, failure(e), true); }
     if (!res.ok) throw new AppError("RUNTIME_PROTOCOL", `Talon upload failed (${res.status})`);
     const j = (await res.json()) as { attachment?: { path: string }; path?: string };
     return { ref: j.attachment?.path ?? j.path ?? "" };
@@ -330,7 +333,7 @@ export class TalonAdapter implements RuntimeAdapter {
     if (this.refused) return Promise.reject(new AppError("RUNTIME_UNAVAILABLE", "Talon refused Dayline's credentials (pair again)"));
     const path = ref.startsWith("/media?") ? ref : `/media?id=${encodeURIComponent(ref)}`;
     return this.f(this.cfg.baseUrl + path, { headers: this.headers(), signal: AbortSignal.timeout(60_000) })
-      .catch((e) => { throw new AppError("RUNTIME_UNAVAILABLE", `Talon is not reachable at ${this.cfg.baseUrl}`, { cause: String(e) }, true); });
+      .catch((e) => { throw new AppError("RUNTIME_UNAVAILABLE", `Talon is not reachable at ${this.cfg.baseUrl}`, failure(e), true); });
   }
 
   /** Talon's public bridge routes, all `client` scope (talon src/frontend/native/bridge/routes/models.ts). */

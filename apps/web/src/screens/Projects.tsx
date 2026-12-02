@@ -180,19 +180,10 @@ function ProjectPane({ id, onClosed }: { id: string; onClosed: () => void }) {
     trashedToast(`"${res.project.name}" moved to trash`, () => api.op(ws.id, "projects_restore", { project_id: id, expected_version: res.project.version, idempotency_key: newKey() }), invalidate);
   } });
 
-  /** Remove a phase, with Undo: made again with its dates, amount and state, in its place, with its tasks back in it. */
+  /** Remove a phase, with Undo: the same phase again, in its place, with its tasks back in it. */
   const removePhase = async (m: Milestone) => {
-    if (!plan) return;
-    const ids = (plan.phases.find((x) => x.phase.id === m.id)?.tasks ?? []).map((t) => t.id);
-    const order = plan.phases.map((x) => x.phase.id);
     try { await delM.mutateAsync({ milestone_id: m.id }); } catch { return; } // its error shows on the page
-    trashedToast(`"${m.title}" removed`, async () => {
-      const r = await api.op(ws.id, "projects_milestone_add", { project_id: id, title: m.title, start_date: m.startDate, due_date: m.dueDate,
-        ...(m.billAmount ? { bill_amount: m.billAmount, bill_currency: m.billCurrency } : {}), idempotency_key: newKey() });
-      if (ids.length) await api.op(ws.id, "projects_phase_assign", { project_id: id, milestone_id: r.milestone_id, task_ids: ids, idempotency_key: newKey() });
-      const at = order.indexOf(m.id);
-      await api.op(ws.id, "projects_milestone_update", { milestone_id: r.milestone_id, ...(m.doneAt ? { done: true } : {}), ...(at >= 0 && at < order.length - 1 ? { position: at } : {}), idempotency_key: newKey() });
-    }, invalidate);
+    trashedToast(`"${m.title}" removed`, () => api.op(ws.id, "projects_milestone_restore", { project_id: id, milestone_id: m.id, idempotency_key: newKey() }), invalidate);
   };
 
   /** Complete a phase; its open tasks go to the next one with Undo (P3: an offer kept as a move with Undo, never a gate). */

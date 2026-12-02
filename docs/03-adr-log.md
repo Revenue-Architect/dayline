@@ -872,6 +872,9 @@ ADR-031 to ADR-039, and every record marked "Revised 2026-11-27 (supplementary v
   - **A live stream looks at its session again every 25 seconds,** so a changed password ends it on other devices. Working hours need `workspace:write` or `*:write`; linking stays open to any token that writes somewhere.
   - **The bundled Talon takes the workspace's time zone,** which the owner's browser gives at setup; one set by hand in Talon stays.
   - **In search, only the arrow keys and the pointer move the highlight.** Typing always leaves it on the first item, and a chat with that title comes before making anything new.
+  - **A start is sent again only when no connection was made.** Anything that may have reached the agent is said on the task instead.
+  - **A removed phase comes back as itself** (`projects_milestone_restore`, from the action log): its id and when it was done, so nothing counts it as finished twice, and tasks moved since stay where they are.
+  - **Inbox shortcuts act only on a card that is on screen.**
 - **Looked at and kept:** moving a deal back within 10 minutes is an Undo however it is done, so days in stage go on counting (CRM depth, 2026-12-01).
 
 ### ADR-063: External integrations come through Composio, and Dayline runs their approved writes

@@ -82,7 +82,11 @@ export function createdToast(ws: string, label: string, created: Created, then?:
       onClick: () => {
         undoOp(ws, created)
           .then(() => Promise.allSettled(("tasks" in created ? created.tasks ?? [] : []).map((t) => undoOp(ws, { kind: "task", ...t }))))
-          .then(() => { toast(created.kind === "invoice" || created.kind === "expense" ? "Removed" : "Moved to trash"); then?.(); })
+          .then((with_) => {
+            const stayed = with_.filter((x) => x.status === "rejected").length;
+            toast(created.kind === "invoice" || created.kind === "expense" ? "Removed" : stayed ? `Moved to trash. ${stayed === 1 ? "A task made with it has changed since and stays" : `${stayed} tasks made with it have changed since and stay`} in Tasks.` : "Moved to trash");
+            then?.();
+          })
           .catch((e: Error) => toast.error(`Couldn't undo: ${e.message}`));
       },
     },

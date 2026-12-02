@@ -76,6 +76,16 @@ test("the clash is drawn from the two events, a draft can be edited before sendi
   await expect.poll(() => acts(calls).slice(4).sort()).toEqual([["inbox_act", "r1", "reopen"], ["inbox_act", "r2", "reopen"]]);
 });
 
+test("on a phone, A on the Inbox list doesn't approve the first card behind it (Codex check 2026-12-02)", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "one column only");
+  const calls = await stubApi(page, [{ ...CARDS[0]! }], { agent: true });
+  await page.goto("/inbox?view=all");
+  await expect(page.getByText("Pick a time with Maya").first()).toBeVisible();
+  await page.keyboard.press("a");
+  await page.waitForTimeout(400);
+  expect(acts(calls)).toEqual([]);
+});
+
 test("Done and Dismiss in an open Inbox card can be undone (Codex QA 2026-12-02)", async ({ page }) => {
   const calls = await stubApi(page, [{ ...CARDS[3]! }], { agent: true });
   await page.goto("/inbox?view=all&card=r1");

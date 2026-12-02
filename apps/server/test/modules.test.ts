@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomBytes } from "node:crypto";
 import { testDb, freshWorkspace, inboxOps, TEST_SETUP_CODE } from "./helpers.js";
@@ -887,6 +888,18 @@ describe("task planning (spec 2026-12-01 §3.0)", () => {
     const open = (await platform.runner.run(human(ws), "tasks_update", { task_id: mon.id, expected_version: first.task.version, status: "open" }) as { task: Task }).task;
     expect((await finish(open)).next_task).toBeUndefined();
     expect((await platform.runner.run<{ tasks: Task[] }>(human(ws), "tasks_list", { status: "open" })).tasks.map((t) => t.title).sort()).toEqual([renamed.title, "Send weekly report"].sort());
+  });
+
+  it("the upgrade pairs a repeating task made before it with its next one, even renamed and reopened (migration 0020)", async () => {
+    const ws = await freshWorkspace(db);
+    const t = await create(ws, { title: "Weekly", due_at: "2027-12-06T14:00:00.000Z", recurrence: "FREQ=WEEKLY" });
+    const done = await platform.runner.run(human(ws), "tasks_update", { task_id: t.id, expected_version: t.version, status: "done" }) as { task: Task; next_task?: Task };
+    const next = (await platform.runner.run(human(ws), "tasks_update", { task_id: done.next_task!.id, expected_version: done.next_task!.version, title: "Weekly, for Dana" }) as { task: Task }).task;
+    await platform.runner.run(human(ws), "tasks_update", { task_id: t.id, expected_version: done.task.version, status: "open" });
+    await db.query("update tasks set repeat_of=null where workspace_id=$1", [ws]);
+    const sql = readFileSync(new URL("../src/db/migrations/0020_task_repeat_of.sql", import.meta.url), "utf8");
+    await db.query(sql.slice(sql.indexOf("update tasks n"), sql.indexOf("create index")));
+    expect((await db.query("select id, repeat_of from tasks where workspace_id=$1 and repeat_of is not null", [ws])).rows).toEqual([{ id: next.id, repeat_of: t.id }]);
   });
 
   it("a task read by its link says what blocks it and where the agent is, as the list does (Codex QA 2026-12-02)", async () => {

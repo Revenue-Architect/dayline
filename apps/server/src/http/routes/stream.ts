@@ -19,9 +19,10 @@ export function registerStream(app: App, d: Deps, requireUser: (c: Ctx, next: ()
       }
       const unsub = d.hub.subscribe(ws, push);
       // The session is looked at again with each beat: signing out elsewhere, or a changed password, ends this stream too.
+      // Only a look: an open tab must not keep a session alive past its time.
       let ended = false;
       const beat = setInterval(() => {
-        void d.auth.api.getSession({ headers: c.req.raw.headers }).then((s) => { if (!s) { ended = true; wake?.(); } }, () => undefined);
+        void d.auth.api.getSession({ headers: c.req.raw.headers, query: { disableRefresh: true, disableCookieCache: true } }).then((s) => { if (!s) { ended = true; wake?.(); } }, () => undefined);
         queue.push({ id: d.hub.lastId, event: "heartbeat", data: JSON.stringify({ type: "heartbeat", at: new Date().toISOString() }) }); wake?.();
       }, d.streamBeatMs ?? 25_000);
       stream.onAbort(() => { unsub(); clearInterval(beat); wake?.(); });

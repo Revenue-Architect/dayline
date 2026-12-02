@@ -578,6 +578,15 @@
     "tool": false
   },
   {
+    "name": "projects_milestone_restore",
+    "module": "projects",
+    "effect": "write",
+    "actors": [
+      "human"
+    ],
+    "tool": false
+  },
+  {
     "name": "projects_delete",
     "module": "projects",
     "effect": "write",

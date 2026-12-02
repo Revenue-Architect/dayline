@@ -226,7 +226,7 @@ export function UniversalSearch() {
           onKeyDownCapture={(e) => { if (["ArrowDown", "ArrowUp", "Home", "End", "n", "p", "j", "k"].includes(e.key) && (e.key.length > 1 || e.ctrlKey)) hand(); }} value={selected + (said % 2 ? " " : "")} onValueChange={setSelected}>
           <div className="search-input-row">
             <Search size={16} aria-hidden className="shrink-0 text-ink-faint" />
-            <Command.Input data-autofocus value={q} onValueChange={setQ} placeholder="Search, or create anything…" className="search-input" />
+            <Command.Input data-autofocus value={q} onValueChange={(v) => { setQ(v); setPicked(null); }} placeholder="Search, or create anything…" className="search-input" />
             <kbd className="search-kbd search-kbd--light">Esc</kbd>
           </div>
           <Command.List className="search-list">

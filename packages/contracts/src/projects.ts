@@ -136,6 +136,8 @@ export const MilestoneUpdateInput = z.object({
   idempotency_key: IdempotencyKey.optional(),
 });
 export const MilestoneDeleteInput = z.object({ milestone_id: z.string().min(1).max(64), idempotency_key: IdempotencyKey.optional() });
+/** Undo of a removal: the same phase, with the state it had and the tasks nobody has put elsewhere since. */
+export const MilestoneRestoreInput = z.object({ project_id: z.string().min(1).max(64), milestone_id: z.string().min(1).max(64), idempotency_key: IdempotencyKey.optional() });
 export const ProjectDeleteInput = z.object({ project_id: z.string().min(1).max(64), expected_version: ExpectedVersion, idempotency_key: IdempotencyKey.optional() });
 /** Restoring takes what deleting does; its own name so each operation names its input. @alias */
 export const ProjectRestoreInput = ProjectDeleteInput;
@@ -175,6 +177,7 @@ export interface ProjectsOps {
   projects_milestone_add: { input: z.input<typeof MilestoneAddInput>; output: { project: Project; milestone_id: string } };
   projects_milestone_update: { input: z.input<typeof MilestoneUpdateInput>; output: { project: Project; open_tasks?: number; next_milestone_id?: string | null } };
   projects_milestone_delete: { input: z.input<typeof MilestoneDeleteInput>; output: { project: Project } };
+  projects_milestone_restore: { input: z.input<typeof MilestoneRestoreInput>; output: { project: Project } };
   projects_delete: { input: z.input<typeof ProjectDeleteInput>; output: { project: Project } };
   projects_restore: { input: z.input<typeof ProjectRestoreInput>; output: { project: Project } };
   projects_phase_assign: { input: z.input<typeof PhaseAssignInput>; output: { ok: true; moved: number } };

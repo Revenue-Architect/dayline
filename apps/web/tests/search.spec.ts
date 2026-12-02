@@ -54,6 +54,20 @@ test("the navigation hides and shows from the top left, and the choice is rememb
   await expect(nav.getByRole("link", { name: "Inbox" })).toBeVisible();
 });
 
+test("typing on after picking a row starts from the first row again (Codex check 2026-12-02)", async ({ page }) => {
+  await stubApi(page, []);
+  await page.goto("/inbox");
+  await page.getByRole("button", { name: /Search, or create anything/ }).first().click();
+  const input = page.getByPlaceholder("Search, or create anything…").last();
+  await input.fill("zebra");
+  const ask = page.getByRole("option", { name: /Ask your agent/ });
+  await expect(ask).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(ask).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.type("s");
+  await expect(page.getByRole("option", { name: /New task: zebras/ })).toHaveAttribute("aria-selected", "true");
+});
+
 test("typing a command prefix in search runs that command with the name after the colon", async ({ page }) => {
   const calls = await stubApi(page, []);
   await page.goto("/inbox");

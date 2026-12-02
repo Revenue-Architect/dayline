@@ -1,7 +1,7 @@
 import { newId } from "../../core/ids.js";
 import { Temporal } from "temporal-polyfill";
 import {
-  CopyPlanInput, DigestInput, MilestoneAddInput, MilestoneDeleteInput, MilestoneUpdateInput, PhaseAssignInput, ProjectCreateInput, ProjectDeleteInput, ProjectListInput,
+  CopyPlanInput, DigestInput, MilestoneAddInput, MilestoneDeleteInput, MilestoneRestoreInput, MilestoneUpdateInput, PhaseAssignInput, ProjectCreateInput, ProjectDeleteInput, ProjectListInput,
   ProjectPlanInput, ProjectRestoreInput, ProjectUpdateInput, RescheduleInput, projectsManifest, tasksManifest,
   type Milestone, type PhaseMove, type PlanTask, type PlanTaskMove, type PlanTaskToCreate, type Project, type ProjectHealth, type ProjectStatus,
 } from "@dayline/contracts";
@@ -426,11 +426,33 @@ export function projectsModule(db: Db, links: Links): ServerModule {
           const owner = (await tx.query<{ project_id: string }>("select project_id from project_milestones where workspace_id=$1 and id=$2", [scope.workspaceId, input.milestone_id])).rows[0];
           if (!owner) throw new AppError("NOT_FOUND", "milestone not found");
           await load(tx, scope.workspaceId, owner.project_id, true);
-          const m = (await tx.query<{ project_id: string; title: string }>("delete from project_milestones where workspace_id=$1 and id=$2 returning project_id, title", [scope.workspaceId, input.milestone_id])).rows[0];
+          const tasks = (await tx.query<{ task_id: string }>("select task_id from project_task_phases where workspace_id=$1 and milestone_id=$2", [scope.workspaceId, input.milestone_id])).rows.map((r) => r.task_id);
+          const m = (await tx.query<MRow>(`delete from project_milestones where workspace_id=$1 and id=$2 returning ${MCOLS}`, [scope.workspaceId, input.milestone_id])).rows[0];
           if (!m) throw new AppError("NOT_FOUND", "milestone not found");
           await tx.query("update projects set version=version+1, updated_at=now() where workspace_id=$1 and id=$2", [scope.workspaceId, m.project_id]);
           const p = await one(tx, scope, m.project_id);
-          return { result: { project: forWrite(p) }, changes: [changesFor(p, "projects.project.updated", { before: { milestone: m.title } })] };
+          return { result: { project: forWrite(p) }, changes: [changesFor(p, "projects.project.updated", { before: { milestone: m.title, removed: { ...m, tasks } } })] };
+        },
+      }),
+      defineOp({
+        name: "projects_milestone_restore", module: "projects", effect: "write", actors: ["human"], input: MilestoneRestoreInput,
+        handler: async ({ tx, scope }, input) => {
+          const cur = await load(tx, scope.workspaceId, input.project_id, true);
+          liveRecord(cur, "project");
+          // What the removal wrote in the action log, so it is the same phase again: its id, its dates and when it was done.
+          const was = (await tx.query<{ removed: MRow & { tasks: string[] } }>(
+            "select before->'removed' as removed from actions where workspace_id=$1 and subject=$2 and before->'removed'->>'id'=$3 order by at desc limit 1", [scope.workspaceId, ref(cur.id), input.milestone_id])).rows[0]?.removed;
+          if (!was) throw new AppError("NOT_FOUND", "that phase was not removed from this project");
+          const r = await tx.query(
+            `insert into project_milestones(workspace_id,id,project_id,title,due_date,start_date,bill_amount,bill_currency,position,done_at)
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict do nothing`,
+            [scope.workspaceId, was.id, cur.id, was.title, was.due_date, was.start_date, was.bill_amount, was.bill_currency, was.position, was.done_at]);
+          if (r.rowCount) await tx.query(
+            `insert into project_task_phases(workspace_id,project_id,task_id,milestone_id)
+             select $1,$2,t.id,$3 from tasks t where t.workspace_id=$1 and t.id = any($4::text[]) and t.deleted_at is null on conflict do nothing`, [scope.workspaceId, cur.id, was.id, was.tasks]);
+          await tx.query("update projects set version=version+1, updated_at=now() where workspace_id=$1 and id=$2", [scope.workspaceId, cur.id]);
+          const p = await one(tx, scope, cur.id);
+          return { result: { project: forWrite(p) }, changes: [changesFor(p, "projects.project.updated", { after: { milestone: was.title } })] };
         },
       }),
       defineOp({

@@ -256,7 +256,7 @@ export class CalendarService {
         title: `${day} has a clash`.slice(0, 80),
         summary: `${a.title} and ${b.title} overlap from ${hm(b.start)} to ${hm(new Date(overlapEnd).toISOString())}.`.slice(0, 280),
         // It lasts as long as the clash does (an alert's default 72 hours would end a clash found a week ahead).
-        due_at: a.start, expires_at: new Date(overlapEnd).toISOString(),
+        recipe: `clash ${new Date(b.start).toISOString()} ${new Date(overlapEnd).toISOString()}`, due_at: a.start, expires_at: new Date(overlapEnd).toISOString(),
         links: [{ ref: a.ref, title: a.title.slice(0, 200), kind: "clash" }, { ref: b.ref, title: b.title.slice(0, 200), kind: "clash" }],
       });
     }
@@ -275,7 +275,7 @@ export class CalendarService {
           dedupe_key: key, kind: "alert", priority: "normal",
           title: `${day} has a clash`.slice(0, 80),
           summary: `${b.title} is planned during ${m.title}, from ${hm(new Date(start).toISOString())} to ${hm(new Date(end).toISOString())}.`.slice(0, 280),
-          due_at: new Date(start).toISOString(), expires_at: new Date(end).toISOString(),
+          recipe: `clash ${new Date(start).toISOString()} ${new Date(end).toISOString()}`, due_at: new Date(start).toISOString(), expires_at: new Date(end).toISOString(),
           links: [{ ref: m.ref, title: m.title.slice(0, 200), kind: "clash" }, { ref: b.ref, title: b.title.slice(0, 200), kind: "clash" }],
         });
       }
@@ -296,18 +296,18 @@ export class CalendarService {
    * When it moved, or came back after Dayline had closed its alert, the person is told again, and proposals for the old
    * times go with the old card.
    */
-  private async alertClash(ws: string, card: { dedupe_key: string; due_at: string; expires_at: string } & Record<string, unknown>) {
-    const was = (await this.db.query<{ id: string; state: string; due_at: string | null; expires_at: string | null; filled: boolean; last_by: string | null }>(
-      `select id, state, due_at, expires_at, body is not null or on_approve is not null as filled,
+  private async alertClash(ws: string, card: { dedupe_key: string; recipe: string } & Record<string, unknown>) {
+    const was = (await this.db.query<{ id: string; state: string; overlap: string | null; last_by: string | null }>(
+      `select id, state, source->>'recipe' as overlap,
               (select actor from actions where workspace_id=cards.workspace_id and subject='inbox:card:' || cards.id order by at desc limit 1) as last_by
          from cards where workspace_id=$1 and dedupe_key=$2 order by created_at desc limit 1`, [ws, card.dedupe_key])).rows[0];
     try {
       if (was) {
-        // The end of the overlap says whether it moved. The due time too, until the agent writes the card: it may leave that out.
-        const same = Date.parse(was.expires_at ?? "") === Date.parse(card.expires_at) && (was.filled || Date.parse(was.due_at ?? "") === Date.parse(card.due_at));
+        // The overlap the card was first written for (a republish keeps it; a card from before this has none, and stays).
+        const same = was.overlap === null || was.overlap === card.recipe;
         const live = was.state === "open" || was.state === "snoozed";
         if (was.state === "executing" || (same && (live || was.last_by !== system(ws).actor))) return;
-        if (live && was.filled) await this.ops!.run(system(ws), "inbox_update", { card_id: was.id, resolve: "done", result: { summary: "These events have moved since.", links: [] } });
+        if (live) await this.ops!.run(system(ws), "inbox_update", { card_id: was.id, resolve: "done", result: { summary: "These events have moved since.", links: [] } });
       }
       await this.ops!.run(system(ws), "inbox_publish", { ...card, reopen: !!was });
     } catch (e) { log.warn("clash card failed", { err: String(e) }); }

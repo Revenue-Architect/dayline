@@ -8,7 +8,7 @@ import { api, type AgentStatus } from "../lib/api";
 import { useSession } from "../lib/session";
 import { dateText, relative, inHours, whenText } from "../lib/time";
 import { money } from "./Widgets";
-import { differs, fieldValues, isDecision, uncertain, submit, type Act, type Values } from "../lib/card-actions";
+import { differs, fieldValues, isDecision, keepPicks, uncertain, submit, type Act, type Values } from "../lib/card-actions";
 import { draftForAgent } from "../lib/ask";
 import { CardIcon, kindLabel } from "./CardIcon";
 import { CardBody } from "../genui/Body";
@@ -296,8 +296,9 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
   const remaining = deck.filter((c) => !outcome(c));
   const allDone = !!ids && deck.length > 0 && remaining.length === 0;
   const [values, setValues] = useState<Record<string, Values>>({});
-  const valuesOf = (c: Card) => values[c.id] ?? fieldValues(c);
-  const setValue = (c: Card, name: string, v: string) => setValues((all) => ({ ...all, [c.id]: { ...valuesOf(c), [name]: v } }));
+  // Only what the person set is kept, over the card as it is now: a republish brings its new choices into an open sheet.
+  const valuesOf = (c: Card) => ({ ...fieldValues(c), ...keepPicks(c, values[c.id] ?? {}) });
+  const setValue = (c: Card, name: string, v: string) => setValues((all) => ({ ...all, [c.id]: { ...all[c.id], [name]: v } }));
 
   const [view, setView] = useState<"button" | "sheet">("button");
   const advance = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -328,7 +329,8 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
       if (left.length) {
         const fresh = (await qc.fetchQuery({ queryKey: ["inbox", ws.id, "reading-again", Date.now()], queryFn: () => api.inbox(ws.id, "ready"), gcTime: 0 })).cards;
         readingAt.current = left.map((r) => fresh.find((x) => x.id === r.id) ?? r);
-        throw new Error(`${left.length === 1 ? `"${left[0]!.title}" changed` : `${left.length} of these changed`} since you opened this. Have another look.`);
+        const did1 = did.flatMap((x) => (x.status === "fulfilled" ? [{ id: x.value.card.id, version: x.value.card.version }] : []));
+        throw Object.assign(new Error(`${left.length === 1 ? `"${left[0]!.title}" changed` : `${left.length} of these changed`} since you opened this. Have another look.`), { back: did1 });
       }
       return { card: c, also: did.flatMap((x) => (x.status === "fulfilled" ? [{ id: x.value.card.id, version: x.value.card.version }] : [])) };
     },
@@ -348,7 +350,14 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
       clearTimeout(advance.current);
       advance.current = setTimeout(() => { const j = nextOpen(i); if (j >= 0) setAt(j); }, 900);
     },
-    onError: (e: Error) => { toast.error(e.message); qc.invalidateQueries({ queryKey: ["inbox", ws.id] }); },
+    onError: (e: Error & { back?: { id: string; version: number }[] }) => {
+      // Some of the folder went before one didn't: those can still be brought back.
+      const back = e.back ?? [];
+      toast.error(e.message, back.length ? { duration: 8000, action: { label: `Undo the other${back.length === 1 ? "" : ` ${back.length}`}`, onClick: () => void
+        Promise.all(back.map((x) => api.act(ws.id, x.id, { action: "reopen", expected_version: x.version })))
+          .then(() => qc.invalidateQueries({ queryKey: ["inbox", ws.id] })).catch((err: Error) => toast.error(`Couldn't undo: ${err.message}`)) } } : undefined);
+      qc.invalidateQueries({ queryKey: ["inbox", ws.id] });
+    },
   });
 
   const rt = useQuery({ queryKey: ["runtime", ws.id], queryFn: () => api.runtime(ws.id) });

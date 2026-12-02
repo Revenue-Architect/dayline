@@ -22,7 +22,7 @@ import { LinkedRecords } from "../components/LinkedRecords";
 import { newKey } from "../lib/key";
 import { draftForAgent } from "../lib/ask";
 import { StatusPill } from "../components/StatusPill";
-import { differs, fieldValues, isDecision, isOpen, primaryOf, submit, uncertain, type Act as CardAct, type Values } from "../lib/card-actions";
+import { differs, fieldValues, isDecision, isOpen, keepPicks, primaryOf, submit, uncertain, type Act as CardAct, type Values } from "../lib/card-actions";
 
 interface LinkView { key: string; web: boolean; href: string; label: string; ref?: string }
 /** A short name for a linked Dayline record when the link has no title. */
@@ -42,7 +42,8 @@ type DraftStore = Map<string, Kept>;
 /** Kept edits on top of the card as it is now: fields the person changed win, the rest (and new ones) are the agent's latest. */
 function rebase(card: Card, kept: Kept): Values {
   const latest = fieldValues(card);
-  return Object.fromEntries(Object.keys(latest).map((k) => [k, kept.draft[k] !== undefined && kept.draft[k] !== kept.base[k] ? kept.draft[k]! : latest[k]!]));
+  const draft = keepPicks(card, kept.draft);
+  return Object.fromEntries(Object.keys(latest).map((k) => [k, draft[k] !== undefined && draft[k] !== kept.base[k] ? draft[k]! : latest[k]!]));
 }
 
 /**
@@ -309,6 +310,7 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
     },
     onError: (e) => { onErr(e); qc.invalidateQueries({ queryKey: ["inbox", ws.id] }); },
   });
+  const articleRef = useRef<HTMLElement>(null);
   // Keyboard actions never animate (docs/08-ui-system.md §4).
   const run = (a: Act, viaKey = false) => { setFromKey(viaKey); act.mutate(a); };
   /** The primary action, from the button or the A key: the same rules either way. */
@@ -323,6 +325,8 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
     const onKey = (e: KeyboardEvent) => {
       // In the Dismiss card, D is its plain Dismiss, as the card shows.
       if (dismissOpen) { if (e.key === "d" && !e.ctrlKey && !e.metaKey && !e.altKey && (e.target as HTMLElement).closest?.(`#dismiss-${CSS.escape(card.id)}`)) { setDismissOpen(false); run({ action: "dismiss" }, true); } return; }
+      // In one column the first card is mounted behind the list: a key must not act on a card nobody sees.
+      if (!articleRef.current?.offsetParent) return;
       if (!triageKey(e) || !open || act.isPending || snoozeOpen || retryAsk) return;
       if (e.key === "a" && primary && primary.act !== "done" && !blocked) runPrimary(true);
       if (e.key === "s") run({ action: "snooze", until: inHours(3) }, true);
@@ -355,7 +359,7 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
   const [, refresh] = useReducer((n: number) => n + 1, 0);
 
   return (
-    <article className="detail" aria-labelledby="card-title">
+    <article ref={articleRef} className="detail" aria-labelledby="card-title">
       {unknown && <Alert className="mb-3.5">{card.executionOutcome === "error" ? "Your agent hit an error while doing this. It may have partly run." : "The agent didn't confirm whether this was done."} Check the external system first, then retry or mark it done.</Alert>}
       {card.state === "snoozed" && decision && !unknown && <Alert variant="note" className="mb-3.5">Snoozed until {card.snoozedUntil ? shortWhen(card.snoozedUntil, ws.timezone) : "later"}. It can be approved once it's back in the Inbox.</Alert>}
       {msg && <Alert variant="error" className="mb-3.5">{msg}</Alert>}

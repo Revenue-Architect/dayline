@@ -132,12 +132,18 @@ describe("clashes on the calendar (Today's work, slice 4)", () => {
       events = [ev("review", "2026-12-03T22:00:00Z", "2026-12-03T23:00:00Z"), ev("dentist", "2026-12-03T22:00:00Z", "2026-12-03T23:00:00Z")];
       await cal.checkClashes(ws, now); await cal.checkClashes(ws, now);
       const moved = await open();
-      expect(moved.map((c) => [c.id, c.version, c.dueAt])).toEqual([[back.id, 2, "2026-12-03T22:00:00.000Z"]]);
+      expect(moved.map((c) => [c.id === back.id, c.version, c.dueAt])).toEqual([[false, 1, "2026-12-03T22:00:00.000Z"]]);
+      const now2 = moved[0]!;
       // The agent's own version of the card, without its due time, is left alone by the next sweeps.
       await cal["ops"]!.run({ workspaceId: ws, actor: "agent:rtc_t/talon", role: "agent" }, "inbox_publish", { dedupe_key: back.dedupeKey, kind: "alert", title: "Thursday has a clash", body: { format: "markdown", content: "Move the dentist?" } });
       await cal.checkClashes(ws, now);
-      expect((await open()).map((c) => [c.id, c.version, c.body?.content])).toEqual([[back.id, 3, "Move the dentist?"]]);
-      await cal["ops"]!.run({ workspaceId: ws, actor: "human:usr_test", role: "owner" }, "inbox_act", { card_id: back.id, action: "dismiss", expected_version: 3, idempotency_key: "clash-dismiss-1" });
+      expect((await open()).map((c) => [c.id, c.version, c.body?.content])).toEqual([[now2.id, 2, "Move the dentist?"]]);
+      // One of them starts later, inside the same end: the agent's times are for the old overlap, so they go.
+      events = [events[0]!, ev("dentist", "2026-12-03T22:30:00Z", "2026-12-03T23:00:00Z")];
+      await cal.checkClashes(ws, now);
+      const last = (await open())[0]!;
+      expect([last.id === now2.id, last.body]).toEqual([false, null]);
+      await cal["ops"]!.run({ workspaceId: ws, actor: "human:usr_test", role: "owner" }, "inbox_act", { card_id: last.id, action: "dismiss", expected_version: 1, idempotency_key: "clash-dismiss-1" });
       await cal.checkClashes(ws, now);
       expect(await open()).toEqual([]);
     } finally { cal.list = real; }

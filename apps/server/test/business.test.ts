@@ -72,6 +72,26 @@ describe("projects", () => {
     expect(verbs).toEqual(expect.arrayContaining(["projects.project.created", "projects.milestone.completed", "projects.project.completed"]));
   });
 
+  it("a removed phase comes back as itself: its id, place, dates and when it was done, with the tasks nobody moved since (Codex QA 2026-12-02)", async () => {
+    const ws = await freshWorkspace(db);
+    const p = (await run<{ project: Project }>(ws, "projects_create", { name: "Launch", milestones: [{ title: "A" }, { title: "B", start_date: "2026-12-01", due_date: "2026-12-05" }, { title: "C" }] })).project;
+    const [, b, c] = p.milestones;
+    const made = async (title: string) => (await run<{ task: { id: string } }>(ws, "tasks_create", { title, links: [{ ref: p.ref, kind: "about" }] })).task.id;
+    const t1 = await made("One"), t2 = await made("Two");
+    await run(ws, "projects_phase_assign", { project_id: p.id, milestone_id: b!.id, task_ids: [t1, t2] });
+    const before = (await run<{ project: Project }>(ws, "projects_milestone_update", { milestone_id: b!.id, done: true })).project.milestones[1]!;
+    await run(ws, "projects_milestone_delete", { milestone_id: b!.id });
+    await run(ws, "projects_phase_assign", { project_id: p.id, milestone_id: c!.id, task_ids: [t2] });
+    const back = (await run<{ project: Project }>(ws, "projects_milestone_restore", { project_id: p.id, milestone_id: b!.id })).project;
+    expect(back.milestones.map((m) => m.title)).toEqual(["A", "B", "C"]);
+    expect(Date.parse(back.milestones[1]!.doneAt!)).toBe(Date.parse(before.doneAt!));
+    expect(back.milestones[1]).toMatchObject({ id: b!.id, startDate: "2026-12-01", dueDate: "2026-12-05" });
+    const plan = await run<{ phases: { phase: { id: string }; tasks: { id: string }[] }[] }>(ws, "projects_plan", { project_id: p.id });
+    expect(plan.phases.map((x) => x.tasks.map((t) => t.id))).toEqual([[], [t1], [t2]]);
+    const done = await db.query("select 1 from actions where workspace_id=$1 and verb='projects.milestone.completed'", [ws]);
+    expect(done.rowCount).toBe(1);
+  });
+
   it("moving a milestone renumbers its siblings, so none share a place (Codex C8)", async () => {
     const ws = await freshWorkspace(db);
     const p = (await run<{ project: Project }>(ws, "projects_create", { name: "Launch", milestones: [{ title: "A" }, { title: "B" }, { title: "C" }] })).project;

@@ -105,16 +105,16 @@ async function main() {
   if (process.env.DAYLINE_TALON_AUTOCONNECT === "1" && cfg.DAYLINE_TALON_HOME) {
     const home = cfg.DAYLINE_TALON_HOME;
     let trying = false, again = false;
+    let retry: NodeJS.Timeout | undefined;
     const connect = () => {
       if (trying) { again = true; return; } // asked while one is under way: once more after it
       trying = true;
       db.query<{ timezone: string }>("select timezone from workspaces where id=$1", [workspaceId])
         .then((r) => autoConnectTalon(home, `http://127.0.0.1:${cfg.DAYLINE_PORT}/mcp`, workspaceId, process.env, r.rows[0]?.timezone))
-        .then((r) => { if (r !== "no-talon") clearInterval(retry); })
-        .catch((e) => log.warn("could not connect Talon yet; retrying", { err: e instanceof Error ? e.message : String(e) }))
+        .then((r) => { if (r === "no-talon") retry ??= setInterval(connect, 60_000); else { clearInterval(retry); retry = undefined; } })
+        .catch((e) => { retry ??= setInterval(connect, 60_000); log.warn("could not connect Talon yet; retrying", { err: e instanceof Error ? e.message : String(e) }); })
         .finally(() => { trying = false; if (again) { again = false; connect(); } });
     };
-    const retry = setInterval(connect, 60_000);
     connect();
     setup.onOwner = connect; // the owner's browser has just said which time zone they are in
   }
