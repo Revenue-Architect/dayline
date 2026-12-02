@@ -317,7 +317,7 @@ export function ChatPane({ compact = false, context, contextReset = 0, sessionId
               {live.reasoning && <ReasoningDisclosure text={live.reasoning} streaming={live.streaming && !live.reasoningDone} />}
               {live.failed ? (
                 <Alert variant="error" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="min-w-0 flex-1">{live.failed}</span>
+                  <span className="min-w-0 flex-1">The model didn't answer: {live.failed}</span>
                   {lastAsk && <Button size="sm" disabled={send.isPending} onClick={() => { pinned.current = true; send.mutate({ t: lastAsk, att: [] }); }}><RotateCcw size={14} aria-hidden />Try again</Button>}
                 </Alert>
               ) : (live.text || !live.reasoning) && (

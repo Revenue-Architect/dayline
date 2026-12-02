@@ -6,7 +6,7 @@ name: Talon image
 # Python, so the dependency stage runs on the full node:24 image (it has the build tools) instead of node:24-slim.
 on:
   push:
-    branches: [main, claude/project-thread-d47m29]
+    branches: [main]
     paths: [".github/workflows/talon-image.yml"]
   workflow_dispatch:
 

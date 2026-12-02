@@ -49,7 +49,7 @@ export function onChatEvent(e: ChatEvent, refetch: (sessionId: string) => void) 
     case "chat.message": refetch(id); break;
     case "turn.ended": {
       const endedAt = turnCounts.get(id) ?? 0;
-      if (e.data.status === "error") { state.set(id, { ...cur, streaming: false, reasoningDone: true, failed: e.data.error || "The agent couldn't answer." }); refetch(id); break; }
+      if (e.data.status === "error") { state.set(id, { ...cur, streaming: false, reasoningDone: true, failed: e.data.error || "no reason given." }); refetch(id); break; }
       state.set(id, { ...cur, streaming: false, reasoningDone: true });
       refetch(id);
       setTimeout(() => { if ((turnCounts.get(id) ?? 0) === endedAt && !state.get(id)?.streaming) { state.delete(id); bump(); } }, 400);

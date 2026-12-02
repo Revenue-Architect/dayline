@@ -6,7 +6,7 @@ name: Fresh install
 # The model endpoint starts wrong and is fixed in .env afterwards, as a new user would.
 on:
   push:
-    branches: [main, claude/project-thread-d47m29]
+    branches: [main]
     paths: ["deploy/selfhost/**", ".github/workflows/fresh-install.yml", ".github/fresh-install/**"]
   workflow_run:
     workflows: ["Talon image", "Release image"]
