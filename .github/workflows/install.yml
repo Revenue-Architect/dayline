@@ -1,7 +1,8 @@
 name: Install
 
-# The self-host quickstart from README.md, end to end on a clean runner: compose up, the setup code in the
-# log, the owner created with it, setup closed, Talon connected, and the password reset command.
+# The self-host quickstart from README.md, end to end on a clean runner: compose up (with the https
+# profile), the setup code in the log, the owner created with it, setup closed, Talon connected by itself,
+# Talon restarting without cutting Dayline off, https through Caddy, and the password reset command.
 on:
   push:
     branches: [master, main]
@@ -32,8 +33,10 @@ jobs:
           sed -i "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -hex 32)|" .env
           sed -i "s|^DAYLINE_MASTER_KEY=.*|DAYLINE_MASTER_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^TALON_MODEL=.*|TALON_MODEL=test-model|" .env
+          sed -i "s|^DAYLINE_DOMAIN=.*|DAYLINE_DOMAIN=localhost|" .env
+          sed -i "s|^COMPOSE_PROFILES=.*|COMPOSE_PROFILES=https|" .env
 
-      - name: Compose up (Dayline built from this commit)
+      - name: Compose up (Dayline built from this commit, Talon from its pinned tag)
         run: docker compose -f docker-compose.yml -f build.yml up -d --build
 
       - name: Setup code in the log
@@ -55,14 +58,34 @@ jobs:
           curl -fsS -X POST http://localhost:4400/api/auth/sign-up/email -H 'content-type: application/json' -H 'origin: http://localhost:4400' -H "x-dayline-setup-code: $CODE" -d '{"email":"owner@example.test","password":"correct-horse-battery","name":"owner"}' > /dev/null
           curl -fsS http://localhost:4400/api/setup | grep -q '"needed":false'
 
-      - name: Connect Talon, restart, still healthy
+      - name: Talon connects by itself, and restarts without cutting Dayline off
         run: |
-          docker compose -f docker-compose.yml -f build.yml exec -T dayline node --import tsx src/cli/connect-talon.ts
-          # Fresh containers, Talon first: Dayline lives in Talon's network namespace.
-          docker compose -f docker-compose.yml -f build.yml up -d --force-recreate talon
-          docker compose -f docker-compose.yml -f build.yml up -d --force-recreate dayline
+          dc="docker compose -f docker-compose.yml -f build.yml"
+          cfg=/talon-data/.talon/config.json
+          for i in $(seq 1 60); do $dc logs dayline | grep -q "talon connected" && break; sleep 2; done
+          $dc logs dayline | grep -q "talon connected"
+          $dc exec -T dayline grep -q '"name": "dayline"' $cfg
+          $dc exec -T dayline grep -q 'dayline-tools' $cfg
+          $dc exec -T dayline test -f /talon-data/dayline-mcp.mjs
+          # It restarted once to load the plugin, then answers again.
+          for i in $(seq 1 60); do [ "$(docker inspect -f '{{.RestartCount}}' "$($dc ps -q talon)")" -ge 1 ] && $dc exec -T talon bun -e "fetch('http://127.0.0.1:19876/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" && break; sleep 2; done
+          [ "$(docker inspect -f '{{.RestartCount}}' "$($dc ps -q talon)")" -ge 1 ]
+          $dc restart talon
+          $dc restart dayline
           for i in $(seq 1 60); do curl -fsS http://localhost:4400/healthz > /dev/null && break; sleep 2; done
-          curl -fsS http://localhost:4400/healthz
+          for i in $(seq 1 60); do $dc exec -T talon bun -e "fetch('http://127.0.0.1:19876/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" && break; sleep 2; done
+          # Dayline still reaches Talon's bridge after the restart.
+          curl -fsS -c jar -X POST http://localhost:4400/api/auth/sign-in/email -H 'content-type: application/json' -H 'origin: http://localhost:4400' -d '{"email":"owner@example.test","password":"correct-horse-battery"}' > /dev/null
+          me=$(curl -fsS -b jar -c jar http://localhost:4400/api/me)
+          ws=$(echo "$me" | jq -r '.workspaces[0].id'); csrf=$(echo "$me" | jq -r '.csrf')
+          for i in $(seq 1 30); do
+            state=$(curl -fsS -b jar -X POST "http://localhost:4400/api/w/$ws/runtime/test" -H "x-csrf: $csrf" -H 'origin: http://localhost:4400' -H 'content-type: application/json' -d '{}' | jq -r '.health.state')
+            [ "$state" = up ] && break; sleep 2
+          done
+          echo "Talon from Dayline: $state"; [ "$state" = up ]
+
+      - name: https through Caddy
+        run: curl -fsS --retry 15 --retry-all-errors --retry-delay 2 -k https://localhost/healthz
 
       - name: Password reset prints a working password
         run: |

@@ -19,6 +19,7 @@ import { proposalDispatcher } from "./modules/inbox/dispatch.js";
 import { Waker } from "./runtime/wake.js";
 import { Notifier } from "./core/notify.js";
 import { RuntimeDownAlert } from "./modules/inbox/runtime-down.js";
+import { autoConnectTalon } from "./cli/connect-talon.js";
 
 export const VERSION = "0.1.0-dev";
 
@@ -82,6 +83,11 @@ async function main() {
   // A fresh install: the browser asks for this code to create the owner (a new code on every start until then).
   // Printed once the server listens, so the page opens as soon as the code is there (Fable review).
   if (!hasOwner) await ensureSetupCode(db, setup, cfg.DAYLINE_PUBLIC_URL);
+  // The self-host stack (deploy/selfhost): connect the bundled Talon on its first start.
+  if (process.env.DAYLINE_TALON_AUTOCONNECT === "1" && cfg.DAYLINE_TALON_HOME) {
+    void autoConnectTalon(cfg.DAYLINE_TALON_HOME, `http://127.0.0.1:${cfg.DAYLINE_PORT}/mcp`, workspaceId)
+      .catch((e) => log.warn("could not connect Talon; run src/cli/connect-talon.ts", { err: e instanceof Error ? e.message : String(e) }));
+  }
 
   const shutdown = async () => {
     clearInterval(sweep);

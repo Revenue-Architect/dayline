@@ -1,4 +1,8 @@
-# Build Dayline from this checkout instead of pulling the released image (CI, development).
+# Build Dayline from this checkout, and Talon from its pinned upstream tag, instead of pulling the released
+# images (CI, development).
 services:
   dayline:
     build: { context: ../.., dockerfile: Dockerfile }
+  talon:
+    build:
+      context: https://github.com/thefalconry/talon.git#v5.40.1

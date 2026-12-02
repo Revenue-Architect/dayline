@@ -1,6 +1,7 @@
 name: Release image
 
-# A tag like v0.1.0 publishes ghcr.io/<owner>/dayline:<version>, and :latest for a stable version (deploy/selfhost pulls :latest).
+# A tag like v0.1.0 publishes ghcr.io/<owner>/dayline:<version>, and :latest for a stable version (deploy/selfhost pulls :latest),
+# and the pinned upstream Talon as ghcr.io/<owner>/dayline:talon-<talon version>, so self-hosters pull both for amd64 and arm64.
 on:
   push:
     tags: ["v*"]
@@ -12,8 +13,8 @@ permissions:
 
 jobs:
   image:
-    # Only the public repository publishes (ADR-059): this one keeps internal material in its tree.
-    if: github.repository != 'Revenue-Architect/dayline' || vars.DAYLINE_PUBLISH == 'true'
+    # Only the public repository publishes (ADR-059): the private one keeps internal material in its tree.
+    if: ${{ !github.event.repository.private || vars.DAYLINE_PUBLISH == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -42,3 +43,16 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Talon, unpatched at the tag deploy/selfhost/docker-compose.yml names (ADR-013).
+      - id: owner
+        run: echo "lc=${OWNER,,}" >> "$GITHUB_OUTPUT"
+        env: { OWNER: "${{ github.repository_owner }}" }
+      - uses: docker/build-push-action@v6
+        with:
+          context: https://github.com/thefalconry/talon.git#v5.40.1
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ steps.owner.outputs.lc }}/dayline:talon-5.40.1
+          labels: org.opencontainers.image.licenses=Apache-2.0
+          cache-from: type=gha,scope=talon
+          cache-to: type=gha,scope=talon,mode=max

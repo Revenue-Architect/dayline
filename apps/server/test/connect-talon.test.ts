@@ -1,9 +1,11 @@
 import { describe, it, expect, inject } from "vitest";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { testDb, freshWorkspace } from "./helpers.js";
-import { connectTalon } from "../src/cli/connect-talon.js";
+import { autoConnectTalon, connectTalon } from "../src/cli/connect-talon.js";
 
 /** `connect-talon` in compose: Talon's config gets the dayline plugin run by bun from Talon's volume, and a backup. */
 describe("connect-talon", () => {
@@ -34,5 +36,27 @@ describe("connect-talon", () => {
     await connectTalon(home, "http://127.0.0.1:4400/mcp", { DATABASE_URL: inject("dbUrl") as string } as NodeJS.ProcessEnv, ws);
     expect((await db.query("select connection_id from mcp_tokens where workspace_id=$1 and revoked_at is null", [ws])).rows).toEqual([{ connection_id: "rtc_server" }]);
     expect((await db.query("select count(*)::int as n from runtime_connections where workspace_id=$1", [ws])).rows[0].n).toBe(1);
+  });
+
+  it("connects a fresh Talon on start and asks it to restart, once", async () => {
+    const db = await testDb(); const ws = await freshWorkspace(db);
+    const calls: { url?: string; auth?: string }[] = [];
+    const gw = createServer((req, res) => { calls.push({ url: req.url, auth: req.headers.authorization }); res.end("{\"ok\":true}"); });
+    await new Promise<void>((r) => gw.listen(0, "127.0.0.1", r));
+    try {
+      const home = mkdtempSync(join(tmpdir(), "talon-home-"));
+      mkdirSync(join(home, "keys"));
+      writeFileSync(join(home, "keys", "gateway-token"), "gw-token\n");
+      writeFileSync(join(home, "talon.pid"), JSON.stringify({ pid: 1, port: (gw.address() as AddressInfo).port }));
+      writeFileSync(join(home, "config.json"), JSON.stringify({ model: "m" }));
+      const env = { DATABASE_URL: inject("dbUrl") as string, DAYLINE_TALON_DATA: "/talon-data" } as NodeJS.ProcessEnv;
+      expect(await autoConnectTalon(home, "http://127.0.0.1:4400/mcp", ws, env)).toBe("restarted");
+      expect(calls).toEqual([{ url: "/shutdown", auth: "Bearer gw-token" }]);
+      expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).plugins.map((p: { name: string }) => p.name)).toEqual(["dayline"]);
+      // The next start finds the plugin and leaves Talon alone.
+      expect(await autoConnectTalon(home, "http://127.0.0.1:4400/mcp", ws, env)).toBe("connected");
+      expect(calls).toHaveLength(1);
+      expect(await autoConnectTalon(join(home, "missing"), "http://127.0.0.1:4400/mcp", ws, env)).toBe("no-talon");
+    } finally { gw.close(); }
   });
 });

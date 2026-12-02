@@ -6,7 +6,7 @@ Status: **0.1 preview**. One owner per install. The agent runtime is [Talon](htt
 
 ## Run it
 
-You need Docker with Compose, and a key for an OpenAI-compatible model endpoint.
+You need Docker with Compose, and a key for an OpenAI-compatible model endpoint. Dayline, Talon and PostgreSQL run as one stack.
 
 ```sh
 git clone https://github.com/Revenue-Architect/dayline.git && cd dayline/deploy/selfhost
@@ -15,14 +15,11 @@ docker compose up -d
 docker compose logs -f dayline | grep -m1 "setup code"
 ```
 
-Open your `DAYLINE_PUBLIC_URL` (http://localhost:4400 by default) and create your account with the setup code. Then connect the agent:
+Open your `DAYLINE_PUBLIC_URL` (http://localhost:4400 by default) and create your account with the setup code. Talon connects itself on the first start.
 
-```sh
-docker compose exec dayline node --import tsx src/cli/connect-talon.ts
-docker compose up -d --force-recreate talon && docker compose up -d --force-recreate dayline
-```
+### https
 
-For https (needed for push notifications and installing the app), put Dayline behind your reverse proxy or Tailscale, set `DAYLINE_PUBLIC_URL` to that address, and run `docker compose up -d` again.
+Installing Dayline as an app and push notifications need https. Point a domain at this machine, then in `.env` set `DAYLINE_DOMAIN` to it, `COMPOSE_PROFILES=https` and `DAYLINE_PUBLIC_URL=https://<your domain>`, and run `docker compose up -d`. Caddy gets the certificate. Behind your own reverse proxy or Tailscale instead, set `DAYLINE_PUBLIC_URL` to that address.
 
 ### Forgot the password
 

@@ -1,7 +1,8 @@
 /**
  * Connect Talon to Dayline: register Dayline's MCP shim in Talon's config.json with a fresh runtime
  * token (never printed), and list `dayline-tools` among the OpenAI backend's background tools (spec §8.4).
- * config.json is backed up first. Restart Talon afterwards so it loads the plugin.
+ * config.json is backed up first. Restart Talon afterwards so it loads the plugin. The self-host stack does
+ * all of this by itself on first start (autoConnectTalon); the command is for reconnecting by hand.
  *   Compose:  docker compose exec dayline node --import tsx src/cli/connect-talon.ts
  *   Local:    tsx src/cli/connect-talon.ts <TALON_HOME> [mcpUrl]
  * In compose, Talon runs the shim in its own container, so the defaults follow DAYLINE_TALON_DATA:
@@ -13,6 +14,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createPool } from "../db/pool.js";
 import { createMcpToken } from "../core/mcp-tokens.js";
+import { log } from "../core/log.js";
 
 /** `workspaceId` defaults to the install's first workspace (one owner, one workspace). */
 export async function connectTalon(home: string, mcpUrl: string, env: NodeJS.ProcessEnv = process.env, workspaceId?: string) {
@@ -59,11 +61,41 @@ export async function connectTalon(home: string, mcpUrl: string, env: NodeJS.Pro
   } finally { await db.end(); }
 }
 
+/**
+ * The self-host stack connects Talon by itself (ADR-059): on start, when Talon's config has no `dayline`
+ * plugin yet, register it and ask Talon to stop; its restart policy brings it back with the plugin and the
+ * background tools loaded (a plugin reload alone leaves `openaiBackgroundTools` as it was at boot).
+ * Dayline and Talon share a namespace held by the `net` service, so Talon's restart leaves Dayline's network intact.
+ */
+export async function autoConnectTalon(home: string, mcpUrl: string, workspaceId: string, env: NodeJS.ProcessEnv = process.env) {
+  const cfgPath = join(home, "config.json");
+  if (!existsSync(cfgPath)) return "no-talon" as const;
+  const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as { plugins?: { name?: string }[] };
+  if (Array.isArray(cfg.plugins) && cfg.plugins.some((p) => p.name === "dayline")) return "connected" as const;
+  // Talon's gateway port is in its pid file and its bearer token in keys/ (talon src/cli/daemon-api.ts). Both
+  // are read before the config changes, so a Talon that can't be restarted yet is retried on the next start.
+  let port: number | undefined;
+  for (let i = 0; i < 60 && !port; i++) {
+    try { port = (JSON.parse(readFileSync(join(home, "talon.pid"), "utf8")) as { port?: number }).port; } catch { /* not written yet */ }
+    if (!port) await new Promise((r) => setTimeout(r, 1000));
+  }
+  if (!port) throw new Error("Talon's gateway hasn't started");
+  const token = readFileSync(join(home, "keys", "gateway-token"), "utf8").trim();
+  await connectTalon(home, mcpUrl, env, workspaceId);
+  const res = await fetch(`http://127.0.0.1:${port}/shutdown`, {
+    method: "POST", body: "{}", signal: AbortSignal.timeout(15_000),
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`Talon's gateway answered ${res.status} to the restart`);
+  log.info("talon connected; it restarts to load Dayline's tools");
+  return "restarted" as const;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const home = process.argv[2] ?? process.env.DAYLINE_TALON_HOME;
   const mcpUrl = process.argv[3] ?? "http://127.0.0.1:4400/mcp";
   if (!home) { console.error("usage: connect-talon.ts <TALON_HOME> [mcpUrl] (or set DAYLINE_TALON_HOME)"); process.exit(1); }
   connectTalon(home, mcpUrl)
-    .then((r) => console.log(`Talon is connected (${r.configPath}; a backup sits beside it). Restart Talon to load it: docker compose up -d --force-recreate talon && docker compose up -d --force-recreate dayline`))
+    .then((r) => console.log(`Talon is connected (${r.configPath}; a backup sits beside it). Restart Talon to load it: docker compose restart talon`))
     .catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });
 }
