@@ -1,6 +1,11 @@
 import { describe, it, expect, afterAll } from "vitest";
 import { createServer, type ServerResponse } from "node:http";
-import { TalonAdapter, stripContext } from "../src/runtime/adapters/talon/adapter.js";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { TalonAdapter, discoverTalon, stripContext } from "../src/runtime/adapters/talon/adapter.js";
 import { nextWake } from "../src/http/routes/runtime.js";
 import type { RuntimeEvent } from "@dayline/contracts";
 
@@ -115,6 +120,12 @@ describe("TalonAdapter", () => {
     expect(got.map((e) => e.t)).toEqual(expect.arrayContaining(["connection", "replay.gap", "turn.started", "turn.reasoning", "turn.delta", "turn.tool", "turn.ended"]));
     expect(got.find((e) => e.t === "turn.reasoning")).toMatchObject({ text: "Thinking step" });
     expect(got.find((e) => e.t === "turn.tool")).toMatchObject({ name: "inbox_publish", phase: "start" });
+    // A model error ends the turn with its message, and Talon's turn_end after it isn't reported as ok.
+    got.length = 0;
+    for (const ev of [{ kind: "turn_start", chatId: "d_2" }, { kind: "error", chatId: "d_2", message: "401 Incorrect API key provided" }, { kind: "turn_end", chatId: "d_2" }])
+      sse!.write(`data: ${JSON.stringify(ev)}\n\n`);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(got.filter((e) => e.t === "turn.ended")).toEqual([{ t: "turn.ended", session: "d_2", turn: null, status: "error", error: "401 Incorrect API key provided" }]);
     await a.close();
   });
 
@@ -147,5 +158,19 @@ describe("TalonAdapter", () => {
     expect(nextWake(true, 60, [at("2026-11-30T10:00:00.000Z", "Triggering heartbeat #3 (last run: never)"), at("2026-11-30T10:08:30.000Z", "Heartbeat #3 complete (auto), log: x.md")])).toEqual({ at: "2026-11-30T11:08:30.000Z", reason: "due" });
     expect(nextWake(true, 60, [at("2026-11-30T10:00:00.000Z", "Cadence restored from state — next heartbeat due 2026-11-30T10:20:00.000Z")])).toEqual({ at: "2026-11-30T10:20:00.000Z", reason: "due" });
     expect(nextWake(true, 60, [])).toEqual({ at: null, reason: "unknown" });
+  });
+});
+
+describe("discoverTalon", () => {
+  it("pins the bridge certificate on Talon's volume, so trusting it never depends on when Dayline started", async () => {
+    const home = mkdtempSync(join(tmpdir(), "talon-home-"));
+    mkdirSync(join(home, "keys"));
+    execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1",
+      "-keyout", join(home, "keys", "bridge-key.pem"), "-out", join(home, "keys", "bridge-cert.pem")], { stdio: "ignore" });
+    writeFileSync(join(home, "native-bridge.json"), JSON.stringify({ host: "0.0.0.0", port: 19880, scheme: "https", token: "t" }));
+    const der = execFileSync("openssl", ["x509", "-in", join(home, "keys", "bridge-cert.pem"), "-outform", "DER"]);
+    expect(await discoverTalon(home)).toMatchObject({ baseUrl: "https://127.0.0.1:19880", token: "t", fingerprint: createHash("sha256").update(der).digest("hex") });
+    writeFileSync(join(home, "native-bridge.json"), JSON.stringify({ host: "127.0.0.1", port: 19880, scheme: "http", token: null }));
+    expect((await discoverTalon(home))?.fingerprint).toBeUndefined();
   });
 });

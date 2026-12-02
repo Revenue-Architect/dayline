@@ -6,13 +6,13 @@ Status: **0.1 preview**. One owner per install. The agent runtime is [Talon](htt
 
 ## Run it
 
-You need Docker with Compose, and a key for an OpenAI-compatible model endpoint. Dayline, Talon and PostgreSQL run as one stack. Talon's image is amd64; on a Linux arm64 machine, install amd64 emulation first (`sudo apt install qemu-user-static binfmt-support`). Docker Desktop on a Mac needs nothing.
+You need Docker with Compose, and a key for an OpenAI-compatible model endpoint. Dayline, Talon and PostgreSQL run as one stack, on Intel or ARM.
 
 ```sh
 git clone https://github.com/Revenue-Architect/dayline.git && cd dayline/deploy/selfhost
 cp .env.example .env        # the secrets, the model, and DAYLINE_PUBLIC_URL: the address you'll open
-docker compose up -d
-docker compose logs -f dayline | grep -m1 "setup code"
+docker compose up -d --wait
+docker compose logs dayline | grep "setup code" | tail -1
 ```
 
 Open your `DAYLINE_PUBLIC_URL` (http://localhost:4400 by default) and create your account with the setup code. Talon connects itself on the first start.

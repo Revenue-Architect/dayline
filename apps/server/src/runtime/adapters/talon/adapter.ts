@@ -1,9 +1,10 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { X509Certificate } from "node:crypto";
 import type { ActivityEntry, AgentRun, CapabilityDescriptor, HealthReport, HeartbeatConfig, MemoryItem, Page, RuntimeAdapter, RuntimeEvent, RuntimeMessage, RuntimeSession, SkillInfo, TurnRequest } from "@dayline/contracts";
 import { AppError } from "../../../core/errors.js";
 import { log } from "../../../core/log.js";
-import { talonFetch, type Fetch } from "./pinned.js";
+import { normaliseFingerprint, talonFetch, type Fetch } from "./pinned.js";
 
 /** Talon native bridge v1 (spec §8; appendix 04a Part 1). Loopback, open mode or bearer. */
 export interface TalonConfig {
@@ -103,7 +104,10 @@ function pairRuns(entries: ActivityEntry[], o?: { since?: string }): AgentRun[] 
 export async function discoverTalon(talonHome: string): Promise<TalonConfig | null> {
   try {
     const d = JSON.parse(await readFile(join(talonHome, "native-bridge.json"), "utf8")) as { host: string; port: number; scheme: string; token: string | null };
-    return { baseUrl: `${d.scheme}://${d.host === "0.0.0.0" ? "127.0.0.1" : d.host}:${d.port}`, token: d.token, talonHome };
+    // The bridge's self-signed certificate sits beside it: pin it, so trust never depends on when Dayline started.
+    const pem = d.scheme === "https" ? await readFile(join(talonHome, "keys", "bridge-cert.pem"), "utf8").catch(() => null) : null;
+    const fingerprint = pem ? normaliseFingerprint(new X509Certificate(pem).fingerprint256) : null;
+    return { baseUrl: `${d.scheme}://${d.host === "0.0.0.0" ? "127.0.0.1" : d.host}:${d.port}`, token: d.token, talonHome, ...(fingerprint ? { fingerprint } : {}) };
   } catch { return null; }
 }
 
@@ -119,6 +123,8 @@ export class TalonAdapter implements RuntimeAdapter {
   /** Talon refused the credential and there is no shared token to start again from: stop presenting it (the bridge locks an address out after 20 failures). */
   private refused = false;
   private about: { name?: string; backend?: string; model?: string } = {};
+  /** Chats whose turn ended in an error, until Talon's own turn_end for it arrives. */
+  private failedTurns = new Set<string>();
   /** The credential's bridge scopes (`GET /auth/whoami`); null in open mode or on the shared token, which hold every scope. */
   private scopes: string[] | null = null;
   /** May this connection change the agent's settings and read its log (Talon's `operator` scope)? */
@@ -183,6 +189,7 @@ export class TalonAdapter implements RuntimeAdapter {
     // Our own credential outlives restarts; only the shared token and the address come from the file.
     const own = !!this.cfg.token?.startsWith("tdc1.") && this.cfg.token !== d.token;
     this.cfg = { ...this.cfg, sharedToken: d.token, token: own ? this.cfg.token : d.token, baseUrl: this.cfg.fixedUrl ? this.cfg.baseUrl : d.baseUrl };
+    if (d.fingerprint && d.fingerprint !== this.cfg.fingerprint) { this.cfg.fingerprint = d.fingerprint; this.f = talonFetch(d.fingerprint); }
   }
 
   private async whoami(token: string): Promise<WhoAmI | null> {
@@ -508,8 +515,10 @@ export class TalonAdapter implements RuntimeAdapter {
       case "delta": this.emit({ t: "turn.delta", session: s, turn: null, text: String(ev.text ?? "") }); break;
       case "reasoning": this.emit({ t: "turn.reasoning", session: s, turn: null, text: String(ev.text ?? "") }); break;
       case "tool": this.emit({ t: "turn.tool", session: s, turn: null, phase: ev.error ? "error" : ev.phase === "result" ? "end" : "start", toolId: String(ev.id), name: String(ev.name), input: ev.input, output: ev.output ?? ev.error }); break;
-      case "turn_end": this.emit({ t: "turn.ended", session: s, turn: null, status: "ok", usage: ev.usage as Record<string, number> | undefined }); break;
-      case "error": this.emit({ t: "turn.ended", session: s, turn: null, status: "error" }); break;
+      // Talon sends `error` (the model's message: a wrong key, model id or endpoint) and then `turn_end` for the same
+      // turn; the error ends it, so the turn_end after it is dropped rather than reported as ok.
+      case "turn_end": if (!this.failedTurns.delete(s)) this.emit({ t: "turn.ended", session: s, turn: null, status: "ok", usage: ev.usage as Record<string, number> | undefined }); break;
+      case "error": this.failedTurns.add(s); this.emit({ t: "turn.ended", session: s, turn: null, status: "error", error: typeof ev.message === "string" && ev.message ? ev.message : undefined }); break;
       case "message": {
         const m = ev.message as ClientMessage | undefined;
         if (m) this.emit({ t: "message", session: m.chatId, messageId: String(m.id), role: m.role, text: stripContext(m.text), proactive: false });

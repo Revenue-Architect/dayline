@@ -237,6 +237,7 @@ export function ChatPane({ compact = false, context, contextReset = 0, sessionId
   if (!up) return <EmptyState className="m-[18px] flex-1 self-start">Your agent isn't reachable right now. Dayline reconnects by itself as soon as it's back.</EmptyState>;
 
   const msgs: ChatMessage[] = history.data?.items ?? [];
+  const lastAsk = [...msgs].reverse().find((x) => x.role === "user" && x.text && !x.text.startsWith(WAKE_PREFIX))?.text;
   const activeQueued = current && queuedBySession[current]?.turn === turnCount ? queuedBySession[current]!.text : null;
   const mutError = send.error ?? rename.error ?? remove.error ?? queueTurn.error;
   const cancelQueued = () => {
@@ -314,7 +315,12 @@ export function ChatPane({ compact = false, context, contextReset = 0, sessionId
               {live.tools.some((t) => !t.done) && <div className="tool-lines">{live.tools.filter((t) => !t.done).map((t) =>
                 <span key={t.id} className="tool-line is-running"><Wrench size={12} aria-hidden className="shrink-0" /><span className="truncate">{toolLabel(t.name, "running")}</span></span>)}</div>}
               {live.reasoning && <ReasoningDisclosure text={live.reasoning} streaming={live.streaming && !live.reasoningDone} />}
-              {(live.text || !live.reasoning) && (
+              {live.failed ? (
+                <Alert variant="error" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="min-w-0 flex-1">{live.failed}</span>
+                  {lastAsk && <Button size="sm" onClick={() => { pinned.current = true; send.mutate({ t: lastAsk, att: [] }); }}><RotateCcw size={14} aria-hidden />Try again</Button>}
+                </Alert>
+              ) : (live.text || !live.reasoning) && (
                 <div className="bubble">{live.text ? <ChatText text={live.text} streaming={live.streaming} /> : <span className="typing">Thinking…</span>}</div>
               )}
             </div>

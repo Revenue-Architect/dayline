@@ -9,8 +9,8 @@
  * `bun` runs the copy the entrypoint put at /data/dayline-mcp.mjs. WIRE_SHIM_COMMAND and WIRE_SHIM_PATH
  * override them; WIRE_OPENAI_BASE_URL (or DAYLINE_MODEL_BASE_URL) sets Talon's OpenAI-compatible endpoint.
  */
-import { constants, copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createPool } from "../db/pool.js";
 import { createMcpToken } from "../core/mcp-tokens.js";
@@ -49,16 +49,32 @@ export async function connectTalon(home: string, mcpUrl: string, env: NodeJS.Pro
       env: { DAYLINE_MCP_URL: mcpUrl, DAYLINE_MCP_TOKEN: token },
     });
     cfg.plugins = plugins;
-    const baseUrl = env.WIRE_OPENAI_BASE_URL || env.DAYLINE_MODEL_BASE_URL;
+    // In compose Talon reads the endpoint from TALON_AGENTS_URL on every start; a copy here would outlive a later change.
+    const baseUrl = env.WIRE_OPENAI_BASE_URL || (inCompose ? undefined : env.DAYLINE_MODEL_BASE_URL);
     if (baseUrl) cfg.openaiBaseUrl = baseUrl;
+    // Talon's hourly heartbeat runs whether or not there is work (100-175K tokens a run on staging); Dayline wakes
+    // the agent when something changes. It stays switchable on the Agent screen.
+    if (cfg.heartbeat === undefined) cfg.heartbeat = false;
     const bg = cfg.openaiBackgroundTools;
     if (bg === undefined || bg === "lean") cfg.openaiBackgroundTools = ["dayline-tools"];
     else if (Array.isArray(bg) && !bg.includes("dayline-tools")) cfg.openaiBackgroundTools = [...bg, "dayline-tools"];
     writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+    installIdentity(home);
     // Only once Talon's config holds the new token are the old ones revoked, so a failed write leaves Talon working.
     await db.query("update mcp_tokens set revoked_at=now() where workspace_id=$1 and connection_id=$2 and actor_label='talon' and revoked_at is null and id<>$3", [ws, connId, tokenId]);
     return { workspaceId: ws, configPath: cfgPath };
   } finally { await db.end(); }
+}
+
+/** Talon's own first-run identity asks the person who the agent is; until someone writes one, it gets Dayline's. */
+const TALON_IDENTITY_SEED = "It's empty because you're new here.";
+function installIdentity(home: string) {
+  const src = fileURLToPath(new URL("../../../../deploy/talon/identity.md", import.meta.url));
+  const dest = join(home, "workspace", "identity.md");
+  if (!existsSync(src)) return;
+  if (existsSync(dest) && !readFileSync(dest, "utf8").includes(TALON_IDENTITY_SEED)) return;
+  mkdirSync(dirname(dest), { recursive: true });
+  copyFileSync(src, dest);
 }
 
 /**

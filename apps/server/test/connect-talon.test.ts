@@ -21,7 +21,11 @@ describe("connect-talon", () => {
     expect(p).toMatchObject({ command: "bun", args: ["/data/dayline-mcp.mjs"], env: { DAYLINE_MCP_URL: "http://127.0.0.1:4400/mcp" } });
     expect(p.env.DAYLINE_MCP_TOKEN).toMatch(/\S{20,}/);
     expect(cfg.openaiBackgroundTools).toEqual(["dayline-tools"]);
-    expect(cfg.openaiBaseUrl).toBe("https://models.example.test/v1");
+    // Compose hands Talon the endpoint as TALON_AGENTS_URL on every start; a copy in config.json would outlive a change.
+    expect(cfg.openaiBaseUrl).toBeUndefined();
+    expect(cfg.heartbeat).toBe(false);
+    // Talon's empty first-run identity becomes Dayline's.
+    expect(readFileSync(join(home, "workspace", "identity.md"), "utf8")).toContain("You are the agent behind **Dayline**");
     // A token for a placeholder Talon connection, primary since the workspace had none.
     expect((await db.query("select c.is_primary from mcp_tokens t join runtime_connections c on c.workspace_id=t.workspace_id and c.id=t.connection_id where t.workspace_id=$1 and t.revoked_at is null", [ws])).rows).toEqual([{ is_primary: true }]);
     expect(readdirSync(home).filter((f) => f.startsWith("config.json.bak-"))).toHaveLength(1);
@@ -32,10 +36,15 @@ describe("connect-talon", () => {
     await db.query("insert into secrets(workspace_id,id,kind,ciphertext,nonce,key_version) values ($1,'sec_t',$2,$3,$3,1)", [ws, "talon", Buffer.alloc(1)]);
     await db.query("insert into runtime_connections(workspace_id,id,type,label,config,secret_ref,status) values ($1,'rtc_server','talon','Talon','{}','sec_t','connected')", [ws]);
     const home = mkdtempSync(join(tmpdir(), "talon-home-"));
-    writeFileSync(join(home, "config.json"), "{}");
+    writeFileSync(join(home, "config.json"), JSON.stringify({ heartbeat: true }));
+    mkdirSync(join(home, "workspace"));
+    writeFileSync(join(home, "workspace", "identity.md"), "# Identity\n\nI am Juniper.\n");
     await connectTalon(home, "http://127.0.0.1:4400/mcp", { DATABASE_URL: inject("dbUrl") as string } as NodeJS.ProcessEnv, ws);
     expect((await db.query("select connection_id from mcp_tokens where workspace_id=$1 and revoked_at is null", [ws])).rows).toEqual([{ connection_id: "rtc_server" }]);
     expect((await db.query("select count(*)::int as n from runtime_connections where workspace_id=$1", [ws])).rows[0].n).toBe(1);
+    // What the person chose stays: their heartbeat setting and the identity they wrote.
+    expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).heartbeat).toBe(true);
+    expect(readFileSync(join(home, "workspace", "identity.md"), "utf8")).toContain("Juniper");
   });
 
   it("connects a fresh Talon on start and asks it to restart, once", async () => {

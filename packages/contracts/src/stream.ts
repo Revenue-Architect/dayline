@@ -9,7 +9,7 @@ export type StreamEvent =
   | { type: "turn.delta"; workspaceId: string; data: { sessionId: string; text: string } }
   | { type: "turn.reasoning"; workspaceId: string; data: { sessionId: string; text: string } }
   | { type: "turn.tool"; workspaceId: string; data: { sessionId: string; phase: "start" | "end" | "error"; toolId: string; name: string; input?: unknown; output?: unknown } }
-  | { type: "turn.ended"; workspaceId: string; data: { sessionId: string; status: string } }
+  | { type: "turn.ended"; workspaceId: string; data: { sessionId: string; status: string; error?: string } }
   | { type: "chat.message"; workspaceId: string; data: { sessionId: string; messageId: string; role: string; text: string } }
   | { type: "session.updated"; workspaceId: string; data: { sessionId: string; title?: string } }
   | { type: "entity.changed"; workspaceId: string; data: { module: string; ref: string; verb: string } }

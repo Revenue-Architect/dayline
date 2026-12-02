@@ -36,7 +36,7 @@ export function Login({ onDone }: { onDone: () => void }) {
         } finally { setBusy(false); }
       }}>
         <h1 className="mb-1.5 flex items-center gap-2.5 text-[22px] font-[650] tracking-[-0.02em]"><span className="brand-mark" aria-hidden /> {setup ? "Set up Dayline" : "Dayline"}</h1>
-        {elsewhere && <Alert variant="error">Sign-in works at <a className="underline" href={home}>{home}</a>. To use this address, set DAYLINE_PUBLIC_URL to {window.location.origin} and restart Dayline.</Alert>}
+        {elsewhere && <Alert variant="error">Sign-in works at <a className="underline" href={home}>{home}</a>. To use this address, set DAYLINE_PUBLIC_URL to {window.location.origin} in .env and run docker compose up -d.</Alert>}
         {setup && <>
           <label className="sr-only" htmlFor="setup-code">Setup code</label>
           <Input id="setup-code" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} placeholder="Setup code (in the server log)" value={code} onChange={(e) => setCode(e.target.value)} required />

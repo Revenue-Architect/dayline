@@ -52,7 +52,7 @@ export class RuntimeSupervisor {
       case "turn.reasoning": this.hub.publish({ type: "turn.reasoning", workspaceId: ws, data: { sessionId: e.session, text: e.text } }); break;
       case "turn.tool": this.hub.publish({ type: "turn.tool", workspaceId: ws, data: { sessionId: e.session, phase: e.phase, toolId: e.toolId, name: e.name, input: e.input, output: e.output } }); break;
       case "turn.ended":
-        this.hub.publish({ type: "turn.ended", workspaceId: ws, data: { sessionId: e.session, status: e.status } });
+        this.hub.publish({ type: "turn.ended", workspaceId: ws, data: { sessionId: e.session, status: e.status, ...(e.error ? { error: e.error } : {}) } });
         this.onTurnEnded?.(ws, e.turn ?? e.session, e.status);
         break;
       case "message": this.hub.publish({ type: "chat.message", workspaceId: ws, data: { sessionId: e.session, messageId: e.messageId, role: e.role, text: e.text } }); break;

@@ -24,7 +24,9 @@ RUN pnpm --filter @dayline/web exec vite build && pnpm --filter @dayline/web exe
 
 # ---- run
 FROM build AS run
-ENV NODE_ENV=production \
+ARG DAYLINE_VERSION=0.1.0-dev
+ENV DAYLINE_VERSION=${DAYLINE_VERSION} \
+    NODE_ENV=production \
     DAYLINE_HOST=0.0.0.0 \
     DAYLINE_PORT=4400 \
     DAYLINE_WEB_DIST=/app/apps/web/dist

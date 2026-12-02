@@ -1,9 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6.49.0/schema.json",
   "ignore": [".claude/**", "packages/ui/src/vendor/**"],
-  "ignoreBinaries": ["pg_dump"],
+  "ignoreBinaries": ["pg_dump", "openssl"],
   "workspaces": {
-    ".": {},
+    ".": { "entry": [".github/fresh-install/*.mjs"] },
     "apps/server": {
       "entry": ["scripts/**/*.{ts,mjs}", "src/cli/*.ts"],
       "project": ["src/**/*.ts", "scripts/**/*.{ts,mjs}", "test/**/*.ts"]

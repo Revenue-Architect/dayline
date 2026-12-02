@@ -47,7 +47,7 @@ export type RuntimeEvent =
   | { t: "turn.delta"; session: string; turn: string | null; text: string; seq?: number }
   | { t: "turn.reasoning"; session: string; turn: string | null; text: string; seq?: number }
   | { t: "turn.tool"; session: string; turn: string | null; phase: "start" | "end" | "error"; toolId: string; name: string; input?: unknown; output?: unknown; seq?: number }
-  | { t: "turn.ended"; session: string; turn: string | null; status: "ok" | "error" | "interrupted" | "unknown"; usage?: Record<string, number>; seq?: number }
+  | { t: "turn.ended"; session: string; turn: string | null; status: "ok" | "error" | "interrupted" | "unknown"; error?: string; usage?: Record<string, number>; seq?: number }
   | { t: "message"; session: string; messageId: string; role: "assistant" | "user" | "system"; text: string; proactive: boolean }
   | { t: "approval.requested"; session: string; requestId: string; kind: string; summary: string; detail?: unknown; choices: string[]; adapterContext?: AdapterContext; expiresAt?: string }
   | { t: "approval.settled"; session: string; requestId: string; decision: string; by: "dayline" | "elsewhere" | "timeout" }

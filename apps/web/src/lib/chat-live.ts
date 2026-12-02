@@ -8,6 +8,8 @@ export interface LiveTurn {
   reasoning: string;
   reasoningDone: boolean;
   tools: { id: string; name: string; done: boolean; error: boolean; input?: unknown; output?: unknown }[];
+  /** The turn failed: the runtime's message (Talon keeps it out of history, so the live turn holds it until the next one). */
+  failed?: string;
 }
 const state = new Map<string, LiveTurn>();
 const turnCounts = new Map<string, number>();
@@ -47,6 +49,7 @@ export function onChatEvent(e: ChatEvent, refetch: (sessionId: string) => void) 
     case "chat.message": refetch(id); break;
     case "turn.ended": {
       const endedAt = turnCounts.get(id) ?? 0;
+      if (e.data.status === "error") { state.set(id, { ...cur, streaming: false, reasoningDone: true, failed: e.data.error || "The agent couldn't answer." }); refetch(id); break; }
       state.set(id, { ...cur, streaming: false, reasoningDone: true });
       refetch(id);
       setTimeout(() => { if ((turnCounts.get(id) ?? 0) === endedAt && !state.get(id)?.streaming) { state.delete(id); bump(); } }, 400);

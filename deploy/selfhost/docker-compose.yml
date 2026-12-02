@@ -18,6 +18,9 @@ services:
     restart: unless-stopped
     ports:
       - "${DAYLINE_PORT:-4400}:4400" # Dayline
+    # A model served on this machine (Ollama, LM Studio) is at host.docker.internal, on Linux too.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   dayline:
     # The released image. To build from this checkout instead: docker compose -f docker-compose.yml -f build.yml up -d --build
@@ -45,10 +48,8 @@ services:
       - backups:/backups
 
   talon:
-    # Upstream Talon's own image at a pinned version, unpatched (ADR-013). Talon publishes it for amd64;
-    # an arm64 host runs it under emulation (Docker Desktop does this by itself).
-    image: ${DAYLINE_TALON_IMAGE:-ghcr.io/thefalconry/talon:5.40.1}
-    platform: linux/amd64
+    # Upstream Talon at a pinned version, unpatched (ADR-013), built for amd64 and arm64 (.github/workflows/talon-image.yml).
+    image: ${DAYLINE_TALON_IMAGE:-ghcr.io/revenue-architect/dayline:talon-5.40.1}
     restart: unless-stopped
     network_mode: "service:net"
     environment:
