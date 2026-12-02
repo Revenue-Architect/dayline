@@ -71,3 +71,10 @@ test("a draft's message is one tile, and Copy takes the message alone", async ({
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied.replace(/\r/g, "").split(/\n+/)).toEqual(["Hi Dana,", "One thing: we start Monday.", "npm test", "Thanks,"]);
 });
+
+test("Copy works on plain http, where there is no clipboard API (Codex QA 2026-12-02)", async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, "clipboard", { get: () => undefined }); });
+  const body = await show(page, "**To:** Dana **Subject:** Dates\n\n---\n\nWe start Monday.", "draft");
+  await body.getByRole("button", { name: "Copy the message" }).click();
+  await expect(body.getByRole("button", { name: "Copied" })).toBeVisible();
+});

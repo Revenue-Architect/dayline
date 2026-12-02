@@ -115,7 +115,7 @@ export function checkCard(card: CheckableCard, programProblems: string[] = []): 
 
   // R7: a label that asks for something, with nothing in body.missing. The text a draft would send is not the card talking.
   if (markdown && live && !missing.length) {
-    const said = card.kind === "draft" ? markdown.replace(/\*\*(?:To|Subject):[\s\S]*?\n---\n[\s\S]*?(?:\n---\n|$)/, "\n\n") : markdown;
+    const said = (card.kind === "draft" ? markdown.replace(/\*\*(?:To|Subject):[\s\S]*?\n---\n[\s\S]*?(?:\n---\n|$)/, "\n\n") : markdown).replace(/```[\s\S]*?```/g, "\n");
     for (const m of said.matchAll(ASKS)) add("needs-in-prose", "body", m[1]!);
   }
 

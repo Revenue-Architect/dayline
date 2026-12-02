@@ -64,15 +64,14 @@ export function parseQuickAdd(text: string, tz: string, now = Date.now(), keep?:
     // The day name stays for chrono to read the first occurrence; the rest of the phrase leaves the title.
     const rest = tidy(text.slice(0, rep.index) + " " + (r.day ?? "") + " " + text.slice(rep.index + rep[0].length));
     const first = parseQuickAdd(rest, tz, now, keep);
-    if (first?.plannedAt) return null;
+    // A planned block doesn't repeat here, and "tomorrow 2pm every Thursday" names two days: both stay text.
+    if (first?.plannedAt || (r.day && !first)) return null;
     const title = first ? first.title : tidy(text.slice(0, rep.index).replace(CONNECTOR, "") + " " + text.slice(rep.index + rep[0].length));
     if (!title) return null;
-    const today = Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(tz).toPlainDate();
-    return {
-      title, recurrence: r.rule, match: { index: rep.index, text: rep[0] },
-      dueAt: first ? first.dueAt : new Date(today.toZonedDateTime({ timeZone: tz }).epochMilliseconds).toISOString(),
-      allDay: first ? first.allDay : true,
-    };
+    let due = first?.dueAt ? Temporal.Instant.from(first.dueAt).toZonedDateTimeISO(tz) : Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(tz).startOfDay();
+    // "every weekday" said on a Saturday starts on Monday.
+    if (rep[3]!.toLowerCase() === "weekday") while (due.dayOfWeek > 5) due = due.add({ days: 1 });
+    return { title, recurrence: r.rule, match: { index: rep.index, text: rep[0] }, dueAt: new Date(due.epochMilliseconds).toISOString(), allDay: first ? first.allDay : true };
   }
 
   const offset = Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(tz).offsetNanoseconds / 60e9;
@@ -99,9 +98,12 @@ export function parseQuickAdd(text: string, tz: string, now = Date.now(), keep?:
   // A range of times on one day plans that block; a range of dates stays text.
   if (r.end) {
     if (!r.start.isCertain("hour") || !r.end.isCertain("hour")) return null;
-    const start = instantOf(plainOf(r.start), r.start.get("hour")!, r.start.get("minute") ?? 0, tz);
+    let start = instantOf(plainOf(r.start), r.start.get("hour")!, r.start.get("minute") ?? 0, tz);
     const end = instantOf(plainOf(r.end), r.end.get("hour")!, r.end.get("minute") ?? 0, tz);
     const minutes = Math.round((Date.parse(end) - Date.parse(start)) / 60_000);
+    // "2-3pm PST" names its own zone (chrono may put it on either end): an exact instant already.
+    if (r.start.isCertain("timezoneOffset")) start = r.start.date().toISOString();
+    else if (r.end.isCertain("timezoneOffset")) start = new Date(r.end.date().getTime() - minutes * 60_000).toISOString();
     if (minutes < 5 || minutes > 1440) return null;
     return { title, dueAt: null, allDay: false, plannedAt: start, estimateMinutes: minutes, match };
   }

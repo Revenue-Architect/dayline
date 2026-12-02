@@ -83,13 +83,14 @@ export function ReasonChips({ deal, stage, onDone }: { deal: Deal; stage: "won" 
   );
 }
 
-function DealCard({ deal, selected, onOpen, onDrop, board, setDragging }: {
-  deal: Deal; selected: boolean; onOpen: () => void; onDrop: (to: DealStage) => void;
+function DealCard({ deal, selected, onOpen, onDrop, onMiss, board, setDragging }: {
+  deal: Deal; selected: boolean; onOpen: () => void; onDrop: (to: DealStage) => void; /** Let go outside every column: draw the card where it was. */ onMiss: () => void;
   board: React.RefObject<HTMLDivElement | null>; setDragging: (id: string | null) => void;
 }) {
   // The snap points are the other columns and the two wells, as offsets from where the card rests; read when the
   // board lays out, and again on a resize (FluidKit Drag, D12).
   const targets = useRef<DealStage[]>([]);
+  const released = useRef<{ x: number; y: number } | null>(null);
   const drag = useDrag({
     axis: "both",
     // Where the pointer lets go decides the column: a flick does not carry on (final QA: a quick drag over Qualified
@@ -107,13 +108,21 @@ function DealCard({ deal, selected, onOpen, onDrop, board, setDragging }: {
         return { x: r.left + r.width / 2 - (me.left + me.width / 2), y: y - cy };
       })];
     },
-    onSnapChange: (i) => { if (i > 0 && targets.current[i - 1]) onDrop(targets.current[i - 1]!); },
+    onSnapChange: (i) => {
+      const to = i > 0 ? targets.current[i - 1] : undefined;
+      if (!to) return;
+      // The library takes the nearest point however far off: let go outside the board and the card goes back.
+      const at = released.current, box = board.current?.getBoundingClientRect(), col = board.current?.querySelector(`[data-drop="${to}"]`)?.getBoundingClientRect();
+      if (at && box && col && (at.x < col.left - 12 || at.x > col.right + 12 || at.y < box.top - 24 || at.y > box.bottom + 24)) { onMiss(); return; }
+      onDrop(to);
+    },
   });
   // The wells show while any card is under a pointer.
   useEffect(() => { setDragging(drag.dragging ? deal.id : null); }, [drag.dragging]); // eslint-disable-line react-hooks/exhaustive-deps
   const value = deal.amountValue != null ? money(deal.amountValue, deal.currency) : null;
   return (
     <div ref={drag.element} className={cn("dl-board-card touch-none", drag.dragging && "is-dragging")} data-deal={deal.id}
+      onPointerUpCapture={(e) => { released.current = { x: e.clientX, y: e.clientY }; }}
       onPointerUp={() => setTimeout(() => setDragging(null), 0)}>
       <button type="button" aria-current={selected || undefined} onClick={onOpen} className={cn("flex w-full flex-col gap-0.5 rounded-[12px] bg-card px-3 py-2.5 text-left shadow-card", selected && "ring-2 ring-ink")}>
         <span className="text-[13.5px] font-semibold [overflow-wrap:anywhere]">{deal.title}</span>
@@ -136,6 +145,7 @@ function DealCard({ deal, selected, onOpen, onDrop, board, setDragging }: {
 export function DealBoard({ deals, selected, onOpen }: { deals: Deal[]; selected: string | null; onOpen: (d: Deal) => void }) {
   const board = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  const [missed, setMissed] = useState(0);
   // Where a dropped deal shows until the list refetches, and the card that is asking why it closed.
   const [placed, setPlaced] = useState<Record<string, DealStage>>({});
   const [closing, setClosing] = useState<{ deal: Deal; stage: "won" | "lost"; from: DealStage } | null>(null);
@@ -165,7 +175,7 @@ export function DealBoard({ deals, selected, onOpen }: { deals: Deal[]; selected
             <div className="flex flex-col gap-2">
               {col.map((d) => closing?.deal.id === d.id
                 ? <div key={d.id} className="rounded-[12px] bg-card px-3 py-2.5 shadow-card"><ReasonChips deal={closing.deal} stage={closing.stage} onDone={() => setClosing(null)} /></div>
-                : <DealCard key={`${d.id}:${stageOf(d)}`} deal={d} selected={selected === `deal:${d.id}`} onOpen={() => onOpen(d)} onDrop={(to) => drop(d, to)} board={board} setDragging={setDragging} />)}
+                : <DealCard key={`${d.id}:${stageOf(d)}:${missed}`} deal={d} onMiss={() => { setDragging(null); setMissed((n) => n + 1); }} selected={selected === `deal:${d.id}`} onOpen={() => onOpen(d)} onDrop={(to) => drop(d, to)} board={board} setDragging={setDragging} />)}
             </div>
           </section>
         );

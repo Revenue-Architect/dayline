@@ -184,18 +184,25 @@ export function UniversalSearch() {
   // A date in the task text ("Call Sam tomorrow 3pm") is read from the text after any "New task:" prefix and
   // shown on the item; a second item keeps it as typed (plan 2026-11-29 D9). Search and Ask use the raw text.
   const taskParse = on("tasks") && (!prefixKind || prefixKind === "task") && text ? parseQuickAdd(text, ws.timezone) : null;
-  // The highlight starts on the first item shown: the typed command, else the best record, else the first
+  // The highlight starts on the first item shown: the typed command, else the best record, else a chat with that title, else the first
   // create, else the first page; so Enter always does the obvious thing (visual pass, 2026-11-29).
   const firstCreate = (["task", "note", "person", "deal"] as const).find((k) => (k === "task" ? on("tasks") : k === "note" ? on("notes") : on("crm")));
   const firstValue = prefixKind ? `create:${prefixKind}`
     : firstRef ? `r:${firstRef}`
+    : matchingChats[0] ? `chat:${matchingChats[0].id}`
     : text ? (firstCreate ? `create:${firstCreate}` : "ask")
     : matchingPages[0] ? `page:${matchingPages[0].key}` : "";
   // A picked item that is no longer shown (the date was typed away) falls back to the first item.
   const selected = picked && picked.list === firstValue && (picked.value !== "create:task-undated" || taskParse) ? picked.value : firstValue;
   // Forget that pick once its item is gone, so a date typed again doesn't bring the old choice back.
   useEffect(() => { if (!taskParse && picked?.value === "create:task-undated") setPicked(null); }, [taskParse, picked]);
-  const setSelected = (value: string) => setPicked({ list: firstValue, value });
+  // cmdk also reports a highlight of its own when its items change under it: typing "New note: …" fast could end on "Ask
+  // your agent", and Enter sent it there. Only the arrow keys and the pointer pick; anything else is answered with the
+  // first item again. It listens only when `value` changes, so a trailing space (it trims) says the same value anew.
+  const byHand = useRef(false);
+  const hand = () => { byHand.current = true; setTimeout(() => { byHand.current = false; }, 0); };
+  const [said, setSaid] = useState(0);
+  const setSelected = (value: string) => { if (byHand.current) setPicked({ list: firstValue, value }); else setSaid((n) => n + 1); };
 
   return (
     <div className="dl-morph-scene search-scene">
@@ -215,7 +222,8 @@ export function UniversalSearch() {
       </button>
 
       <div {...card.props("open")} id={`${id}-search`} className="dl-morph-card search-card" role="dialog" aria-label="Search" data-keeps-cards="">
-        <Command shouldFilter={false} loop label="Search, or create anything" value={selected} onValueChange={setSelected}>
+        <Command shouldFilter={false} loop label="Search, or create anything" onPointerMoveCapture={hand}
+          onKeyDownCapture={(e) => { if (["ArrowDown", "ArrowUp", "Home", "End", "n", "p", "j", "k"].includes(e.key) && (e.key.length > 1 || e.ctrlKey)) hand(); }} value={selected + (said % 2 ? " " : "")} onValueChange={setSelected}>
           <div className="search-input-row">
             <Search size={16} aria-hidden className="shrink-0 text-ink-faint" />
             <Command.Input data-autofocus value={q} onValueChange={setQ} placeholder="Search, or create anything…" className="search-input" />

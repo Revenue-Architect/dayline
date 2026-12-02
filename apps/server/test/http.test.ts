@@ -364,5 +364,20 @@ describe("the public address", () => {
     expect(frames[0]).toContain("event: hello");
     expect(frames[0]).not.toMatch(/^id:/m);
     expect(frames.slice(1, 3).map((f) => /^id: (\d+)/m.exec(f)?.[1])).toEqual([String(seen + 1), String(seen + 2)]);
+    // Signed out elsewhere (a changed password): the open stream ends by itself (Codex QA 2026-12-02).
+    const live = await createApp({ db, auth, inbox, hub, platform: createPlatform(db, inbox), version: "test", publicUrl: "http://127.0.0.1:4400", streamBeatMs: 40 }).request("/api/stream", { headers: { cookie } });
+    const r2 = live.body!.getReader();
+    await r2.read();
+    await db.query("delete from auth_session");
+    const ended = (async () => { while (!(await r2.read()).done) { /* heartbeats */ } return "ended"; })();
+    expect(await Promise.race([ended, new Promise((r) => setTimeout(() => r("still open"), 3000))])).toBe("ended");
+  });
+  it("a token for the Inbox alone can link, and can't change the person's working hours (Codex QA 2026-12-02)", async () => {
+    const ws = await freshWorkspace(db);
+    const { token } = await createMcpToken(db, { workspaceId: ws, actorType: "external_client", actorLabel: "cards", scopes: [], grants: ["inbox:write"] });
+    await rpc(token, "initialize", init);
+    const names = ((await rpc(token, "tools/list", {}, 2)).body as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
+    expect(names).toContain("workspace_link");
+    expect(names).not.toContain("workspace_hours_set");
   });
 });

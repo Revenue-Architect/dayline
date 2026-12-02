@@ -397,3 +397,28 @@ test("a refused Restore shows the server's reason", async ({ page }) => {
   await page.getByRole("button", { name: "Restore" }).click();
   await expect(page.getByText("A live person already has that email.")).toBeVisible();
 });
+
+test("a deal opened from the board with the keyboard takes the focus, and Back gives it to its card; a card let go below the board stays put (Codex QA 2026-12-02)", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "the board needs the width");
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.addInitScript(() => { try { localStorage.setItem("dayline.crm.dealView", "board"); } catch { /* blocked */ } });
+  const calls = await stubApi(page, [], { crm: { deals: [deal({ id: "d1", title: "Harbor", stage: "lead" }), deal({ id: "d2", title: "Acme", stage: "qualified" })] } });
+  await page.goto("/crm?tab=deals");
+  if (await page.getByRole("tab", { name: "Board" }).count()) await page.getByRole("tab", { name: "Board" }).click();
+  const c = page.locator('[data-deal="d1"]');
+  const button = c.getByRole("button");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  const back = page.locator(".back-narrow");
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(button).toBeFocused();
+  const from = (await c.boundingBox())!, to = (await page.locator('[data-drop="qualified"]').boundingBox())!, board = (await page.locator(".dl-board").boundingBox())!;
+  await page.mouse.move(from.x + 40, from.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, board.y + board.height + 80, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  expect(calls.filter((x) => x.path.endsWith("/crm_deal_update"))).toEqual([]);
+  await expect(page.locator('[data-drop="lead"] [data-deal="d1"]')).toBeVisible();
+});

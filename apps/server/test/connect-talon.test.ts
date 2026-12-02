@@ -24,7 +24,7 @@ describe("connect-talon", () => {
     // Compose hands Talon the endpoint as TALON_AGENTS_URL on every start; a copy in config.json would outlive a change.
     expect(cfg.openaiBaseUrl).toBeUndefined();
     expect(cfg.heartbeat).toBe(false);
-    expect(cfg.timezone).toBe("Europe/Berlin");
+    expect(cfg.timezone).toBe("America/Toronto"); // the workspace's, not the .env default
     // Talon's empty first-run identity becomes Dayline's.
     expect(readFileSync(join(home, "workspace", "identity.md"), "utf8")).toContain("You are the agent behind **Dayline**");
     // A token for a placeholder Talon connection, primary since the workspace had none.
@@ -83,6 +83,17 @@ describe("connect-talon", () => {
       utimesSync(join(home, "talon.pid"), last, last);
       expect(await autoConnectTalon(home, "http://127.0.0.1:4400/mcp", ws, env)).toBe("restarted");
       expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).plugins[0].args).toEqual(["/data/dayline/dayline-mcp.mjs"]);
+      // The owner's browser said Toronto after the first connect: Talon's jobs follow (Codex QA 2026-12-02). One the person set stays.
+      const at = (n: number) => { const d = new Date(Date.now() + n); utimesSync(join(home, "talon.pid"), d, d); };
+      at(120_000);
+      await db.query("update workspaces set timezone='America/Toronto' where id=$1", [ws]);
+      const zone = () => JSON.parse(readFileSync(join(home, "config.json"), "utf8")).timezone;
+      writeFileSync(join(home, "config.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(home, "config.json"), "utf8")), timezone: "UTC" }));
+      expect(await autoConnectTalon(home, "http://127.0.0.1:4400/mcp", ws, env, "America/Toronto")).toBe("restarted");
+      expect(zone()).toBe("America/Toronto");
+      writeFileSync(join(home, "config.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(home, "config.json"), "utf8")), timezone: "Europe/Berlin" }));
+      at(240_000);
+      expect(await autoConnectTalon(home, "http://127.0.0.1:4400/mcp", ws, env, "America/Toronto")).toBe("connected");
       expect(await autoConnectTalon(join(home, "missing"), "http://127.0.0.1:4400/mcp", ws, env)).toBe("no-talon");
     } finally { gw.close(); }
   });

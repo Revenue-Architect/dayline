@@ -52,7 +52,7 @@ type CopyButtonProps = Omit<ButtonPrimitiveProps, 'children'> &
  * Dayline: the Clipboard API exists only on secure (https or localhost) pages. Dayline also runs on
  * plain http on a LAN, where it is undefined; fall back to a selected textarea and the copy command.
  */
-function copyText(text: string): Promise<void> {
+export function copyText(text: string): Promise<void> {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
   return new Promise((resolve, reject) => {
     const area = document.createElement('textarea');

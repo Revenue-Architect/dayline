@@ -874,6 +874,30 @@ describe("task planning (spec 2026-12-01 §3.0)", () => {
     await expect(create(ws, { title: "Three times", recurrence: "FREQ=DAILY;COUNT=3" })).rejects.toThrow(/UNTIL/);
   });
 
+  it("two repeating tasks with one title each keep their own series; a renamed next one isn't made twice; a trashed link doesn't stop a tick (Codex QA 2026-12-02)", async () => {
+    const ws = await freshWorkspace(db);
+    const finish = async (t: Task) => await platform.runner.run(human(ws), "tasks_update", { task_id: t.id, expected_version: t.version, status: "done" }) as { task: Task; next_task?: Task };
+    const note = (await platform.runner.run(human(ws), "notes_create", { title: "Template" }) as { note: { id: string; ref: string; version: number } }).note;
+    const mon = await create(ws, { title: "Send weekly report", due_at: "2027-12-06T14:00:00.000Z", recurrence: "FREQ=WEEKLY", links: [{ ref: note.ref, kind: "about" }] });
+    await create(ws, { title: "Send weekly report", due_at: "2027-12-07T14:00:00.000Z", recurrence: "FREQ=WEEKLY" });
+    await platform.runner.run(human(ws), "notes_delete", { note_id: note.id, expected_version: note.version });
+    const first = await finish(mon);
+    expect(first.next_task?.dueAt).toBe("2027-12-13T14:00:00.000Z");
+    const renamed = (await platform.runner.run(human(ws), "tasks_update", { task_id: first.next_task!.id, expected_version: first.next_task!.version, title: "Send the report to Dana" }) as { task: Task }).task;
+    const open = (await platform.runner.run(human(ws), "tasks_update", { task_id: mon.id, expected_version: first.task.version, status: "open" }) as { task: Task }).task;
+    expect((await finish(open)).next_task).toBeUndefined();
+    expect((await platform.runner.run<{ tasks: Task[] }>(human(ws), "tasks_list", { status: "open" })).tasks.map((t) => t.title).sort()).toEqual([renamed.title, "Send weekly report"].sort());
+  });
+
+  it("a task read by its link says what blocks it and where the agent is, as the list does (Codex QA 2026-12-02)", async () => {
+    const ws = await freshWorkspace(db);
+    const a = await create(ws, { title: "First" }); const b = await create(ws, { title: "Second", assignee: "agent" });
+    await platform.runner.run(human(ws), "tasks_update", { task_id: b.id, expected_version: b.version, blocked_by_add: [a.id] });
+    const rec = (await platform.runner.run<{ record: { record: Task } }>(human(ws), "workspace_get_context", { ref: b.ref }));
+    expect(JSON.stringify(rec)).toContain('"title":"First"');
+    expect(JSON.stringify(rec)).toContain('"state":"waiting"');
+  });
+
   it("reopening an older occurrence leaves the series' current open task alone (Fable review)", async () => {
     const ws = await freshWorkspace(db);
     const t1 = await create(ws, { title: "Stand-up notes", due_at: "2027-12-06T14:00:00.000Z", recurrence: "FREQ=DAILY" });

@@ -67,7 +67,7 @@ function FinanceScreenPage() {
                 // The page's lead tile is the first currency's outstanding (identity kit, spec 2026-12-01 §4.3).
                 <Stats key={c.currency} lead={k === 0}>
                   <Stat label={`Outstanding${cur}`} value={c.outstanding.amount} currency={c.currency} tone={overdue ? "danger" : undefined}
-                    context={overdue ? `${summary.data!.overdueCount} overdue · ${fmt(c.overdue.amount, c.currency)}` : "Nothing overdue"} />
+                    context={overdue ? `${c.overdueCount} overdue · ${fmt(c.overdue.amount, c.currency)}` : "Nothing overdue"} />
                   <Stat label={`In this month${cur}`} value={c.paidThisMonth.amount} currency={c.currency} tone={c.paidThisMonth.amountValue > 0 ? "ok" : undefined} context="Payments received" />
                   <Stat label={`Spent this month${cur}`} value={c.expensesThisMonth.amount} currency={c.currency} context="Expenses recorded" />
                 </Stats>

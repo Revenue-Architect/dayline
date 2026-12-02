@@ -22,7 +22,7 @@ export { Label } from "./components/ui/label";
 export { Separator } from "./components/ui/separator";
 export { Skeleton } from "./components/ui/skeleton";
 export { Switch } from "./components/ui/switch";
-export { CopyButton } from "./components/ui/copy";
+export { CopyButton, copyText } from "./components/ui/copy";
 
 // Dayline primitives
 export { Kbd, SectionTitle, EmptyState, StatusDot, Field, listCardClass, chipClass } from "./components/basics";

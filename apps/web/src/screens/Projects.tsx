@@ -180,6 +180,21 @@ function ProjectPane({ id, onClosed }: { id: string; onClosed: () => void }) {
     trashedToast(`"${res.project.name}" moved to trash`, () => api.op(ws.id, "projects_restore", { project_id: id, expected_version: res.project.version, idempotency_key: newKey() }), invalidate);
   } });
 
+  /** Remove a phase, with Undo: made again with its dates, amount and state, in its place, with its tasks back in it. */
+  const removePhase = async (m: Milestone) => {
+    if (!plan) return;
+    const ids = (plan.phases.find((x) => x.phase.id === m.id)?.tasks ?? []).map((t) => t.id);
+    const order = plan.phases.map((x) => x.phase.id);
+    try { await delM.mutateAsync({ milestone_id: m.id }); } catch { return; } // its error shows on the page
+    trashedToast(`"${m.title}" removed`, async () => {
+      const r = await api.op(ws.id, "projects_milestone_add", { project_id: id, title: m.title, start_date: m.startDate, due_date: m.dueDate,
+        ...(m.billAmount ? { bill_amount: m.billAmount, bill_currency: m.billCurrency } : {}), idempotency_key: newKey() });
+      if (ids.length) await api.op(ws.id, "projects_phase_assign", { project_id: id, milestone_id: r.milestone_id, task_ids: ids, idempotency_key: newKey() });
+      const at = order.indexOf(m.id);
+      await api.op(ws.id, "projects_milestone_update", { milestone_id: r.milestone_id, ...(m.doneAt ? { done: true } : {}), ...(at >= 0 && at < order.length - 1 ? { position: at } : {}), idempotency_key: newKey() });
+    }, invalidate);
+  };
+
   /** Complete a phase; its open tasks go to the next one with Undo (P3: an offer kept as a move with Undo, never a gate). */
   const completePhase = async (m: Milestone) => {
     if (!plan) return;
@@ -297,7 +312,7 @@ function ProjectPane({ id, onClosed }: { id: string; onClosed: () => void }) {
                     updM.mutate({ milestone_id: phase.id, position: idx + d });
                   } } : undefined}
                   busy={updM.isPending || delM.isPending} onComplete={() => void completePhase(phase)} onReopen={() => updM.mutate({ milestone_id: phase.id, done: false })}
-                  onRemove={() => delM.mutate({ milestone_id: phase.id })} onChanged={invalidate} />
+                  onRemove={() => void removePhase(phase)} onChanged={invalidate} />
               ))}
             </ul>
             {on("tasks") && plan.unphased.length > 0 && (
@@ -464,7 +479,8 @@ function ReschedulePreview({ projectId, version, current, preview, onDone }: { p
     mutationFn: async () => {
       const r = await api.op(ws.id, "projects_reschedule", { project_id: projectId, expected_version: version, target_date: preview.target, apply: true, idempotency_key: newKey() });
       // The target and phases moved; a task that changed meanwhile is said, and the card still closes (Fable review, 2).
-      await moveTasks(ws.id, r.task_moves).catch((e: Error) => toast.error(`The plan moved, but not every task: ${e.message}`));
+      const left = await moveTasks(ws.id, r.task_moves);
+      if (left.length) toast.error(`The plan moved, but ${left.length === 1 ? "one task" : `${left.length} tasks`} changed meanwhile and kept ${left.length === 1 ? "its date" : "their dates"}: ${left.map((m) => `${m.title} (was going to ${dateText(m.due_at.length > 10 ? localDate(ws.timezone, Date.parse(m.due_at)) : m.due_at)})`).join(", ")}`, { duration: 15_000 });
     },
     onSuccess: onDone,
   });

@@ -244,6 +244,7 @@ describe("finance", () => {
     expect([usd.outstanding.amount, usd.overdue.amount, usd.expensesThisMonth.amount]).toEqual(["1500.00", "1000.00", "999.99"]);
     expect([e.outstanding.amount, e.paidThisMonth.amount]).toEqual(["150.00", "50.00"]);
     expect(s.overdueCount).toBe(1);
+    expect([usd.overdueCount, e.overdueCount]).toEqual([1, 0]);
     expect((await run<{ items: Invoice[] }>(ws, "finance_list", { kind: "invoice", overdue: true })).items.map((i) => i.id)).toEqual([late.id]);
   });
 });

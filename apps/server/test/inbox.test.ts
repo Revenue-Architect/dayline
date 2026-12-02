@@ -103,6 +103,20 @@ describe("inbox_publish", () => {
     expect(card.body!.editable!.fields[0]!.value).toBe("Hi Alex — my edit");
   });
 
+  it("a republish with new choices offers those, and keeps the person's pick only while it is still one of them (Codex QA 2026-12-02)", async () => {
+    const ws = await freshWorkspace(db); const { svc: inbox, ...op } = inboxOps(db);
+    const card = (times: string[]) => pub({ kind: "approval", dedupe_key: "invite:lee", body: { format: "markdown", content: "", editable: { fields: [
+      { name: "time", label: "Time", type: "choice" as const, value: times[0]!, options: times.map((t) => ({ value: t, label: t })) }, { name: "note", label: "Note", type: "text" as const, value: "See you" }] } } });
+    const a = await op.publish(agent(ws), card(["9:00", "10:00"]));
+    await op.editDraft(human(ws), a.card_id, { time: "10:00", note: "Bring the plan" }, 1, "idem-choices-01");
+    const fields = async () => (await inbox.get(ws, { cardId: a.card_id }))!.body!.editable!.fields.map((f) => [f.value, f.options?.length]);
+    await op.publish(agent(ws), card(["10:00", "11:00", "12:00"]));
+    expect(await fields()).toEqual([["10:00", 3], ["Bring the plan", undefined]]);
+    await op.editDraft(human(ws), a.card_id, { time: "10:00" }, 3, "idem-choices-02");
+    await op.publish(agent(ws), card(["14:00", "15:00"]));
+    expect(await fields()).toEqual([["14:00", 2], ["Bring the plan", undefined]]);
+  });
+
   it("a pick-one field takes only its own options, and the approval carries the person's pick (Today's work, slice 3)", async () => {
     const ws = await freshWorkspace(db); let dispatched: Card | null = null;
     const { svc: inbox, ...op } = inboxOps(db, new InboxService(db, async (c) => { dispatched = c; }));

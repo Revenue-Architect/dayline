@@ -115,6 +115,21 @@ function CrmScreenPage() {
     if (recordOfRef(r.ref) !== selected) clicked.current = recordOfRef(r.ref);
     nav({ search: { tab, record: recordOfRef(r.ref) }, replace: true });
   };
+  // Where an opened record takes the list's place (the board, one column), the focus goes with it, and comes back to
+  // the row or card it was opened from.
+  const before = useRef<string | null>(null);
+  useEffect(() => {
+    const was = before.current;
+    before.current = selected;
+    const at = document.activeElement as HTMLElement | null;
+    if (was === selected || (at && at !== document.body && at.offsetParent !== null)) return; // the focus is somewhere that still shows
+    const root = document.querySelector<HTMLElement>("#crm-panel .inbox.crm");
+    if (selected) {
+      if (root?.querySelector<HTMLElement>(".list-col")?.offsetParent === null) root.querySelector<HTMLElement>(".back-narrow")?.focus({ preventScroll: true });
+    } else if (was) {
+      (root?.querySelector<HTMLElement>(`[data-deal="${CSS.escape(was.split(":")[1] ?? "")}"] button`) ?? root?.querySelector<HTMLElement>(`[data-record="${CSS.escape(was)}"]`))?.focus({ preventScroll: true });
+    }
+  }, [selected]);
   useEffect(() => {
     const wasClick = clicked.current !== null && clicked.current === selected;
     clicked.current = null;
@@ -197,7 +212,7 @@ function CrmScreenPage() {
                   <div className="flex flex-col gap-2" role="list" aria-label={noun}>
                     {items.map((r) => (
                       <div key={r.id} role="listitem">
-                        <button type="button" aria-current={selected === recordOfRef(r.ref) || undefined} className={cn(listCardClass({ selected: selected === recordOfRef(r.ref) }), "w-full text-left")} onClick={() => open(r)}>
+                        <button type="button" data-record={recordOfRef(r.ref)} aria-current={selected === recordOfRef(r.ref) || undefined} className={cn(listCardClass({ selected: selected === recordOfRef(r.ref) }), "w-full text-left")} onClick={() => open(r)}>
                           {kind === "person" ? <PersonRowContent p={r as Person} /> : <CompanyRowContent c={r as Company} />}
                         </button>
                       </div>

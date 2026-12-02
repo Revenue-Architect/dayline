@@ -53,6 +53,7 @@ export function useLiveSync(ws: { id: string } | undefined, qc: QueryClient, set
         qc.invalidateQueries({ queryKey: [e.module, ws.id] });
         // A CRM record shows its linked tasks, notes and links (next step, timeline), so those changes refresh it too (M9).
         if (e.module === "tasks" || e.module === "notes" || e.module === "workspace") qc.invalidateQueries({ queryKey: ["crm", ws.id] });
+        if (e.module === "tasks") qc.invalidateQueries({ queryKey: ["calendar", ws.id, "load"] });
         // A project's progress and next milestone come from its linked tasks (ADR-043).
         if (e.module === "tasks" || e.module === "workspace") qc.invalidateQueries({ queryKey: ["projects", ws.id] });
         // A note lists its linked records by title: a renamed task, deal or invoice refreshes those chips (Haiku QA Lena).

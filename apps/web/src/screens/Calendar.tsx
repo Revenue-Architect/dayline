@@ -13,6 +13,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Flag, MapPin, Trian
 import type { CalendarEvent, CalendarListResult, DatedItem, DayLoad, Task } from "@dayline/contracts";
 import { Alert, Button, EmptyState, Input, SegmentedTabs, buttonVariants, cn, toast } from "@dayline/ui";
 import { api } from "../lib/api";
+import { createdToast } from "../lib/created";
 import { newKey } from "../lib/key";
 import { addDays, fromDatetimeLocal, localDate, shortWhen, startOfDate, timeRange, toDatetimeLocal } from "../lib/time";
 import { DEFAULT_HOURS, useSession } from "../lib/session";
@@ -173,7 +174,8 @@ function CalendarPage() {
     return [...evs, ...ts, ...ds];
   }, [events.data, tasks.data, dates.data, datesOn, search.event, atTimes, ws.timezone]);
 
-  const invalidateTasks = () => qc.invalidateQueries({ queryKey: ["tasks", ws.id] });
+  // A day's load is made of its blocks, so it is read again with them.
+  const invalidateTasks = () => { void qc.invalidateQueries({ queryKey: ["calendar", ws.id, "load"] }); return qc.invalidateQueries({ queryKey: ["tasks", ws.id] }); };
   const complete = useMutation({
     mutationFn: (t: Task) => api.op(ws.id, "tasks_update", { task_id: t.id, expected_version: t.version, status: "done", idempotency_key: newKey() }),
     onSettled: invalidateTasks,
@@ -203,7 +205,7 @@ function CalendarPage() {
     mutationFn: (v: { title: string; start: string; end: string }) => api.op(ws.id, "tasks_create", {
       title: v.title, planned_at: v.start, estimate_minutes: Math.min(1440, Math.max(5, Math.round((Date.parse(v.end) - Date.parse(v.start)) / MIN))), idempotency_key: newKey(),
     }),
-    onSuccess: () => { setDraft(null); api_()?.unselect(); },
+    onSuccess: (r) => { setDraft(null); api_()?.unselect(); createdToast(ws.id, "Block added", { kind: "task", id: r.task.id, version: r.task.version }, invalidateTasks); },
     onSettled: invalidateTasks,
   });
 

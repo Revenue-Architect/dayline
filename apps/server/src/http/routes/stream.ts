@@ -18,15 +18,21 @@ export function registerStream(app: App, d: Deps, requireUser: (c: Ctx, next: ()
         else for (const m of missed) push(m.id, m.ev);
       }
       const unsub = d.hub.subscribe(ws, push);
-      const beat = setInterval(() => { queue.push({ id: d.hub.lastId, event: "heartbeat", data: JSON.stringify({ type: "heartbeat", at: new Date().toISOString() }) }); wake?.(); }, 25_000);
+      // The session is looked at again with each beat: signing out elsewhere, or a changed password, ends this stream too.
+      let ended = false;
+      const beat = setInterval(() => {
+        void d.auth.api.getSession({ headers: c.req.raw.headers }).then((s) => { if (!s) { ended = true; wake?.(); } }, () => undefined);
+        queue.push({ id: d.hub.lastId, event: "heartbeat", data: JSON.stringify({ type: "heartbeat", at: new Date().toISOString() }) }); wake?.();
+      }, d.streamBeatMs ?? 25_000);
       stream.onAbort(() => { unsub(); clearInterval(beat); wake?.(); });
       // A first connection starts its cursor at the newest event. A reconnect's hello carries no id: the replayed
       // events behind it move the cursor, so dropping before they arrive can't skip them (Codex audit 2026-11-29).
       const resuming = Number.isFinite(last);
       await stream.writeSSE({ ...(resuming ? {} : { id: String(d.hub.lastId) }), event: "hello", data: JSON.stringify({ type: "hello", workspaces: ws }) });
       try {
-        while (!stream.aborted) {
-          while (queue.length) { const m = queue.shift()!; await stream.writeSSE({ id: String(m.id), event: m.event, data: m.data }); }
+        while (!stream.aborted && !ended) {
+          while (queue.length && !ended) { const m = queue.shift()!; await stream.writeSSE({ id: String(m.id), event: m.event, data: m.data }); }
+          if (ended) break;
           await new Promise<void>((r) => { wake = r; });
           wake = null;
         }

@@ -133,6 +133,10 @@ async function fetchLastActivity(q: Db | Tx, ws: string, refs: string[]): Promis
          select from_ref as target_ref, created_at from entity_links where workspace_id = $1 and from_ref = any($2::text[])
          union all
          select to_ref as target_ref, created_at from entity_links where workspace_id = $1 and to_ref = any($2::text[])
+         union all
+         select x.ref, a.occurred_at from crm_activities a
+           cross join lateral (values ('crm:person:' || a.person_id), ('crm:company:' || a.company_id), ('crm:deal:' || a.deal_id)) as x(ref)
+          where a.workspace_id = $1 and x.ref = any($2::text[])
        ) x
       group by target_ref`,
     [ws, refs],
@@ -523,7 +527,7 @@ export function crmModule(db: Db, links: Links): ServerModule {
     const weightedCents = new Map<string, number>();
     for (const st of stages) {
       st.weighted = st.totals.map((t) => {
-        const cents = Math.round(t.amountValue * 100 * STAGE_PROBABILITY[st.stage]);
+        const cents = Math.round((Math.round(t.amountValue * 100) * Math.round(STAGE_PROBABILITY[st.stage] * 100)) / 100); // whole cents and whole percents, rounded once
         weightedCents.set(t.currency, (weightedCents.get(t.currency) ?? 0) + cents);
         return toMoney(t.currency, (cents / 100).toFixed(2));
       });
@@ -943,7 +947,7 @@ export function crmModule(db: Db, links: Links): ServerModule {
                         select max(l.created_at) from entity_links l
                          where l.workspace_id = c.workspace_id
                            and (l.from_ref = 'crm:company:' || c.id or l.to_ref = 'crm:company:' || c.id)
-                      ), '-infinity'::timestamptz)
+                      ), '-infinity'::timestamptz), coalesce((select max(a.occurred_at) from crm_activities a where a.workspace_id = c.workspace_id and a.company_id = c.id), '-infinity'::timestamptz)
                     ) < now() - make_interval(days => $5)
                   )
                 order by ${inTrash ? "c.deleted_at desc, c.updated_at desc" : "c.updated_at desc, c.id desc"}
@@ -970,7 +974,7 @@ export function crmModule(db: Db, links: Links): ServerModule {
                         select max(l.created_at) from entity_links l
                          where l.workspace_id = p.workspace_id
                            and (l.from_ref = 'crm:person:' || p.id or l.to_ref = 'crm:person:' || p.id)
-                      ), '-infinity'::timestamptz)
+                      ), '-infinity'::timestamptz), coalesce((select max(a.occurred_at) from crm_activities a where a.workspace_id = p.workspace_id and a.person_id = p.id), '-infinity'::timestamptz)
                     ) < now() - make_interval(days => $5)
                   )
                 order by ${inTrash ? "p.deleted_at desc, p.updated_at desc" : "p.updated_at desc, p.id desc"}
@@ -998,7 +1002,7 @@ export function crmModule(db: Db, links: Links): ServerModule {
                       select max(l.created_at) from entity_links l
                        where l.workspace_id = d.workspace_id
                          and (l.from_ref = 'crm:deal:' || d.id or l.to_ref = 'crm:deal:' || d.id)
-                    ), '-infinity'::timestamptz)
+                    ), '-infinity'::timestamptz), coalesce((select max(a.occurred_at) from crm_activities a where a.workspace_id = d.workspace_id and a.deal_id = d.id), '-infinity'::timestamptz)
                   ) < now() - make_interval(days => $6)
                 )
                 and ($8::text is null or d.close_reason = $8)
@@ -1353,13 +1357,13 @@ export function crmModule(db: Db, links: Links): ServerModule {
           const open = deals.filter((d) => !isTerminalStage(d.stage));
           const row = (d: Deal, reason: string): CrmAttentionRow => ({ ref: d.ref, title: d.title, reason });
           const ten = <T>(xs: T[]) => xs.slice(0, 10);
-          // Stale: no change, link or logged activity on the deal in 14 days.
-          const touched = new Map((await db.query<{ deal_id: string; last: string }>(
-            "select deal_id, max(occurred_at) as last from crm_activities where workspace_id=$1 and deal_id = any($2::text[]) group by deal_id", [ws, open.map((d) => d.id)])).rows.map((r) => [r.deal_id, r.last]));
-          const lastAt = (d: Deal) => Math.max(Date.parse(d.lastActivityAt), touched.has(d.id) ? Date.parse(touched.get(d.id)!) : 0);
+          // Stale: no change, link or logged activity on the deal in 14 days (lastActivityAt holds all three).
+          const lastAt = (d: Deal) => Date.parse(d.lastActivityAt);
           const won = deals.filter((d) => d.stage === "won");
           const withProject = new Set(won.length ? (await db.query<{ from_ref: string; to_ref: string }>(
-            "select from_ref, to_ref from entity_links where workspace_id=$1 and ((from_ref = any($2::text[]) and to_ref like 'projects:project:%') or (to_ref = any($2::text[]) and from_ref like 'projects:project:%'))",
+            `select l.from_ref, l.to_ref from entity_links l join projects p on p.workspace_id=l.workspace_id and p.deleted_at is null
+                and 'projects:project:' || p.id = case when l.from_ref = any($2::text[]) then l.to_ref else l.from_ref end
+              where l.workspace_id=$1 and (l.from_ref = any($2::text[]) or l.to_ref = any($2::text[]))`,
             [ws, won.map((d) => d.ref)])).rows.flatMap((r) => [r.from_ref, r.to_ref]) : []);
           const people = await enrichPeople(db, ws, (await db.query<PersonRow>(
             `select ${PERSON_COLS} from crm_people p left join crm_companies c on c.workspace_id=p.workspace_id and c.id=p.company_id

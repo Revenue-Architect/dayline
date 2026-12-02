@@ -311,9 +311,9 @@ export function financeModule(db: Db, links: Links): ServerModule {
           const ws = scope.workspaceId;
           const tz = (await s.query<{ timezone: string }>("select timezone from workspaces where id=$1", [ws])).rows[0]?.timezone ?? "UTC";
           const month = (await s.query<{ m: string }>("select to_char((now() at time zone $1)::date, 'YYYY-MM') as m", [tz])).rows[0]!.m;
-          const inv = (await s.query<{ currency: string; outstanding: string; overdue: string }>(
+          const inv = (await s.query<{ currency: string; outstanding: string; overdue: string; overdue_count: number }>(
             `select x.currency, round(sum(x.balance::numeric), 2)::text as outstanding,
-                    round(sum(case when x.overdue then x.balance::numeric else 0 end), 2)::text as overdue
+                    round(sum(case when x.overdue then x.balance::numeric else 0 end), 2)::text as overdue, count(*) filter (where x.overdue)::int as overdue_count
                from (${INVOICE_SELECT} where i.workspace_id=$1 and i.status='sent') x group by x.currency`, [ws])).rows;
           const paid = (await s.query<{ currency: string; v: string }>(
             `select trim(i.currency) as currency, round(sum(p.amount), 2)::text as v from finance_payments p join finance_invoices i on i.workspace_id=p.workspace_id and i.id=p.invoice_id
@@ -327,7 +327,7 @@ export function financeModule(db: Db, links: Links): ServerModule {
             timezone: tz, month, drafts: counts.drafts, overdueCount: counts.overdue,
             currencies: currencies.map((c) => ({
               currency: c,
-              outstanding: money(inv.find((r) => r.currency === c)?.outstanding), overdue: money(inv.find((r) => r.currency === c)?.overdue),
+              outstanding: money(inv.find((r) => r.currency === c)?.outstanding), overdue: money(inv.find((r) => r.currency === c)?.overdue), overdueCount: inv.find((r) => r.currency === c)?.overdue_count ?? 0,
               paidThisMonth: money(paid.find((r) => r.currency === c)?.v), expensesThisMonth: money(exp.find((r) => r.currency === c)?.v),
             })),
           };

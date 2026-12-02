@@ -300,7 +300,14 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
   const save = useMutation({ mutationFn: () => api.editDraft(ws.id, card.id, draft, card.version), onSuccess: (r) => done(r), onError: onErr });
   const act = useMutation({
     mutationFn: (a: Act) => submit(ws.id, card, a, draft),
-    onSuccess: (r, a) => done(r, a), onError: (e) => { onErr(e); qc.invalidateQueries({ queryKey: ["inbox", ws.id] }); },
+    onSuccess: (r, a) => {
+      done(r, a);
+      // Not for an action that may have run: opening that card again would forget it did.
+      if (a.action === "done" || a.action === "dismiss") toast(a.action === "done" ? "Marked done" : "Dismissed", unknown ? { duration: 3000 } : { duration: UNDO_MS, action: { label: "Undo", onClick: () => void
+        api.act(ws.id, card.id, { action: "reopen", expected_version: r.card.version })
+          .then(() => qc.invalidateQueries({ queryKey: ["inbox", ws.id] })).catch((e: Error) => toast.error(`Couldn't undo: ${e.message}`)) } });
+    },
+    onError: (e) => { onErr(e); qc.invalidateQueries({ queryKey: ["inbox", ws.id] }); },
   });
   // Keyboard actions never animate (docs/08-ui-system.md §4).
   const run = (a: Act, viaKey = false) => { setFromKey(viaKey); act.mutate(a); };
@@ -326,7 +333,7 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const decision = isDecision(card);
+  const decision = isDecision(card) || !!card.onApprove; // as primaryOf: an alert with something to run is approved
   // Web links (http(s) only, parsed safely) and links to Dayline records (opened in the app).
   const router = useRouter();
   const links = useMemo(() => card.links.flatMap<LinkView>((l) => {

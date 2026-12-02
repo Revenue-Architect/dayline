@@ -8,7 +8,7 @@
  * strengths, a chart only when there is more than one currency, and an Attention list of what closes in the next
  * 30 days, each row opening its deal.
  */
-export const PIPELINE_PROGRAM = `root = Stack(@Sum(data.stages.count) + data.wonThisMonth.count > 0 ? (@Count(data.openTotals) > 1 ? [strip, others, stageCard, chartCard, closingCard] : [strip, stageCard, closingCard]) : [empty])
+export const PIPELINE_PROGRAM = `root = Stack(@Sum(data.stages.count) + data.winRate.won + data.winRate.lost > 0 ? (@Count(data.openTotals) > 1 ? [strip, others, stageCard, chartCard, closingCard] : [strip, stageCard, closingCard]) : [empty])
 empty = TextContent("No open deals. Add one with New deal, or ask your agent to find leads.", "small")
 data = Query("crm_pipeline", {}, {stages: [], series: [], openTotals: [], weightedTotals: [], winRate: {won: 0, lost: 0, percent: null}, periodDays: 90, wonThisMonth: {count: 0, totals: []}, closingSoon: []})
 lead = @First(data.openTotals)

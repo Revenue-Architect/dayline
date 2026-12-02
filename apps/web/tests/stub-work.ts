@@ -50,6 +50,18 @@ export function workHandler(calls: Call[], init: StubWork = {}) {
       return reply("projects_plan", { project: p, phases: p.milestones.map((phase) => ({ phase, tasks: planTasks.filter((t) => t.milestoneId === phase.id) })),
         unphased: planTasks.filter((t) => !t.milestoneId), dueThisWeek: [] });
     }
+    if (op === "projects_milestone_delete") {
+      const p = projects.find((x) => x.milestones.some((m) => m.id === body.milestone_id))!;
+      p.milestones = p.milestones.filter((m) => m.id !== body.milestone_id);
+      for (const t of planTasks) if (t.milestoneId === body.milestone_id) t.milestoneId = null;
+      return reply("projects_milestone_delete", { project: fresh(p) });
+    }
+    if (op === "projects_milestone_add") {
+      const p = projects.find((x) => x.id === body.project_id)!;
+      const id = `ms_new${n++}`;
+      p.milestones.push(phase({ id, title: body.title, position: p.milestones.length, startDate: body.start_date ?? null, dueDate: body.due_date ?? null }));
+      return reply("projects_milestone_add", { project: fresh(p), milestone_id: id });
+    }
     if (op === "projects_milestone_update") {
       const p = projects.find((x) => x.milestones.some((m) => m.id === body.milestone_id))!;
       const m = p.milestones.find((x) => x.id === body.milestone_id)!;

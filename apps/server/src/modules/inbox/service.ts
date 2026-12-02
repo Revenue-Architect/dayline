@@ -53,6 +53,17 @@ function checkOpenUi(program: string, summary: string | null | undefined, known:
   if (problems.length) throw new AppError("VALIDATION", `body.content is not a valid Dayline OpenUI program. Fix these and publish again, or use format "markdown":\n- ${problems.slice(0, 10).join("\n- ")}`, { problems });
 }
 
+type Editable = NonNullable<NonNullable<InboxPublishInput["body"]>["editable"]>;
+/** A person's values on the agent's newest fields. A choice they made stays only while it is still offered. */
+function keepValues(kept: Editable, next?: Editable): Editable {
+  if (!next) return kept;
+  const was = new Map(kept.fields.map((f) => [f.name, f.value]));
+  return { ...next, fields: next.fields.map((f) => {
+    const v = was.get(f.name);
+    return v === undefined || (f.type === "choice" && !f.options?.some((o) => o.value === v)) ? f : { ...f, value: v };
+  }) };
+}
+
 export class InboxService {
   private listeners = new Set<CardListener>();
   private tracker: CommitmentTracker | null = null;
@@ -87,7 +98,7 @@ export class InboxService {
     if (live) {
       const keepEdits = await this.humanEditedSinceLastPublish(tx, live);
       const body = keepEdits && live.body?.editable && input.body
-        ? { ...input.body, editable: live.body.editable }
+        ? { ...input.body, editable: keepValues(live.body.editable, input.body.editable) }
         : (input.body ?? live.body);
       const escalate = live.state === "snoozed" && input.priority === "urgent";
       const r = await tx.query<CardRow>(
@@ -459,9 +470,13 @@ export class InboxService {
   private async recentlyResolved(tx: Tx, workspaceId: string, input: InboxPublishInput): Promise<string | null> {
     const days = SUPPRESSION_DAYS[input.kind];
     if (!days) return null;
+    // A task opened again after its result was put away gets a new result (ADR-060).
     const r = await tx.query<{ id: string }>(
-      `select id from cards where workspace_id=$1 and dedupe_key=$2 and state in ('resolved','archived')
-         and resolved_at >= now() - ($3 || ' days')::interval order by resolved_at desc limit 1`,
+      `select id from cards c where workspace_id=$1 and dedupe_key=$2 and state in ('resolved','archived')
+         and resolved_at >= now() - ($3 || ' days')::interval
+         and not (dedupe_key like 'task-done:%' and exists (select 1 from tasks t where t.workspace_id=c.workspace_id and t.id=substring(c.dedupe_key from 11)
+               and (t.status='open' or t.completed_at > c.resolved_at)))
+       order by resolved_at desc limit 1`,
       [workspaceId, input.dedupe_key, String(days)]);
     return r.rows[0]?.id ?? null;
   }

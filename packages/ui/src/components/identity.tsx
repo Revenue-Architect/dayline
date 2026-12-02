@@ -76,8 +76,20 @@ export function PhaseTrack({ phases, marks = [], today, late, className }: {
   const dated = phases.length > 0 && phases.every((p) => p.start && p.end);
   const from = dated ? Math.min(...phases.map((p) => dayNo(p.start!))) : 0;
   const to = dated ? Math.max(...phases.map((p) => dayNo(p.end!))) : 0;
-  const span = Math.max(1, to - from);
-  const at = (d: string) => ((dayNo(d) - from) / span) * 100;
+  // The phases sit one after another, sized by their length, so a day is placed inside its own phase; a day in a gap
+  // between two is where they meet, never inside one that has ended.
+  const len = (p: PhaseTrackPhase) => Math.max(1, dayNo(p.end!) - dayNo(p.start!));
+  const total = dated ? phases.reduce((n, p) => n + len(p), 0) : 1;
+  const at = (d: string) => {
+    const day = dayNo(d);
+    let before = 0;
+    for (const p of phases) {
+      if (day < dayNo(p.start!)) return (before / total) * 100;
+      if (day <= dayNo(p.end!)) return ((before + Math.min(len(p), day - dayNo(p.start!))) / total) * 100;
+      before += len(p);
+    }
+    return 100;
+  };
   const now = dated && today && dayNo(today) >= from && dayNo(today) <= to ? at(today) : null;
   const current = phases.find((p) => p.state === "current");
   return (

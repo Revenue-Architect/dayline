@@ -93,14 +93,22 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
     mutationFn: () => api.op(ws.id, "tasks_update", { task_id: task.id, expected_version: task.version, status: closed ? "open" : "done", idempotency_key: newKey() }),
     // Ticked inside its open card, the task moves to another section and remounts: fold it first, so ?task= goes too (Fable QA).
     // A tick takes the task out of Today's list: say so, with Undo (final QA: there was nowhere to untick it).
-    onSuccess: (r) => {
-      setView("row");
-      if (closed) return;
-      toast(`Done: ${task.title}`, { duration: 5000, action: { label: "Undo", onClick: () => void api.op(ws.id, "tasks_update", { task_id: task.id, expected_version: r.task.version, status: "open", idempotency_key: newKey() })
-        .then(invalidate).catch((e: Error) => toast.error(`Couldn't undo: ${e.message}`)) } });
-    },
+    onSuccess: (r) => { setView("row"); if (!closed) sayDone(r.task.version); },
     onSettled: invalidate,
   });
+  /** Undo gives back the time it had, too: completing a planned task fills that in. */
+  const sayDone = (version: number) => toast(`Done: ${task.title}`, { duration: 5000, action: { label: "Undo", onClick: () => void
+    api.op(ws.id, "tasks_update", { task_id: task.id, expected_version: version, status: "open", actual_minutes: task.actualMinutes ?? null, idempotency_key: newKey() })
+      .then(invalidate).catch((e: Error) => toast.error(`Couldn't undo: ${e.message}`)) } });
+  // Ticked in its open card with unsaved edits: they are saved with the tick, through the form, so nothing typed is lost.
+  const ticking = useRef(false);
+  const tick = () => {
+    const form = view === "card" && formDirty ? document.getElementById(cardId)?.querySelector("form") : null;
+    if (!form) { toggle.mutate(); return; }
+    ticking.current = true;
+    form.requestSubmit();
+    ticking.current = false;
+  };
   const overdue = !closed && task.dueAt && isOverdue(task.dueAt, !!task.dueAllDay, ws.timezone);
   const [view, setView] = useState<"row" | "card">("row");
   // The form is remade on each open, so it starts from the task as it is now.
@@ -111,9 +119,10 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
   const [subTitle, setSubTitle] = useState("");
 
   const save = useMutation({
-    mutationFn: (v: TaskValues) => api.op(ws.id, "tasks_update", {
+    mutationFn: ({ tick: ticked, ...v }: TaskValues & { tick?: boolean }) => api.op(ws.id, "tasks_update", {
       task_id: task.id,
       expected_version: base,
+      ...(ticked ? { status: closed ? "open" as const : "done" as const } : {}),
       title: v.title,
       notes: v.notes.trim() ? v.notes : null,
       due_at: v.dueAt,
@@ -132,6 +141,7 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
     }),
     onSuccess: (r, v) => {
       setView("row"); invalidate();
+      if (v.tick && !closed) sayDone(r.task.version);
       if (v.assignee === "agent" && task.assignee !== "agent" && r.task.status === "open") handedOverToast(ws.id, r.task, invalidate);
     },
   });
@@ -314,8 +324,8 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
           role="checkbox"
           aria-checked={done}
           aria-label={done ? `Mark "${task.title}" not done` : cancelled ? `Reopen "${task.title}"` : `Complete "${task.title}"`}
-          disabled={toggle.isPending}
-          onClick={() => toggle.mutate()}
+          disabled={toggle.isPending || save.isPending}
+          onClick={tick}
           className={cn(
             // 22 px to see, 44 px to tap: the ::before pad widens the hit area without moving the layout.
             "relative mt-px grid size-[22px] shrink-0 place-items-center rounded-full border transition-[background-color,border-color,scale] duration-[160ms] ease-out active:scale-[0.92] motion-reduce:active:scale-100 before:absolute before:-inset-[11px] before:content-['']",
@@ -422,7 +432,7 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
                 waitingOn: task.waitingOn ?? null,
               }}
               submitLabel="Save" busy={save.isPending} error={saveError}
-              onSubmit={(v) => (formDirty ? save.mutate(v) : setView("row"))} onCancel={() => setView("row")} onDirtyChange={setFormDirty}
+              onSubmit={(v) => (formDirty ? save.mutate({ ...v, tick: ticking.current }) : setView("row"))} onCancel={() => setView("row")} onDirtyChange={setFormDirty}
             />
             {/* Where the agent stands, and the one way on, as on the row (ADR-060). */}
             {task.agent && !cancelled && <div className="px-4 pb-3"><AgentTaskState task={task} /></div>}

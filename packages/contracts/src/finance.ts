@@ -88,7 +88,7 @@ export interface FinanceSummary {
   timezone: string;
   month: string;
   /** Per currency: sent and unpaid; of that, past due; payments received this month; expenses this month. */
-  currencies: { currency: string; outstanding: Amount; overdue: Amount; paidThisMonth: Amount; expensesThisMonth: Amount }[];
+  currencies: { currency: string; outstanding: Amount; overdue: Amount; /** Overdue invoices in this currency. */ overdueCount: number; paidThisMonth: Amount; expensesThisMonth: Amount }[];
   drafts: number;
   overdueCount: number;
 }

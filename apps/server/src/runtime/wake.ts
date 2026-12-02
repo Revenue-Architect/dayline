@@ -111,13 +111,15 @@ export class Waker {
       if (run.back && l.run === run && !run.started) this.onReconnect(ws);
     } catch (e) {
       log.warn("wake failed", { workspaceId: ws, err: String(e) });
-      // It never reached the agent: the handover still waits, and `recover` starts it when the agent is back. A timeout
+      // It never reached the agent: the handover still waits. A timeout
       // may have reached it, so that one is said on the task instead of being sent twice.
       if (e instanceof AppError && e.retryable && !/timeout/i.test(String((e.details as { cause?: string } | undefined)?.cause))) {
         l.run = null;
         await this.db.query("delete from agent_runs where workspace_id=$1 and id=$2", [ws, run.id]);
         this.publish(ws, "offline", refs);
-        if (l.refs.size) this.schedule(ws);
+        // Tried again after the window: a short restart can come and go without a health check ever seeing it down.
+        for (const r of refs) l.refs.add(r);
+        this.schedule(ws);
         return;
       }
       await this.settle(ws, run, "error");

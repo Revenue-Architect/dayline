@@ -2497,6 +2497,12 @@
         "type": "text",
         "not_null": false,
         "default": null
+      },
+      {
+        "name": "repeat_of",
+        "type": "text",
+        "not_null": false,
+        "default": null
       }
     ],
     "public.users": [
@@ -4031,6 +4037,10 @@
       {
         "name": "tasks_planned",
         "def": "CREATE INDEX tasks_planned ON public.tasks USING btree (workspace_id, planned_at) WHERE ((planned_at IS NOT NULL) AND (deleted_at IS NULL))"
+      },
+      {
+        "name": "tasks_repeat_of",
+        "def": "CREATE INDEX tasks_repeat_of ON public.tasks USING btree (workspace_id, repeat_of) WHERE (repeat_of IS NOT NULL)"
       },
       {
         "name": "tasks_tags",

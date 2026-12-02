@@ -184,7 +184,7 @@ export async function stubApi(
         const c = byId.get(String(body.card_id))!;
         const next: Card = path.endsWith("/ops/inbox_edit_draft")
           ? { ...c, version: c.version + 1, body: { ...c.body!, editable: { ...c.body!.editable!, fields: c.body!.editable!.fields.map((f) => ({ ...f, value: (body.fields as Record<string, string>)[f.name] ?? f.value })) } } }
-          : { ...c, version: c.version + 1, state: "resolved" };
+          : { ...c, version: c.version + 1, state: body.action === "reopen" ? "open" : "resolved" };
         byId.set(c.id, next);
         return opReply(route, path.endsWith("/ops/inbox_act") ? "inbox_act" : "inbox_edit_draft", { card: next });
       }

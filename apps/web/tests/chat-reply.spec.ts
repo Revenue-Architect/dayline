@@ -65,7 +65,9 @@ test("a chat has its own link: the URL names it, search finds it, and the Assist
   await page.goto("/");
   await page.getByRole("button", { name: /Search, or create anything/ }).click();
   await page.getByPlaceholder("Search, or create anything…").last().fill("acme");
-  await page.getByRole("option", { name: /Pricing for Acme/ }).click();
+  // Enter opens the chat it shows, never a new task of that name (Codex QA 2026-12-02).
+  await expect(page.getByRole("option", { name: /Pricing for Acme/ })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/chat\?c=s1/);
   await page.goto("/");
   await page.getByRole("button", { name: "Assistant" }).first().click();

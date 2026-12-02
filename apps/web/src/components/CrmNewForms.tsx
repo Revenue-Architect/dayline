@@ -6,7 +6,7 @@ import { Alert, Button, Field, Input, chipClass, cn, toast } from "@dayline/ui";
 import { api, ApiError } from "../lib/api";
 import { newKey } from "../lib/key";
 import { RECORDS } from "../lib/module-registry";
-import { createdToast } from "../lib/created";
+import { createdToast, type MadeTask } from "../lib/created";
 import { useSession } from "../lib/session";
 import { useModules } from "../lib/modules";
 import { addDays, dateText, localDate } from "../lib/time";
@@ -54,8 +54,9 @@ function useCompanyNames() {
 }
 
 /** Undo for a CRM record just created: it goes to trash; a company typed on a person or deal stays (spec §6a). */
-function undoable(ws: string, qc: QueryClient, label: string, rec: { ref: string; version: number }) {
-  createdToast(ws, label, { kind: "crm", ref: rec.ref, version: rec.version }, () => {
+function undoable(ws: string, qc: QueryClient, label: string, rec: { ref: string; version: number }, tasks?: MadeTask[]) {
+  createdToast(ws, label, { kind: "crm", ref: rec.ref, version: rec.version, tasks }, () => {
+    if (tasks?.length) void qc.invalidateQueries({ queryKey: ["tasks", ws] });
     qc.removeQueries({ queryKey: ["crm", ws, "record", rec.ref] }); qc.removeQueries({ queryKey: ["crm", ws, "timeline", rec.ref] });
     void qc.invalidateQueries({ queryKey: ["crm", ws] });
   });
@@ -166,18 +167,20 @@ export function DealForm({ heading, onCreated, onCancel }: { heading: ReactNode;
         ...(companyId ? { company_id: companyId } : { company_name: company.trim() || undefined }),
         idempotency_key: newKey(),
       });
+      const tasks: MadeTask[] = [];
       if (followUp && on("tasks") && stage !== "won" && stage !== "lost") {
         await api.op(ws.id, "tasks_create", { title: `Follow up on ${title.trim()}`.slice(0, 300), due_at: followDate, links: [{ ref: r.deal.ref, kind: "about" }], idempotency_key: newKey() })
+          .then((t) => { tasks.push({ id: t.task.id, version: t.task.version }); })
           .catch((e: Error) => toast.error(`The deal is in, but its follow-up step wasn't: ${e.message}`));
       }
-      return r;
+      return { ...r, tasks };
     },
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["crm", ws.id] });
       qc.invalidateQueries({ queryKey: ["tasks", ws.id] });
       setTitle(""); setStage("lead"); setAmount(""); setCurrency(DEFAULT_CURRENCY); setClose(""); setCompany(""); setPersonId(""); setFollowUp(true);
       onCreated(RECORDS.crm.deal.href(r.deal.id));
-      undoable(ws.id, qc, "Deal added", r.deal);
+      undoable(ws.id, qc, "Deal added", r.deal, r.tasks);
     },
   });
   return (

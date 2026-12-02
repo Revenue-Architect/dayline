@@ -71,6 +71,17 @@ test("the clash is drawn from the two events, a draft can be edited before sendi
   await expect(read.getByRole("link", { name: /Acme prep/ })).toBeVisible();
   await read.getByRole("button", { name: "Done", exact: true }).click();
   await expect.poll(() => acts(calls).slice(2).sort()).toEqual([["inbox_act", "r1", "done"], ["inbox_act", "r2", "done"]]);
+  // Undo brings back every card in it (Codex QA 2026-12-02: the folder had none).
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => acts(calls).slice(4).sort()).toEqual([["inbox_act", "r1", "reopen"], ["inbox_act", "r2", "reopen"]]);
+});
+
+test("Done and Dismiss in an open Inbox card can be undone (Codex QA 2026-12-02)", async ({ page }) => {
+  const calls = await stubApi(page, [{ ...CARDS[3]! }], { agent: true });
+  await page.goto("/inbox?view=all&card=r1");
+  await page.getByRole("button", { name: /^Done/ }).last().click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => acts(calls)).toEqual([["inbox_act", "r1", "done"], ["inbox_act", "r1", "reopen"]]);
 });
 
 test("the last one done shows the end and when the agent looks again; the list is one tap away and remembered", async ({ page }) => {
@@ -138,4 +149,30 @@ test("in the Inbox too, a card waiting for something can't be approved by button
   await page.keyboard.press("a");
   await page.waitForTimeout(300);
   expect(acts(calls)).toEqual([]);
+});
+
+// Codex QA 2026-12-02: the sheet showed the first choice only, and approving sent the others unseen.
+test("a day plan shows a choice for each task, and approving sends every pick", async ({ page }) => {
+  const opts = (a: string, b: string) => [{ value: a, label: a }, { value: b, label: b }];
+  const calls = await stubApi(page, [card({ id: "c1", kind: "approval", title: "Plan your afternoon", actions: [{ id: "a", label: "Plan it", kind: "approve" }],
+    body: { format: "markdown", content: "", editable: { fields: [
+      { name: "t1", label: "Write the proposal", type: "choice", value: "1:00 PM", options: opts("1:00 PM", "2:00 PM") },
+      { name: "t2", label: "Call the printer", type: "choice", value: "3:00 PM", options: opts("3:00 PM", "4:00 PM") }] } },
+    onApprove: { session: "new", instruction: "Plan the tasks at the picked times.", payload_fields: ["t1", "t2"] } })], { agent: true });
+  await page.goto("/");
+  await page.locator("section.tw").getByRole("button", { name: "Plan your afternoon" }).click();
+  const sheet = page.getByRole("dialog", { name: "Plan your afternoon" });
+  await expect(sheet.getByRole("radiogroup")).toHaveCount(2);
+  await sheet.getByRole("radiogroup", { name: "Call the printer" }).getByRole("radio", { name: "4:00 PM" }).click();
+  await sheet.getByRole("button", { name: "Plan it" }).click();
+  await expect.poll(() => acts(calls)).toEqual([["inbox_edit_draft", "c1", { t1: "1:00 PM", t2: "4:00 PM" }], ["inbox_act", "c1", "approve"]]);
+});
+
+test("in the Inbox a clash with new times is approved, not just marked done (Codex QA 2026-12-02)", async ({ page }) => {
+  const calls = await stubApi(page, [card({ id: "c1", kind: "alert", title: "Thursday has a clash", actions: [{ id: "a", label: "Move it", kind: "approve" }],
+    body: { format: "markdown", content: "", editable: { fields: [{ name: "time", label: "New time", type: "choice", value: "tue", options: slots }] } },
+    onApprove: { session: "new", instruction: "Move the review to the picked time.", payload_fields: ["time"] } })], { agent: true });
+  await page.goto("/inbox?view=all&card=c1");
+  await page.getByRole("button", { name: /^Move it/ }).click();
+  await expect.poll(() => acts(calls)).toEqual([["inbox_act", "c1", "approve"]]);
 });

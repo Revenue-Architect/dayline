@@ -95,17 +95,19 @@ async function main() {
   // minute while it isn't (a first boot under emulation can outlast the first try).
   if (process.env.DAYLINE_TALON_AUTOCONNECT === "1" && cfg.DAYLINE_TALON_HOME) {
     const home = cfg.DAYLINE_TALON_HOME;
-    let trying = false;
+    let trying = false, again = false;
     const connect = () => {
-      if (trying) return;
+      if (trying) { again = true; return; } // asked while one is under way: once more after it
       trying = true;
-      autoConnectTalon(home, `http://127.0.0.1:${cfg.DAYLINE_PORT}/mcp`, workspaceId)
+      db.query<{ timezone: string }>("select timezone from workspaces where id=$1", [workspaceId])
+        .then((r) => autoConnectTalon(home, `http://127.0.0.1:${cfg.DAYLINE_PORT}/mcp`, workspaceId, process.env, r.rows[0]?.timezone))
         .then((r) => { if (r !== "no-talon") clearInterval(retry); })
         .catch((e) => log.warn("could not connect Talon yet; retrying", { err: e instanceof Error ? e.message : String(e) }))
-        .finally(() => { trying = false; });
+        .finally(() => { trying = false; if (again) { again = false; connect(); } });
     };
     const retry = setInterval(connect, 60_000);
     connect();
+    setup.onOwner = connect; // the owner's browser has just said which time zone they are in
   }
 
   const shutdown = async () => {

@@ -131,8 +131,7 @@ describe("a task given to the agent", () => {
     const t = await give();
     await wait();
     expect((await stateOf(t.id))!.state).toBe("waiting");
-    rt.fail = null;
-    await waker.recover(ws);
+    rt.fail = null; // back before any health check saw it gone: nothing calls `recover`
     await wait();
     expect(rt.woken).toBe(1);
     waker.onTurn(ws, "chat-1", "started"); waker.onTurn(ws, "chat-1", "ended", "ok");
@@ -220,6 +219,21 @@ describe("a task given to the agent", () => {
 });
 
 describe("what a run made, and who hears about it", () => {
+  it("a task opened again after its result was put away gets a new result card (Codex QA 2026-12-02)", async () => {
+    const { ws, run, give, op } = await setup();
+    const t = await give("Compare venues");
+    const card = { dedupe_key: `task-done:${t.id}`, kind: "report", title: "Three venues" };
+    const v1 = (await run<{ task: Task }>(agent(ws), "tasks_update", { task_id: t.id, expected_version: t.version, status: "done" })).task;
+    const first = await op.publish(agent(ws), InboxPublishInput.parse(card));
+    await op.act(human(ws), first.card_id, { action: "done", expected_version: 1, idempotency_key: "result-done-01" });
+    expect((await op.publish(agent(ws), InboxPublishInput.parse(card))).suppressed).toBe(true); // the same finish, said twice
+    const open = (await run<{ task: Task }>(human(ws), "tasks_update", { task_id: t.id, expected_version: v1.version, status: "open" })).task;
+    await run(agent(ws), "tasks_update", { task_id: t.id, expected_version: open.version, status: "done" });
+    const second = await op.publish(agent(ws), InboxPublishInput.parse(card));
+    expect(second).toMatchObject({ created: true });
+    expect((await run<{ tasks: Task[] }>(human(ws), "tasks_list", { status: "done" })).tasks[0]!.agent!.cardId).toBe(second.card_id);
+  });
+
   it("keeps what the agent linked to a note during its run", async () => {
     const { ws, waker, run } = await setup();
     await db.query("insert into workspace_modules(workspace_id,module_id,enabled,config) values ($1,'notes',true,'{\"wake\":true}')", [ws]);

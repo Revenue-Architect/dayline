@@ -249,19 +249,16 @@ export class CalendarService {
       const key = clashKey(a.id, b.id);
       live.add(key);
       if (Date.parse(a.end) <= now) continue;
-      // Once per pair: a card the agent has since filled in (proposed times, an on-approve) or the person has dismissed
-      // is theirs; republishing would reset it every 15 minutes.
-      if ((await this.db.query("select 1 from cards where workspace_id=$1 and dedupe_key=$2 limit 1", [ws, key])).rowCount) continue;
       const day = new Date(b.start).toLocaleDateString("en-CA", { timeZone: tz, weekday: "long" });
       const overlapEnd = Math.min(Date.parse(a.end), Date.parse(b.end));
-      await this.ops!.run(system(ws), "inbox_publish", {
+      await this.alertClash(ws, {
         dedupe_key: key, kind: "alert", priority: "normal",
         title: `${day} has a clash`.slice(0, 80),
         summary: `${a.title} and ${b.title} overlap from ${hm(b.start)} to ${hm(new Date(overlapEnd).toISOString())}.`.slice(0, 280),
         // It lasts as long as the clash does (an alert's default 72 hours would end a clash found a week ahead).
         due_at: a.start, expires_at: new Date(overlapEnd).toISOString(),
         links: [{ ref: a.ref, title: a.title.slice(0, 200), kind: "clash" }, { ref: b.ref, title: b.title.slice(0, 200), kind: "clash" }],
-      }).catch((e) => log.warn("clash card failed", { err: String(e) }));
+      });
     }
     // A planned block under a meeting: the same card, so the agent can offer the block a new slot (spec 2026-12-01 §3.3).
     const blocks = this.readers ? await this.readers.busy(this.db, ws, from, to).catch(() => []) : [];
@@ -273,15 +270,14 @@ export class CalendarService {
         const key = clashKey(m.id, b.ref);
         live.add(key);
         if (end <= now) continue;
-        if ((await this.db.query("select 1 from cards where workspace_id=$1 and dedupe_key=$2 limit 1", [ws, key])).rowCount) continue;
         const day = new Date(start).toLocaleDateString("en-CA", { timeZone: tz, weekday: "long" });
-        await this.ops!.run(system(ws), "inbox_publish", {
+        await this.alertClash(ws, {
           dedupe_key: key, kind: "alert", priority: "normal",
           title: `${day} has a clash`.slice(0, 80),
           summary: `${b.title} is planned during ${m.title}, from ${hm(new Date(start).toISOString())} to ${hm(new Date(end).toISOString())}.`.slice(0, 280),
           due_at: new Date(start).toISOString(), expires_at: new Date(end).toISOString(),
           links: [{ ref: m.ref, title: m.title.slice(0, 200), kind: "clash" }, { ref: b.ref, title: b.title.slice(0, 200), kind: "clash" }],
-        }).catch((e) => log.warn("clash card failed", { err: String(e) }));
+        });
       }
     }
     // Only when every account was read: an unreadable calendar is not a resolved clash.
@@ -292,6 +288,29 @@ export class CalendarService {
       await this.ops!.run(system(ws), "inbox_update", { dedupe_key: r.dedupe_key, resolve: "done", result: { summary: "These events no longer overlap.", links: [] } })
         .catch((e) => log.warn("clash resolve failed", { err: String(e) }));
     }
+  }
+
+  /**
+   * One alert for one overlap. While the overlap stays as it is, a card the agent has filled in (proposed times, an
+   * on-approve) or the person has put away is theirs, and is left alone: republishing would reset it every 15 minutes.
+   * When it moved, or came back after Dayline had closed its alert, the person is told again, and proposals for the old
+   * times go with the old card.
+   */
+  private async alertClash(ws: string, card: { dedupe_key: string; due_at: string; expires_at: string } & Record<string, unknown>) {
+    const was = (await this.db.query<{ id: string; state: string; due_at: string | null; expires_at: string | null; filled: boolean; last_by: string | null }>(
+      `select id, state, due_at, expires_at, body is not null or on_approve is not null as filled,
+              (select actor from actions where workspace_id=cards.workspace_id and subject='inbox:card:' || cards.id order by at desc limit 1) as last_by
+         from cards where workspace_id=$1 and dedupe_key=$2 order by created_at desc limit 1`, [ws, card.dedupe_key])).rows[0];
+    try {
+      if (was) {
+        // The end of the overlap says whether it moved. The due time too, until the agent writes the card: it may leave that out.
+        const same = Date.parse(was.expires_at ?? "") === Date.parse(card.expires_at) && (was.filled || Date.parse(was.due_at ?? "") === Date.parse(card.due_at));
+        const live = was.state === "open" || was.state === "snoozed";
+        if (was.state === "executing" || (same && (live || was.last_by !== system(ws).actor))) return;
+        if (live && was.filled) await this.ops!.run(system(ws), "inbox_update", { card_id: was.id, resolve: "done", result: { summary: "These events have moved since.", links: [] } });
+      }
+      await this.ops!.run(system(ws), "inbox_publish", { ...card, reopen: !!was });
+    } catch (e) { log.warn("clash card failed", { err: String(e) }); }
   }
 
   /** One event, with its description marked untrusted (spec §5.2). */

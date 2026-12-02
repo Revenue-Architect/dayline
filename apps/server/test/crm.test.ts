@@ -1026,6 +1026,26 @@ describe("CRM depth (spec 2026-12-01 §3.1)", () => {
     expect(undone.closeReason).toBe("fit");
   });
 
+  it("a logged call counts as a touch everywhere; a won deal's project counts while it isn't in the trash; weighted value rounds once (Codex QA 2026-12-02)", async () => {
+    const ws = await freshWorkspace(db);
+    const quiet = await deal(ws, { title: "Quiet", stage: "qualified", amount: "1024.10", currency: "USD" });
+    await db.query("update crm_deals set updated_at = now() - interval '30 days' where workspace_id=$1", [ws]);
+    const stale = async () => (await run<{ items: Deal[] }>(ws, "crm_list", { kind: "deal", stale_days: 14 })).items.map((d) => d.title);
+    expect(await stale()).toEqual(["Quiet"]);
+    await run(ws, "crm_log_activity", { about: quiet.ref, kind: "call", summary: "Talked" });
+    expect(await stale()).toEqual([]);
+    expect((await run<{ stale: unknown[] }>(ws, "crm_attention", {})).stale).toEqual([]);
+    const pipe = await run<{ weightedTotals: { amount: string }[] }>(ws, "crm_pipeline", {});
+    expect(pipe.weightedTotals.map((t) => t.amount)).toEqual(["358.44"]);
+    const won = await deal(ws, { title: "Won one", stage: "won" });
+    const p = (await run<{ project: { id: string; ref: string; version: number } }>(ws, "projects_create", { name: "Delivery" })).project;
+    await run(ws, "workspace_link", { from: p.ref, to: won.ref, kind: "about" });
+    const missing = async () => (await run<{ wonNoProject: { title: string }[] }>(ws, "crm_attention", {})).wonNoProject.map((x) => x.title);
+    expect(await missing()).toEqual([]);
+    await run(ws, "projects_delete", { project_id: p.id, expected_version: p.version });
+    expect(await missing()).toEqual(["Won one"]);
+  });
+
   it("crm_attention lists a deal whose next step is overdue and leaves out a trashed one", async () => {
     const ws = await freshWorkspace(db);
     const live = await deal(ws, { title: "Live deal", stage: "proposal" });

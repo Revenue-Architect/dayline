@@ -7,11 +7,13 @@ import { newKey } from "./key";
  * Tasks, notes, CRM records and projects go to trash (restorable for 30 days); a draft invoice or an expense is
  * deleted, since Finance has no trash (founder, 2026-11-30, Q4).
  */
+export interface MadeTask { id: string; version: number }
+/** `tasks`: the ones made with it (a deal's follow-up, a copied plan), which go when it does. */
 export type Created =
   | { kind: "task"; id: string; version: number; forAgent?: boolean }
   | { kind: "note"; id: string; version: number }
-  | { kind: "crm"; ref: string; version: number }
-  | { kind: "project"; id: string; version: number }
+  | { kind: "crm"; ref: string; version: number; tasks?: MadeTask[] }
+  | { kind: "project"; id: string; version: number; tasks?: MadeTask[] }
   | { kind: "invoice"; id: string; version: number }
   | { kind: "expense"; id: string; version: number };
 
@@ -79,6 +81,7 @@ export function createdToast(ws: string, label: string, created: Created, then?:
       label: "Undo",
       onClick: () => {
         undoOp(ws, created)
+          .then(() => Promise.allSettled(("tasks" in created ? created.tasks ?? [] : []).map((t) => undoOp(ws, { kind: "task", ...t }))))
           .then(() => { toast(created.kind === "invoice" || created.kind === "expense" ? "Removed" : "Moved to trash"); then?.(); })
           .catch((e: Error) => toast.error(`Couldn't undo: ${e.message}`));
       },

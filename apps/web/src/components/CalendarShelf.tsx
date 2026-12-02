@@ -47,12 +47,18 @@ function usePlanNext() {
   return useMutation({
     mutationFn: async (t: Task) => {
       const free = await api.op(ws.id, "calendar_find_free_time", { duration_minutes: blockMinutes(t), limit: 1 });
+      // A calendar that can't be read may hold a meeting right there: say so and leave the task where it is.
+      if (free.unavailable.length) throw new Error(free.unavailable.some((u) => u.reason === "reauth_required")
+        ? "Google Calendar needs reconnecting (Settings), so your free time isn't known. You can still put the task on the grid yourself."
+        : "Google Calendar didn't answer, so your free time isn't known. Try again, or put the task on the grid yourself.");
       const slot = free.slots[0];
       if (!slot) throw new Error(`No ${lengthLabel(blockMinutes(t))} free in your working hours in the next two weeks`);
-      await api.op(ws.id, "tasks_update", { task_id: t.id, expected_version: t.version, planned_at: slot.start, estimate_minutes: blockMinutes(t), idempotency_key: newKey() });
-      return slot.start;
+      const r = await api.op(ws.id, "tasks_update", { task_id: t.id, expected_version: t.version, planned_at: slot.start, estimate_minutes: blockMinutes(t), idempotency_key: newKey() });
+      return { at: slot.start, version: r.task.version };
     },
-    onSuccess: (at, t) => toast(`${t.title} planned for ${shortWhen(at, ws.timezone)}`),
+    onSuccess: (r, t) => toast(`${t.title} planned for ${shortWhen(r.at, ws.timezone)}`, { duration: 5000, action: { label: "Undo", onClick: () => void
+      api.op(ws.id, "tasks_update", { task_id: t.id, expected_version: r.version, planned_at: t.plannedAt, estimate_minutes: t.estimateMinutes, idempotency_key: newKey() })
+        .then(() => qc.invalidateQueries({ queryKey: ["tasks", ws.id] })).catch((e: Error) => toast.error(`Couldn't undo: ${e.message}`)) } }),
     onError: (e: Error) => toast.error(e.message),
     onSettled: () => qc.invalidateQueries({ queryKey: ["tasks", ws.id] }),
   });

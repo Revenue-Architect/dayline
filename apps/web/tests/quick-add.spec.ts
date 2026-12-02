@@ -268,6 +268,13 @@ test("a yes covers one exit, never an editor that stays open with its edits (ind
   expect(confirmDiscard()).toBe(true);
 });
 
+test("a range in a named zone is that instant, and every weekday said on a Saturday starts on Monday (Codex QA 2026-12-02)", () => {
+  const sat = Date.parse("2026-10-31T15:00:00Z"); // Sat 31 Oct, 11:00 in Toronto; the clocks go back that night
+  expect(parseQuickAdd("Call Lee tomorrow 2-3pm PST", tz, sat)).toMatchObject({ title: "Call Lee", plannedAt: "2026-11-01T22:00:00.000Z", estimateMinutes: 60 });
+  expect(parseQuickAdd("Publish digest every weekday", tz, sat)).toMatchObject({ dueAt: at("2026-11-02T00:00"), allDay: true });
+  expect(parseQuickAdd("Review tomorrow 2pm 45m every Thursday", tz, sat)).toBeNull();
+});
+
 test("a link to a task that's gone says so (Haiku QA Lena)", async ({ page }) => {
   await stubApi(page, [], { tasks: [] });
   await page.goto("/tasks?task=tsk_gone");

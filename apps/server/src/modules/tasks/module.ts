@@ -83,9 +83,9 @@ async function withBlockers(q: Db | Tx, ws: string, tasks: Task[]): Promise<Task
  * Where each task that is the agent's stands (ADR-060). For a person only: the agent knows what it is doing. The last
  * assignment starts the clock; a run that covers the task after it, and the agent's own writes, say the rest.
  */
-async function withAgent(q: Db | Tx, scope: OpScope, tasks: Task[]): Promise<Task[]> {
+async function withAgent(q: Db | Tx, scope: { workspaceId: string; forPerson: boolean }, tasks: Task[]): Promise<Task[]> {
   const own = tasks.flatMap((t) => [t, ...(t.subtasks ?? [])]).filter((t) => t.assignee === "agent" && t.status !== "cancelled");
-  if (!own.length || !scope.actor.startsWith("human:")) return tasks;
+  if (!own.length || !scope.forPerson) return tasks;
   const r = await q.query<{ ref: string; by: string | null; done_by: string | null; seconds: string | null; run_status: string | null; run_live: boolean | null; wrote: boolean; card: string | null }>(
     `select x.ref, a.actor as by, d.actor as done_by, extract(epoch from d.at - a.at) as seconds, r.status as run_status, r.ended_at is null and r.id is not null as run_live,
             exists (select 1 from actions w where w.workspace_id=$1 and w.subject=x.ref and w.actor like 'agent:%' and w.at > coalesce(a.at, '-infinity')) as wrote,
@@ -163,6 +163,7 @@ export async function insertTask(
     external_ref?: string | null; reminder_at?: string | null;
     planned_at?: string | null; estimate_minutes?: number | null; actual_minutes?: number | null; recurrence?: string | null; waiting_on?: string | null;
     links?: { ref: string; kind?: string }[];
+    repeat_of?: string;
   },
 ): Promise<{ task: Task; changes: OpChange[] }> {
   const parentId = input.parent_id ?? null;
@@ -174,12 +175,12 @@ export async function insertTask(
   const rule = input.recurrence ? normaliseRule(input.recurrence) : null;
   const r = await tx.query<Row>(
     `insert into tasks(workspace_id,id,title,notes,due_at,due_all_day,assignee,priority,tags,parent_id,external_ref,reminder_at,created_by,
-                       planned_at,estimate_minutes,actual_minutes,recurrence_rule,waiting_on)
-     values ($1,$2,$3,$4,$5,$13,$6,$7,$8,$9,$10,$11,$12,$14,$15,$16,$17,$18) returning *`,
+                       planned_at,estimate_minutes,actual_minutes,recurrence_rule,waiting_on,repeat_of)
+     values ($1,$2,$3,$4,$5,$13,$6,$7,$8,$9,$10,$11,$12,$14,$15,$16,$17,$18,$19) returning *`,
     [
       scope.workspaceId, id, input.title, input.notes ?? null, dueAt, input.assignee ?? "person",
       input.priority ?? null, dedupeTags(input.tags), parentId, input.external_ref ?? null, input.reminder_at ?? null, scope.actor, allDay,
-      input.planned_at ?? null, input.estimate_minutes ?? null, input.actual_minutes ?? null, rule, input.waiting_on ?? null,
+      input.planned_at ?? null, input.estimate_minutes ?? null, input.actual_minutes ?? null, rule, input.waiting_on ?? null, input.repeat_of ?? null,
     ],
   );
   const task = toTask(r.rows[0]!);
@@ -268,30 +269,32 @@ export function tasksModule(links: Links): ServerModule {
           const verb = completing ? "tasks.task.completed" : "tasks.task.updated";
           const changes: OpChange[] = [{ verb, ref: task.ref, title: task.title, before: { status: cur.status, assignee: cur.assignee, version: cur.version, plannedAt: cur.planned_at, dueAt: cur.due_at }, after: { title: task.title, status, assignee, version: task.version, plannedAt: task.plannedAt, dueAt: task.dueAt } }];
           if (assignee === "agent" && cur.assignee !== "agent") changes.push({ verb: "tasks.task.assigned", ref: task.ref, title: task.title, after: { title: task.title, assignee } });
-          // A repeating task ticked by mistake and unticked: the next one that completion made (created in its transaction,
-          // so at its completed_at) goes to trash if nobody has touched it since; a later occurrence stays (Fable review).
+          // A repeating task ticked by mistake and unticked: the next one that completion made goes to trash if nobody has
+          // touched it since; a later occurrence stays (Fable review).
           if (cur.status === "done" && status === "open" && cur.recurrence_rule && cur.completed_at) {
             const gone = await tx.query<Row>(
               `update tasks set deleted_at=now(), version=version+1, updated_at=now()
-                where workspace_id=$1 and id<>$2 and deleted_at is null and status='open' and version=1 and title=$3 and recurrence_rule=$4 and date_trunc('milliseconds', created_at) = date_trunc('milliseconds', $5::timestamptz) returning *`,
-              [scope.workspaceId, cur.id, cur.title, cur.recurrence_rule, cur.completed_at]);
+                where workspace_id=$1 and repeat_of=$2 and deleted_at is null and status='open' and version=1 returning *`,
+              [scope.workspaceId, cur.id]);
             for (const g of gone.rows) { const n = toTask(g); changes.push({ verb: "tasks.task.deleted", ref: n.ref, title: n.title, before: { version: 1 }, after: { title: n.title, version: n.version, deletedAt: n.deletedAt } }); }
           }
           // Completing a repeating task creates the next one in this transaction (spec 2026-12-01 §3.0, D20). An
           // idempotent replay returns the stored result and never reaches here, so a retry makes no second one.
           let next_task: Task | undefined;
           const nextAt = completing && task.recurrence ? nextOccurrence(task.recurrence, await workspaceTz(tx, scope.workspaceId), task) : null;
-          // Completed again while a next one is still open (it was edited, so the reopen kept it): the series doesn't fork (Fable review, finding 2).
-          const exists = nextAt && (await tx.query("select 1 from tasks where workspace_id=$1 and id<>$2 and deleted_at is null and status='open' and title=$3 and recurrence_rule=$4 limit 1",
-            [scope.workspaceId, task.id, task.title, task.recurrence])).rowCount;
+          // Completed again while its next one is still there (it was edited, so the reopen kept it): the series doesn't fork (Fable review, finding 2).
+          const exists = nextAt && (await tx.query("select 1 from tasks where workspace_id=$1 and repeat_of=$2 and deleted_at is null limit 1", [scope.workspaceId, task.id])).rowCount;
           if (nextAt && !exists) {
             const linked = await tx.query<{ from_ref: string; to_ref: string; kind: string }>(
-              "select from_ref, to_ref, kind from entity_links where workspace_id=$1 and (from_ref=$2 or to_ref=$2)", [scope.workspaceId, task.ref]);
+              "select from_ref, to_ref, kind from entity_links where workspace_id=$1 and (from_ref=$2 or to_ref=$2) order by created_at", [scope.workspaceId, task.ref]);
+            // Only records that are still there: a note in the trash must not stop the task from being ticked.
+            const others = linked.rows.map((l) => ({ ref: l.from_ref === task.ref ? l.to_ref : l.from_ref, kind: l.kind }));
+            const live = (await Promise.all(others.map((l) => links.resolve(tx, scope.workspaceId, l.ref, scope.principal)))).map(Boolean);
             const made = await insertTask(tx, scope, links, {
               title: task.title, notes: task.notes ?? undefined, due_at: nextAt.dueAt ?? undefined, due_all_day: nextAt.dueAt ? nextAt.allDay : undefined, assignee: task.assignee,
               priority: task.priority, tags: task.tags, parent_id: task.parentId, recurrence: task.recurrence,
               planned_at: nextAt.plannedAt, estimate_minutes: task.estimateMinutes,
-              links: linked.rows.map((l) => ({ ref: l.from_ref === task.ref ? l.to_ref : l.from_ref, kind: l.kind })).slice(0, 10),
+              links: others.filter((_, i) => live[i]).slice(0, 10), repeat_of: task.id,
             });
             next_task = made.task;
             changes.push(...made.changes);
@@ -423,15 +426,15 @@ export function tasksModule(links: Links): ServerModule {
             }
             for (const t of tasks) t.subtasks = byParent.get(t.id) ?? [];
           }
-          return { result: { tasks: await withAgent(tx, scope, await withBlockers(tx, scope.workspaceId, tasks)) } };
+          return { result: { tasks: await withAgent(tx, { workspaceId: scope.workspaceId, forPerson: scope.actor.startsWith("human:") }, await withBlockers(tx, scope.workspaceId, tasks)) } };
         },
       }),
     ],
-    resolveRef: async (db: Db | Tx, ws, type, id) => {
+    resolveRef: async (db: Db | Tx, ws, type, id, principal) => {
       if (type !== "task") return null;
       const r = (await db.query<Row>("select * from tasks where workspace_id=$1 and id=$2 and deleted_at is null", [ws, id])).rows[0];
       if (!r) return null;
-      const t = toTask(r);
+      const t = (await withAgent(db, { workspaceId: ws, forPerson: !principal }, await withBlockers(db, ws, [toTask(r)])))[0]!;
       const label = t.status === "done" ? "Done" : t.status === "cancelled" ? "Cancelled" : "Open";
       return { ref: t.ref, title: t.title, summary: [label, t.dueAt ? `due ${t.dueAt}` : null].filter(Boolean).join(" · "), record: t };
     },

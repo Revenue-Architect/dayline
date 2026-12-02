@@ -60,8 +60,10 @@ export async function connectTalon(home: string, mcpUrl: string, env: NodeJS.Pro
     // Talon's hourly heartbeat runs whether or not there is work (100-175K tokens a run on staging); Dayline wakes
     // the agent when something changes. It stays switchable on the Agent screen.
     if (cfg.heartbeat === undefined) cfg.heartbeat = false;
-    // Scheduled jobs ("every weekday at 8") run in Talon's time zone, which is UTC until set.
-    if (cfg.timezone === undefined && env.DAYLINE_TIMEZONE) cfg.timezone = env.DAYLINE_TIMEZONE;
+    // Scheduled jobs ("every weekday at 8") run in Talon's time zone, which is UTC until set: the workspace's, which the
+    // owner's browser gives at setup. One the person set in Talon's own config stays.
+    const tz = (await db.query<{ timezone: string }>("select timezone from workspaces where id=$1", [ws])).rows[0]?.timezone;
+    if (tz && (cfg.timezone === undefined || cfg.timezone === (env.DAYLINE_TIMEZONE || "UTC"))) cfg.timezone = tz;
     const bg = cfg.openaiBackgroundTools;
     if (bg === undefined || bg === "lean") cfg.openaiBackgroundTools = ["dayline-tools"];
     else if (Array.isArray(bg) && !bg.includes("dayline-tools")) cfg.openaiBackgroundTools = [...bg, "dayline-tools"];
@@ -90,17 +92,19 @@ function installIdentity(home: string) {
  * background tools loaded (a plugin reload alone leaves `openaiBackgroundTools` as it was at boot).
  * Dayline and Talon share a namespace held by the `net` service, so Talon's restart leaves Dayline's network intact.
  */
-export async function autoConnectTalon(home: string, mcpUrl: string, workspaceId: string, env: NodeJS.ProcessEnv = process.env) {
+export async function autoConnectTalon(home: string, mcpUrl: string, workspaceId: string, env: NodeJS.ProcessEnv = process.env, timezone?: string) {
   const cfgPath = join(home, "config.json");
   if (!existsSync(cfgPath)) return "no-talon" as const;
-  const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as { plugins?: { name?: string; args?: string[] }[]; openaiBaseUrl?: string };
+  const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as { plugins?: { name?: string; args?: string[] }[]; openaiBaseUrl?: string; timezone?: string };
   const connected = Array.isArray(cfg.plugins) && cfg.plugins.some((p) => p.name === "dayline");
   // Connected and Talon has started since (its pid file is newer than the last connect's backup): done. Otherwise
   // the restart didn't happen, or an older Dayline copied the endpoint into config.json, where it would outlive
-  // clearing it in .env, or put the shim beside Talon's data: fix what's needed and restart Talon again.
+  // clearing it in .env, or put the shim beside Talon's data, or
+  // the owner's browser has said which time zone they are in since: fix what's needed and restart Talon again.
   const mtime = (f: string) => { try { return statSync(join(home, f)).mtimeMs; } catch { return 0; } };
   const lastConnect = Math.max(0, ...readdirSync(home).filter((f) => f.startsWith("config.json.bak-") && f.endsWith("-dayline")).map(mtime));
-  const stale = !!env.DAYLINE_TALON_DATA && (!!cfg.openaiBaseUrl || !!cfg.plugins?.some((p) => p.name === "dayline" && p.args?.includes(OLD_COMPOSE_SHIM)));
+  const stale = !!env.DAYLINE_TALON_DATA && (!!cfg.openaiBaseUrl || !!cfg.plugins?.some((p) => p.name === "dayline" && p.args?.includes(OLD_COMPOSE_SHIM))
+    || (!!timezone && cfg.timezone !== timezone && (cfg.timezone === undefined || cfg.timezone === (env.DAYLINE_TIMEZONE || "UTC"))));
   if (connected && !stale && mtime("talon.pid") > lastConnect) return "connected" as const;
   // Talon's gateway port is in its pid file and its bearer token in keys/ (talon src/cli/daemon-api.ts). Both
   // are read before the config changes, so a Talon that can't be restarted yet is retried on the next start.

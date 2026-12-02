@@ -37,7 +37,8 @@ function readingCard(reading: Card[]): Card {
 
 type Shape = "slots" | "choice" | "clash" | "letter" | "invoice" | "folder" | "tile";
 
-const choiceOf = (c: Card) => c.body?.editable?.fields.find((f) => f.type === "choice" && (f.options?.length ?? 0) > 1) ?? null;
+const choicesOf = (c: Card) => (c.body?.editable?.fields ?? []).filter((f) => f.type === "choice" && (f.options?.length ?? 0) > 1);
+const choiceOf = (c: Card) => choicesOf(c)[0] ?? null;
 const textFieldsOf = (c: Card) => (c.body?.editable?.fields ?? []).filter((f) => f.type !== "choice");
 const refsOf = (c: Card, prefix: string) => c.links.flatMap((l) => ("ref" in l && l.ref.startsWith(prefix) ? [l] : []));
 
@@ -320,18 +321,25 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
     mutationFn: async ({ c, a }: { c: Card; a: Act }) => {
       if (c.id !== READING) return submit(ws.id, c, a, valuesOf(c));
       // The folder: each card in it, as the person saw it.
-      const inside = readingAt.current ?? [];
-      const now = inside.flatMap((r) => reading.filter((x) => x.id === r.id));
-      await Promise.all(now.map((r) => api.act(ws.id, r.id, { action: a.action, expected_version: r.version, ...(a.until ? { until: a.until } : {}) })));
-      return { card: c };
+      // One the agent has rewritten since stays, and the folder shows it as it is now.
+      const inside = (readingAt.current ?? []).filter((r) => reading.some((x) => x.id === r.id));
+      const did = await Promise.allSettled(inside.map((r) => api.act(ws.id, r.id, { action: a.action, expected_version: r.version, ...(a.until ? { until: a.until } : {}) })));
+      const left = inside.filter((_, i) => did[i]!.status === "rejected");
+      if (left.length) {
+        const fresh = (await qc.fetchQuery({ queryKey: ["inbox", ws.id, "reading-again", Date.now()], queryFn: () => api.inbox(ws.id, "ready"), gcTime: 0 })).cards;
+        readingAt.current = left.map((r) => fresh.find((x) => x.id === r.id) ?? r);
+        throw new Error(`${left.length === 1 ? `"${left[0]!.title}" changed` : `${left.length} of these changed`} since you opened this. Have another look.`);
+      }
+      return { card: c, also: did.flatMap((x) => (x.status === "fulfilled" ? [{ id: x.value.card.id, version: x.value.card.version }] : [])) };
     },
     onSuccess: (r, { c, a }) => {
       const o = OUTCOME[a.action];
       setHandled((h) => ({ ...h, [c.id]: o.word }));
       setView("button");
       qc.invalidateQueries({ queryKey: ["inbox", ws.id] });
-      toast(o.word, o.undo && c.id !== READING ? { duration: 5000, action: { label: "Undo", onClick: () => {
-        api.act(ws.id, c.id, { action: "reopen", expected_version: r.card.version })
+      const back = "also" in r ? r.also : [{ id: c.id, version: r.card.version }]; // the folder brings back every card in it
+      toast(o.word, o.undo ? { duration: 5000, action: { label: "Undo", onClick: () => {
+        Promise.all(back.map((x) => api.act(ws.id, x.id, { action: "reopen", expected_version: x.version })))
           .then(() => { setHandled((h) => { const n = { ...h }; delete n[c.id]; return n; }); qc.invalidateQueries({ queryKey: ["inbox", ws.id] }); })
           .catch((e: Error) => toast.error(`Couldn't undo: ${e.message}`));
       } } } : { duration: 3000 });
@@ -467,11 +475,37 @@ function nextWakeLine(s: AgentStatus | undefined, tz: string, configured: boolea
   return "";
 }
 
+type ChoiceFieldDef = ReturnType<typeof choicesOf>[number];
+/** One choice as a radio group; the arrow keys move and pick. */
+function ChoiceField({ field, picked, first, onPick }: { field: ChoiceFieldDef; picked: string; first: boolean; onPick: (v: string) => void }) {
+  const options = field.options!;
+  return (
+    <Indicator.Root role="radiogroup" aria-label={field.label} trigger="press" value={picked} onValueChange={onPick} className="tw-options">
+      <Indicator.Thumb className="tw-options-thumb" />
+      {options.map((o) => (
+        <Indicator.Item key={o.value} value={o.value} role="radio" aria-checked={o.value === picked} className="tw-option" tabIndex={o.value === picked ? 0 : -1} data-autofocus={first && o.value === picked ? true : undefined}
+          onKeyDown={(e) => {
+            const i = options.findIndex((x) => x.value === picked);
+            const to = e.key === "ArrowDown" || e.key === "ArrowRight" ? i + 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? i - 1 : null;
+            if (to === null) return;
+            e.preventDefault();
+            const next = options[(to + options.length) % options.length]!;
+            onPick(next.value);
+            (e.currentTarget.parentElement?.querySelector(`[data-value="${CSS.escape(next.value)}"]`) as HTMLElement | null)?.focus();
+          }} data-value={o.value}>
+          {o.detail && <small>{o.detail}</small>}<span>{o.label}</span>
+        </Indicator.Item>
+      ))}
+    </Indicator.Root>
+  );
+}
+
 /** What the action button grows into: the choice, the draft, or the card to read, and the one confirming tap. */
 function Sheet({ card, inside, values, onValue, busy, onClose, onAct }: {
   card: Card; inside: Card[] | null; values: Values; onValue: (name: string, v: string) => void; busy: boolean; onClose: () => void; onAct: (a: Act) => void;
 }) {
-  const choice = choiceOf(card);
+  const choices = choicesOf(card);
+  const choice = choices[0] ?? null;
   const texts = textFieldsOf(card);
   const approveLabel = card.actions.find((a) => a.kind === "approve")?.label;
   const router = useRouter();
@@ -484,7 +518,7 @@ function Sheet({ card, inside, values, onValue, busy, onClose, onAct }: {
   // The agent said something is missing (body.missing): Approve waits, and the gap goes back to the agent in one tap.
   const missing = card.body?.missing ?? [];
   const confirm = stuck ? null
-    : choice ? `${approveLabel ?? (card.onApprove || isDecision(card) ? "Approve" : "Choose")}: ${pickedLabel}`
+    : choice ? `${approveLabel ?? (card.onApprove || isDecision(card) ? "Approve" : "Choose")}${choices.length > 1 ? "" : `: ${pickedLabel}`}`
     : decision ? (approveLabel ?? (card.kind === "commitment" ? "Track it" : "Approve"))
     : (card.actions.find((a) => a.kind === "done")?.label ?? "Done");
   return (
@@ -503,25 +537,13 @@ function Sheet({ card, inside, values, onValue, busy, onClose, onAct }: {
         )}
         {working ? <Alert variant="note">Your agent is doing this now. It shows here as done when it reports back.</Alert>
           : stuck && <Alert variant="note">Your agent may already have done this. Check it in the Inbox before doing anything else.</Alert>}
-        {choice && (
-          <Indicator.Root role="radiogroup" aria-label={choice.label} trigger="press" value={picked} onValueChange={(v) => onValue(choice.name, v)} className="tw-options">
-            <Indicator.Thumb className="tw-options-thumb" />
-            {choice.options!.map((o) => (
-              <Indicator.Item key={o.value} value={o.value} role="radio" aria-checked={o.value === picked} className="tw-option" tabIndex={o.value === picked ? 0 : -1} data-autofocus={o.value === picked ? true : undefined}
-                onKeyDown={(e) => {
-                  const i = choice.options!.findIndex((x) => x.value === picked);
-                  const to = e.key === "ArrowDown" || e.key === "ArrowRight" ? i + 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? i - 1 : null;
-                  if (to === null) return;
-                  e.preventDefault();
-                  const next = choice.options![(to + choice.options!.length) % choice.options!.length]!;
-                  onValue(choice.name, next.value);
-                  (e.currentTarget.parentElement?.querySelector(`[data-value="${CSS.escape(next.value)}"]`) as HTMLElement | null)?.focus();
-                }} data-value={o.value}>
-                {o.detail && <small>{o.detail}</small>}<span>{o.label}</span>
-              </Indicator.Item>
-            ))}
-          </Indicator.Root>
-        )}
+        {/* Every choice the approval carries, each named when there is more than one (a day plan has one per task). */}
+        {choices.map((c, k) => (
+          <div key={c.name} className="tw-choice-set">
+            {choices.length > 1 && <span className="tw-choice-label">{c.label}</span>}
+            <ChoiceField field={c} picked={values[c.name] ?? c.value} first={k === 0} onPick={(v) => onValue(c.name, v)} />
+          </div>
+        ))}
         {texts.map((f) => (
           <label key={f.name} className="tw-field">
             <span>{f.label}</span>

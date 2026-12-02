@@ -65,6 +65,10 @@ function toolLabel(n: string, tense: Tense = "done") {
 /** A conversation the agent started by itself (a wake, Dayline's events chat): kept apart from the person's own. */
 const isBackground = (s: { title: string | null }) => !!s.title && (s.title.startsWith(WAKE_PREFIX.slice(0, 26)) || s.title === "Dayline events");
 
+/** What was last sent in each chat (its files and context too), so Try again sends that and not an earlier text. */
+interface Sent { t: string; att: Attachment[]; ctx: Record<string, unknown> | undefined }
+const lastSent = new Map<string, Sent>();
+
 export interface ContextChip { label: string; value: Record<string, unknown> }
 
 const show = (v: unknown) => { const t = typeof v === "string" ? v : JSON.stringify(v, null, 2); return t.length > 4000 ? t.slice(0, 4000) + "\n…" : t; };
@@ -200,15 +204,16 @@ export function ChatPane({ compact = false, context, contextReset = 0, sessionId
     onSettled: () => { qc.invalidateQueries({ queryKey: ["sessions", ws.id] }); },
   });
   const queueTurn = useMutation({
-    mutationFn: ({ id, text: qText }: { id: string; text: string }) => api.queue(ws.id, id, qText),
+    mutationFn: ({ id, text: qText }: { id: string; text: string }) => { if (qText) lastSent.delete(id); return api.queue(ws.id, id, qText); },
   });
   const send = useMutation({
-    mutationFn: async ({ t, att, record }: { t: string; att: Attachment[]; record?: AskRecord }) => {
+    mutationFn: async ({ t, att, record, again }: { t: string; att: Attachment[]; record?: AskRecord; again?: Sent }) => {
       let id = current;
       if (!id) id = (await api.createSession(ws.id, compact ? "Assistant" : (t || att[0]?.name || "New chat").slice(0, 48))).session.id;
       setActive(id);
       // An ask about a record names that record as the selected one, whatever is on screen.
-      const ctx = record && context ? { ...context.value, selected: record } : useCtx && context ? context.value : undefined;
+      const ctx = again ? again.ctx : record && context ? { ...context.value, selected: record } : useCtx && context ? context.value : undefined;
+      lastSent.set(id, { t, att, ctx });
       await api.send(ws.id, id, t, ctx, att);
       qc.invalidateQueries({ queryKey: ["sessions", ws.id] });
     },
@@ -238,6 +243,7 @@ export function ChatPane({ compact = false, context, contextReset = 0, sessionId
 
   const msgs: ChatMessage[] = history.data?.items ?? [];
   const lastAsk = [...msgs].reverse().find((x) => x.role === "user" && x.text && !x.text.startsWith(WAKE_PREFIX))?.text;
+  const failedAsk = current ? lastSent.get(current) : undefined;
   const activeQueued = current && queuedBySession[current]?.turn === turnCount ? queuedBySession[current]!.text : null;
   const mutError = send.error ?? rename.error ?? remove.error ?? queueTurn.error;
   const cancelQueued = () => {
@@ -318,7 +324,7 @@ export function ChatPane({ compact = false, context, contextReset = 0, sessionId
               {live.failed ? (
                 <Alert variant="error" className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="min-w-0 flex-1">The model didn't answer: {live.failed}</span>
-                  {lastAsk && <Button size="sm" disabled={send.isPending} onClick={() => { pinned.current = true; send.mutate({ t: lastAsk, att: [] }); }}><RotateCcw size={14} aria-hidden />Try again</Button>}
+                  {(failedAsk || lastAsk) && <Button size="sm" disabled={send.isPending} onClick={() => { pinned.current = true; send.mutate(failedAsk ? { t: failedAsk.t, att: failedAsk.att, again: failedAsk } : { t: lastAsk!, att: [] }); }}><RotateCcw size={14} aria-hidden />Try again</Button>}
                 </Alert>
               ) : (live.text || !live.reasoning) && (
                 <div className="bubble">{live.text ? <ChatText text={live.text} streaming={live.streaming} /> : <span className="typing">Thinking…</span>}</div>

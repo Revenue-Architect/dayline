@@ -41,3 +41,18 @@ test("Reorder moves a phase down with its arrow, and Done brings the row back", 
   await plan.getByRole("button", { name: "Done" }).click();
   await expect(plan.getByRole("button", { name: 'Move "Alpha" up' })).toHaveCount(0);
 });
+
+test("removing a phase offers Undo, which makes it again in its place with its tasks (Codex QA 2026-12-02)", async ({ page }) => {
+  const a = phase({ id: "m1", title: "Design", position: 0, startDate: "2026-12-01", dueDate: "2026-12-11" }), b = phase({ id: "m2", title: "Build", position: 1 });
+  const calls = await stubApi(page, [], { work: { projects: [project({ id: "p1", name: "Acme site", milestones: [a, b] })], planTasks: [planTask({ id: "t1", title: "Wireframes", milestoneId: "m1" })] } });
+  await page.goto("/projects?project=p1");
+  const plan = page.getByRole("region", { name: "Plan" });
+  await plan.getByRole("button", { name: 'Remove phase "Design"' }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page.getByText('"Design" removed')).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => calls.find((c) => c.path.endsWith("/projects_milestone_add"))?.body).toMatchObject({ project_id: "p1", title: "Design", start_date: "2026-12-01", due_date: "2026-12-11" });
+  await expect.poll(() => calls.find((c) => c.path.endsWith("/projects_phase_assign"))?.body).toMatchObject({ task_ids: ["t1"] });
+  await expect.poll(() => calls.find((c) => c.path.endsWith("/projects_milestone_update"))?.body).toMatchObject({ position: 0 });
+});

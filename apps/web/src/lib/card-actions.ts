@@ -20,7 +20,8 @@ export function primaryOf(c: Card): { act: "approve" | "done" | "retry"; label: 
   if (!isOpen(c)) return null;
   // The server retries only an open card with an on-approve action whose outcome is unknown or error.
   if (uncertain(c)) return c.state === "open" && c.onApprove ? { act: "retry", label: "Retry", done: "Retrying" } : null;
-  if (isDecision(c)) return c.state === "open" ? { act: "approve", label: c.actions.find((a) => a.kind === "approve")?.label ?? (c.kind === "commitment" ? "Track" : "Approve"), done: c.kind === "commitment" ? "Tracked" : "Approved" } : null;
+  // An alert or a report with something to run on approve (a clash with new times) is approved, not put away.
+  if (isDecision(c) || c.onApprove) return c.state === "open" ? { act: "approve", label: c.actions.find((a) => a.kind === "approve")?.label ?? (c.kind === "commitment" ? "Track" : "Approve"), done: c.kind === "commitment" ? "Tracked" : "Approved" } : null;
   return { act: "done", label: c.actions.find((a) => a.kind === "done")?.label ?? "Done", done: "Marked done" };
 }
 

@@ -64,6 +64,7 @@ export function createAuth(db: Db, cfg: Config, setup: OwnerSetup = { code: null
               // A browser setup sets the workspace's timezone from the owner's browser (the env default is UTC).
               const tz = validTimezone((u as { timezone?: unknown }).timezone);
               if (tz) await db.query("update workspaces set timezone=$1 where id=$2", [tz, setup.workspaceId]).catch((e) => log.warn("workspace timezone not saved", { err: String(e) }));
+              setup.onOwner?.();
             }
           },
         },
@@ -78,7 +79,7 @@ export function createAuth(db: Db, cfg: Config, setup: OwnerSetup = { code: null
 export type Auth = ReturnType<typeof createAuth>["auth"];
 
 /** A fresh install's setup code (it only works while no user exists) and the workspace the owner joins. */
-export interface OwnerSetup { code: string | null; workspaceId?: string }
+export interface OwnerSetup { code: string | null; workspaceId?: string; /** Set by main: the owner was just created in the browser. */ onOwner?: () => void }
 
 export const SETUP_CODE_HEADER = "x-dayline-setup-code";
 // No 0/O or 1/I/L: the code is read off a log and typed. 12 characters of 31 is about 59 bits.

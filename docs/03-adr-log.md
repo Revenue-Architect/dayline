@@ -858,3 +858,17 @@ ADR-031 to ADR-039, and every record marked "Revised 2026-11-27 (supplementary v
   - A note the agent wrote opens to read, with Edit. It turns into the editor in place.
   - The Inbox and Tasks guides tell the agent how bodies are drawn, with one worked example, and that the note is the deliverable and the card a short pointer to it. Two more writing rules grade cards: `needs-in-prose` and `long-result`.
 - **Consequences:** an agent that writes plain paragraphs still gets plain paragraphs. Tests: `sections.spec.ts` (every word kept, in order), `handover.spec.ts`, `notes-editor.spec.ts`, `card-checks.test.ts`. Whether the new guide lines change what the agent writes is not measured yet.
+
+### ADR-062: What a full review of the app since 2026-11-30 changed
+- **Status:** Accepted (2026-12-02, after a four-part review of every change since the last one).
+- **Rules it set, each with a test:**
+  - **A repeating task's next one is found by `tasks.repeat_of`,** the occurrence whose completion made it, never by title and rule: two tasks can share both, and a next one can be renamed. A linked record in the trash is left out of the next one, so it never stops a tick.
+  - **Undo takes everything the action made:** a deal's follow-up, a copied plan's tasks, the time a tick recorded, a removed phase with its dates, place and tasks.
+  - **Ticking a task in its open card saves what was typed with it.**
+  - **An approval shows every choice it carries,** in Today as in the Inbox; any open card with an `on_approve` is approved, not marked done, whatever its kind. A republish offers the agent's newest choices, and keeps a person's pick only while it is still one of them.
+  - **A clash alert follows its clash:** when the overlap moves or returns the person is told again; while it stays the same, a card the agent filled in or the person put away is left alone.
+  - **Free time is unknown while a connected calendar can't be read,** so Plan says so instead of booking.
+  - **A live stream looks at its session again every 25 seconds,** so a changed password ends it on other devices. Working hours need `workspace:write` or `*:write`; linking stays open to any token that writes somewhere.
+  - **The bundled Talon takes the workspace's time zone,** which the owner's browser gives at setup; one set by hand in Talon stays.
+  - **In search, only the arrow keys and the pointer move the highlight.** Typing always leaves it on the first item, and a chat with that title comes before making anything new.
+- **Looked at and kept:** moving a deal back within 10 minutes is an Undo however it is done, so days in stage go on counting (CRM depth, 2026-12-01).

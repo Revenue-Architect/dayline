@@ -123,6 +123,23 @@ describe("clashes on the calendar (Today's work, slice 4)", () => {
       events = [events[0]!];
       await cal.checkClashes(ws, now);
       expect((await inbox.get(ws, { cardId: clash[0]!.id }))).toMatchObject({ state: "resolved", resolution: "done" });
+      // The clash comes back: told again. It moves: the same card follows. The person puts it away: it stays away until it moves.
+      const open = async () => (await inbox.list(ws, { view: "all" })).cards.filter((c) => c.dedupeKey.startsWith("calendar:clash:") && c.state === "open");
+      events = [ev("review", "2026-12-03T20:00:00Z", "2026-12-03T21:00:00Z"), ev("dentist", "2026-12-03T20:00:00Z", "2026-12-03T21:00:00Z")];
+      await cal.checkClashes(ws, now);
+      const back = (await open())[0]!;
+      expect(back.id).not.toBe(clash[0]!.id);
+      events = [ev("review", "2026-12-03T22:00:00Z", "2026-12-03T23:00:00Z"), ev("dentist", "2026-12-03T22:00:00Z", "2026-12-03T23:00:00Z")];
+      await cal.checkClashes(ws, now); await cal.checkClashes(ws, now);
+      const moved = await open();
+      expect(moved.map((c) => [c.id, c.version, c.dueAt])).toEqual([[back.id, 2, "2026-12-03T22:00:00.000Z"]]);
+      // The agent's own version of the card, without its due time, is left alone by the next sweeps.
+      await cal["ops"]!.run({ workspaceId: ws, actor: "agent:rtc_t/talon", role: "agent" }, "inbox_publish", { dedupe_key: back.dedupeKey, kind: "alert", title: "Thursday has a clash", body: { format: "markdown", content: "Move the dentist?" } });
+      await cal.checkClashes(ws, now);
+      expect((await open()).map((c) => [c.id, c.version, c.body?.content])).toEqual([[back.id, 3, "Move the dentist?"]]);
+      await cal["ops"]!.run({ workspaceId: ws, actor: "human:usr_test", role: "owner" }, "inbox_act", { card_id: back.id, action: "dismiss", expected_version: 3, idempotency_key: "clash-dismiss-1" });
+      await cal.checkClashes(ws, now);
+      expect(await open()).toEqual([]);
     } finally { cal.list = real; }
   });
 });

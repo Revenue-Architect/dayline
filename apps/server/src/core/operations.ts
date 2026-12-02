@@ -121,10 +121,12 @@ export async function moduleReadable(db: Db | Tx, workspaceId: string, mod: Modu
  * `notes:read`, `*:write`) wins; otherwise the token's scopes: `rw` → everything, `publish` → write to
  * the Inbox and read everything, `read` → read everything. Write implies read.
  */
-export function granted(p: McpPrincipal, module: string, effect: Effect): boolean {
+export function granted(p: McpPrincipal, module: string, effect: Effect, op?: string): boolean {
   // The workspace tools (guide, search, context, changes, link) read across modules; each module's own
-  // grant still filters what they return. Linking is a write, allowed to any token that may write somewhere.
-  if (module === "workspace") return effect === "read" || (p.grants?.length ? p.grants.some((g) => g.endsWith(":write")) : p.scopes.includes("rw") || p.scopes.includes("publish"));
+  // grant still filters what they return. Linking is a write, allowed to any token that may write somewhere; any other
+  // workspace write (working hours) follows the grants like a module's.
+  if (module === "workspace" && (effect === "read" || op === "workspace_link" || op === "workspace_unlink"))
+    return effect === "read" || (p.grants?.length ? p.grants.some((g) => g.endsWith(":write")) : p.scopes.includes("rw") || p.scopes.includes("publish"));
   if (p.grants && p.grants.length) {
     const ok = (e: Effect) => p.grants!.includes(`${module}:${e}`) || p.grants!.includes(`*:${e}`);
     return effect === "read" ? ok("read") || ok("write") : ok("write");
@@ -163,7 +165,7 @@ export class OperationRunner {
     // 2. This kind of actor, with this grant.
     const kind = scope.role === "agent" ? "agent" : "human";
     if (!op.actors.includes(kind)) throw new AppError("FORBIDDEN", `${name} is not available to ${kind === "agent" ? "agents" : "people"}`);
-    if (kind === "agent" && scope.principal && !granted(scope.principal, mod.manifest.id, op.effect))
+    if (kind === "agent" && scope.principal && !granted(scope.principal, mod.manifest.id, op.effect, op.name))
       throw new AppError("FORBIDDEN", `this agent has no ${op.effect} grant for ${mod.manifest.title}`, { module: mod.manifest.id });
     // 3. Valid input.
     const input = op.input.parse(raw);
@@ -194,7 +196,7 @@ export class OperationRunner {
     const out: { mod: ServerModule; op: Operation<any, any> }[] = [];
     for (const mod of this.modules) {
       if (!(await moduleEnabled(this.db, principal.workspaceId, mod.manifest))) continue;
-      for (const op of mod.operations) if (op.tool && op.actors.includes("agent") && granted(principal, mod.manifest.id, op.effect)) out.push({ mod, op });
+      for (const op of mod.operations) if (op.tool && op.actors.includes("agent") && granted(principal, mod.manifest.id, op.effect, op.name)) out.push({ mod, op });
     }
     return out;
   }

@@ -97,13 +97,13 @@ export function NewMenu({ start }: { start?: Kind }) {
         idempotency_key: projectKey.current,
       });
       // A copied plan's tasks are created through Tasks, each with the key the copy gave it (spec 2026-12-01 §3.2).
-      if (r.tasks_to_create?.length) await createPlanTasks(ws.id, r.project, r.tasks_to_create);
-      return r;
+      const tasks = r.tasks_to_create?.length ? await createPlanTasks(ws.id, r.project, r.tasks_to_create) : [];
+      return { ...r, tasks };
     },
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["projects", ws.id] }); setProject(EMPTY_PROJECT); setRound((n) => n + 1); projectKey.current = newKey();
       done(() => void navigate({ to: "/projects", search: { project: r.project.id } }));
-      createdToast(ws.id, "Project created", { kind: "project", id: r.project.id, version: r.project.version }, () => { qc.invalidateQueries({ queryKey: ["projects", ws.id] }); void navigate({ to: "/projects", search: { project: undefined } }); });
+      createdToast(ws.id, "Project created", { kind: "project", id: r.project.id, version: r.project.version, tasks: r.tasks }, () => { qc.invalidateQueries({ queryKey: ["projects", ws.id] }); qc.invalidateQueries({ queryKey: ["tasks", ws.id] }); void navigate({ to: "/projects", search: { project: undefined } }); });
     },
   });
   // New invoice: bill-to and currency, then due date, tax and lines; a draft is created only on the second step.

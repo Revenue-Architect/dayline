@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { copyText, toast } from "@dayline/ui";
 import { sectionize, type SectionOptions } from "./sections";
 
 // OpenUI's library is large: it loads the first time a block is on screen (ADR-031, amended 2026-11-28).
@@ -41,6 +42,8 @@ const SECTIONED: Components = {
   section: ({ node: _, children, ...props }) => ("data-message" in props ? <MessageTile>{children}</MessageTile> : <section {...props}>{children}</section>),
 };
 
+const couldNotCopy = () => { toast.error("Your browser didn't allow the copy. Select the text instead."); };
+
 /** The message's words alone: a code block inside has its own Copy button, whose label isn't part of it. */
 function messageText(tile: HTMLElement | null): string {
   const text = tile?.querySelector<HTMLElement>(".dl-message-text");
@@ -59,7 +62,7 @@ function MessageTile({ children }: { children?: React.ReactNode }) {
   return (
     <section ref={ref} className="dl-tile" data-message="">
       <button type="button" className="dl-message-copy" aria-label={copied ? "Copied" : "Copy the message"}
-        onClick={() => void navigator.clipboard.writeText(messageText(ref.current)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined)}>
+        onClick={() => void copyText(messageText(ref.current)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, couldNotCopy)}>
         {copied ? "Copied" : "Copy"}
       </button>
       {children}
@@ -74,7 +77,7 @@ function CodeBlock({ children }: { children: React.ReactNode }) {
     <div className="dl-code">
       <pre ref={ref}>{children}</pre>
       <button type="button" className="dl-code-copy" aria-label={copied ? "Copied" : "Copy code"}
-        onClick={() => void navigator.clipboard.writeText(ref.current?.innerText ?? "").then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined)}>
+        onClick={() => void copyText(ref.current?.innerText ?? "").then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, couldNotCopy)}>
         {copied ? "Copied" : "Copy"}
       </button>
     </div>

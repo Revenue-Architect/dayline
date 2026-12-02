@@ -106,3 +106,21 @@ test("Settings says in one place when the agent starts by itself; a task given t
   await expect(list.getByRole("switch", { name: "I save a note" })).toBeVisible();
   await expect(list).toContainText("A task you give your agent always starts it.");
 });
+
+test("ticking a task from its open card keeps what was typed, and Undo gives back its time (Codex QA 2026-12-02)", async ({ page }) => {
+  const mine = task({ id: "t1", title: "Write the proposal", version: 3, plannedAt: new Date(Date.now() + 3_600_000).toISOString(), estimateMinutes: 60, actualMinutes: null });
+  const calls = await stubApi(page, [], { tasks: [mine] });
+  await page.route("**/ops/tasks_update", (r) => {
+    const body = r.request().postDataJSON() as Record<string, unknown>;
+    calls.push({ method: "POST", path: new URL(r.request().url()).pathname, body });
+    return r.fulfill({ json: { task: { ...mine, status: body.status, version: Number(body.expected_version) + 1 } } });
+  });
+  await page.goto("/tasks?task=t1");
+  const form = page.getByRole("dialog", { name: "Task: Write the proposal" });
+  await form.getByLabel("Notes").fill("Ask Dana about the budget first.");
+  await form.getByRole("checkbox", { name: 'Complete "Write the proposal"' }).click();
+  const updates = () => calls.filter((c) => c.path.endsWith("/ops/tasks_update")).map((c) => c.body);
+  await expect.poll(() => updates()[0]).toMatchObject({ task_id: "t1", status: "done", notes: "Ask Dana about the budget first.", expected_version: 3 });
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => updates()[1]).toMatchObject({ status: "open", actual_minutes: null });
+});
