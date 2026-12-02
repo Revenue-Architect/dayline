@@ -8,6 +8,7 @@ export * from "./tasks.js";
 export * from "./notes.js";
 export * from "./views.js";
 export * from "./apps.js";
+export * from "./integrations.js";
 export * from "./workspace.js";
 export * from "./genui.js";
 export * from "./calendar.js";

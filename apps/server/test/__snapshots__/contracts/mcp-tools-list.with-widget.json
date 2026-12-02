@@ -1622,6 +1622,123 @@
       }
     },
     {
+      "name": "integrations_list",
+      "description": "List the outside apps the person connected (toolkit, account id, status).",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "integrations_find_tools",
+      "description": "Find a connected app's tools by what you want to do. Returns each tool's slug, description, input schema and whether it only reads.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "toolkit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "query": {
+            "description": "What you want to do, e.g. \"search emails\"; leave out to list the toolkit's main tools.",
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "toolkit"
+        ]
+      }
+    },
+    {
+      "name": "integrations_read",
+      "description": "Run a read-only tool of a connected app (reads: true in integrations_find_tools) and return its data. Tools that change anything are refused: use integrations_propose.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "^[A-Z0-9_]+$"
+          },
+          "arguments": {
+            "default": {},
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "account_id": {
+            "description": "A connected account id from integrations_list, when more than one account of the toolkit is connected.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "tool"
+        ]
+      }
+    },
+    {
+      "name": "integrations_propose",
+      "description": "Propose a tool call that changes something in a connected app (send an email, post a message, create an issue). It becomes an approval card with these exact arguments; the person can edit text fields, and Dayline runs it once they approve. Don't run it any other way.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "^[A-Z0-9_]+$"
+          },
+          "arguments": {
+            "default": {},
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "account_id": {
+            "description": "A connected account id from integrations_list, when more than one account of the toolkit is connected.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "title": {
+            "description": "The card's title, as the action: \"Reply to Dana about the invoice\".",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "summary": {
+            "description": "One or two lines on why, for the person.",
+            "type": "string",
+            "maxLength": 280
+          },
+          "dedupe_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[a-z0-9:_\\-./]+$"
+          }
+        },
+        "required": [
+          "tool",
+          "title"
+        ]
+      }
+    },
+    {
       "name": "crm_company_create",
       "description": "Create a CRM company (name, optional domain, notes, tags, links). Duplicate live domains return CONFLICT_STATE with existing_ref.",
       "inputSchema": {

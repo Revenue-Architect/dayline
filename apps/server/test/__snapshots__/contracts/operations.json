@@ -281,6 +281,45 @@
     "tool": true
   },
   {
+    "name": "integrations_list",
+    "module": "integrations",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "integrations_find_tools",
+    "module": "integrations",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "integrations_read",
+    "module": "integrations",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "integrations_propose",
+    "module": "integrations",
+    "effect": "write",
+    "actors": [
+      "agent"
+    ],
+    "tool": true
+  },
+  {
     "name": "crm_company_create",
     "module": "crm",
     "effect": "write",

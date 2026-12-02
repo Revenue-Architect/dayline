@@ -11,6 +11,8 @@ import { workspaceModule } from "./workspace/module.js";
 import { calendarModule } from "./calendar/module.js";
 import { viewsModule } from "./views/module.js";
 import { appsModule } from "./apps/module.js";
+import { integrationsModule } from "./integrations/module.js";
+import type { IntegrationsService } from "./integrations/service.js";
 import { crmModule } from "./crm/module.js";
 import { projectsModule } from "./projects/module.js";
 import { financeModule } from "./finance/module.js";
@@ -23,13 +25,13 @@ import type { Platform } from "../core/platform.js";
  * its manifest in @dayline/contracts, and one line here. Nothing under runtime/ changes.
  */
 
-export function createPlatform(db: Db, inbox: InboxService, onChange?: (workspaceId: string, module: string, change: OpChange, actor: string) => void, calendar?: CalendarService, mcpApps?: McpApps): Platform {
+export function createPlatform(db: Db, inbox: InboxService, onChange?: (workspaceId: string, module: string, change: OpChange, actor: string) => void, calendar?: CalendarService, mcpApps?: McpApps, integrations?: IntegrationsService): Platform {
   let modules: ServerModule[] = [];
   const links = new Links(() => modules);
   let runner: OperationRunner | null = null;
   // Busy time and dates from every module, for Calendar's free time and load and the dates layer (spec 2026-12-01 §3.3, D11).
   const readers = gatherReaders(() => modules);
-  modules = [inboxModule(inbox, db, links), tasksModule(links), notesModule(), calendarModule(() => calendar ?? null, inbox, db, () => readers), viewsModule(() => (runner ? { known: inbox.buttonOperations!, effect: inbox.operationEffect! } : null)), appsModule(() => mcpApps ?? null), crmModule(db, links), projectsModule(db, links), financeModule(db, links), workspaceModule(db, () => modules, links, () => runner!, () => readers)];
+  modules = [inboxModule(inbox, db, links), tasksModule(links), notesModule(), calendarModule(() => calendar ?? null, inbox, db, () => readers), viewsModule(() => (runner ? { known: inbox.buttonOperations!, effect: inbox.operationEffect! } : null)), appsModule(() => mcpApps ?? null), integrationsModule(() => integrations ?? null, inbox), crmModule(db, links), projectsModule(db, links), financeModule(db, links), workspaceModule(db, () => modules, links, () => runner!, () => readers)];
   checkModules(modules);
   runner = new OperationRunner(db, modules, onChange);
   // Server program validation and the web's catalog follow one rule: what generated UI may run for a person (ADR-031).

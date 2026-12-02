@@ -1,4 +1,4 @@
-import type { ActivityEntry, AgentProfile, AgentRun, AgentRunInfo, HeartbeatConfig, MemoryItem, MemoryTrail, SkillDetail, SkillInfo, CalendarAccount, Card, CardHumanAction, CapabilityDescriptor, ConnectionInfo, MessageHit, ModelChoice, ModuleInfo, OAuthClientInfo, OpMap, OpName, RuntimeCommand, WorkingHours } from "@dayline/contracts";
+import type { ActivityEntry, AgentProfile, AgentRun, AgentRunInfo, HeartbeatConfig, MemoryItem, MemoryTrail, SkillDetail, SkillInfo, CalendarAccount, Card, CardHumanAction, CapabilityDescriptor, ConnectionInfo, IntegrationToolkit, IntegrationsStatus, MessageHit, ModelChoice, ModuleInfo, OAuthClientInfo, OpMap, OpName, RuntimeCommand, WorkingHours } from "@dayline/contracts";
 import { newKey } from "./key";
 
 let csrf = "";
@@ -109,6 +109,13 @@ export const api = {
   accountCalendars: (ws: string, accountId: string) => req<{ calendars: ProviderCalendar[] }>(`/api/w/${ws}/integrations/${encodeURIComponent(accountId)}/calendars`),
   setAccountCalendars: (ws: string, accountId: string, calendars: string[]) => req<{ account: CalendarAccount }>(`/api/w/${ws}/integrations/${encodeURIComponent(accountId)}/calendars`, { method: "PUT", body: JSON.stringify({ calendars }) }),
   disconnectIntegration: (ws: string, accountId: string) => req<{ ok: true }>(`/api/w/${ws}/integrations/${encodeURIComponent(accountId)}`, { method: "DELETE" }),
+  /** Integrations through Composio (ADR-063): the API key, apps to connect, connected accounts. */
+  composio: (ws: string) => req<IntegrationsStatus>(`/api/w/${ws}/composio`),
+  saveComposioKey: (ws: string, apiKey: string) => req<IntegrationsStatus>(`/api/w/${ws}/composio/key`, { method: "PUT", body: JSON.stringify({ api_key: apiKey }) }),
+  removeComposioKey: (ws: string) => req<IntegrationsStatus>(`/api/w/${ws}/composio/key`, { method: "DELETE" }),
+  composioToolkits: (ws: string, q: string) => req<{ toolkits: IntegrationToolkit[] }>(`/api/w/${ws}/composio/toolkits?${new URLSearchParams({ q })}`),
+  connectComposio: (ws: string, toolkit: string) => req<{ redirectUrl: string }>(`/api/w/${ws}/composio/connect`, { method: "POST", body: JSON.stringify({ toolkit }) }),
+  disconnectComposio: (ws: string, id: string) => req<{ ok: true }>(`/api/w/${ws}/composio/accounts/${encodeURIComponent(id)}`, { method: "DELETE" }),
   /** The operations a person can run and whether each only reads: what generated UI may Query or Mutate. */
   ops: (ws: string) => req<{ operations: { name: string; module: string; effect: "read" | "write" }[] }>(`/api/w/${ws}/ops`),
   /** MCP Apps host (ADR-042): servers the person added, their widget tools, tool calls and one-time frames. */

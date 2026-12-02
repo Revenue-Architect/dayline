@@ -219,7 +219,7 @@ describe("steps 6, 7 and 12 (deterministic half): links, context, search and the
     const ws = await freshWorkspace(db); const token = await runtimeToken(ws);
     await setModule(ws, "notes", false);
     const g = (await call(token, "workspace_guide", {})).structuredContent;
-    expect(g.modules.map((m: { id: string }) => m.id)).toEqual(["inbox", "tasks", "calendar", "views", "apps", "crm", "projects", "finance"]);
+    expect(g.modules.map((m: { id: string }) => m.id)).toEqual(["inbox", "tasks", "calendar", "views", "apps", "integrations", "crm", "projects", "finance"]);
     expect(g.house_rules.join(" ")).toMatch(/dayline_approval/);
   });
 });
@@ -601,7 +601,7 @@ describe("browser API: modules", () => {
     const csrfCookie = me.headers.get("set-cookie")!.split(";")[0]!;
     const h = { cookie: `${cookie}; ${csrfCookie}`, "x-csrf": csrfCookie.split("=")[1]!, "content-type": "application/json" };
     const list = (await (await app.request(`/api/w/${ws}/modules`, { headers: { cookie } })).json()) as { modules: { id: string; enabled: boolean; core: boolean }[] };
-    expect(list.modules.map((m) => `${m.id}:${m.enabled}`)).toEqual(["inbox:true", "tasks:true", "notes:true", "calendar:true", "views:true", "apps:true", "crm:true", "projects:true", "finance:true"]);
+    expect(list.modules.map((m) => `${m.id}:${m.enabled}`)).toEqual(["inbox:true", "tasks:true", "notes:true", "calendar:true", "views:true", "apps:true", "integrations:true", "crm:true", "projects:true", "finance:true"]);
     expect((await app.request(`/api/w/${ws}/modules/inbox`, { method: "PUT", headers: h, body: JSON.stringify({ enabled: false }) })).status).toBe(400);
     const off = await app.request(`/api/w/${ws}/modules/tasks`, { method: "PUT", headers: h, body: JSON.stringify({ enabled: false }) });
     expect(off.status).toBe(200);

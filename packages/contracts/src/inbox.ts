@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EntityRef, ExpectedVersion, IdempotencyKey, type ModuleManifest } from "./core.js";
+import { IntegrationCall } from "./integrations.js";
 
 export const inboxManifest: ModuleManifest = {
   id: "inbox",
@@ -87,6 +88,12 @@ export const OnApprove = z.object({
   instruction: z.string().min(1).max(4000),
   payload_fields: z.array(z.string().max(64)).max(8).default([]),
 });
+/**
+ * A card's on_approve as stored: the agent's (above), or one Dayline built for an integration call (ADR-063), which
+ * Dayline runs itself on approval. Agents can't set `integration` through inbox_publish: the publish schema drops it.
+ */
+export const CardOnApprove = OnApprove.extend({ integration: IntegrationCall.optional() });
+export type CardOnApprove = z.infer<typeof CardOnApprove>;
 
 /** MCP `inbox_publish` input (spec §5.1). */
 export const InboxPublishInput = z.object({
@@ -178,7 +185,7 @@ export interface Card {
   snoozedUntil: string | null;
   resolvedAt: string | null;
   source: Record<string, unknown>;
-  onApprove: z.infer<typeof OnApprove> | null;
+  onApprove: CardOnApprove | null;
   actions: z.infer<typeof CardActionDecl>[];
   executionOutcome: "pending" | "ok" | "error" | "unknown" | null;
   approvedAt: string | null;

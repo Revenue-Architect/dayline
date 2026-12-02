@@ -11,6 +11,8 @@ import { createApp } from "./http/app.js";
 import { log, setLogLevel } from "./core/log.js";
 import { SecretBox } from "./core/secrets.js";
 import { McpApps } from "./core/mcp-apps.js";
+import { IntegrationsService } from "./modules/integrations/service.js";
+import type { Card } from "@dayline/contracts";
 import { CalendarService } from "./modules/calendar/service.js";
 import { RuntimeRegistry } from "./runtime/registry.js";
 import { createPlatform } from "./modules/index.js";
@@ -48,7 +50,14 @@ async function main() {
   const notifier = new Notifier(db, secrets, cfg.DAYLINE_PUBLIC_URL);
   inbox.onChange((card) => void notifier.consider(card).catch((e) => log.warn("notify failed", { err: String(e) })));
   // M3a: approved proposals go to the runtime (spec §6.2).
-  const dispatch = proposalDispatcher(inbox, runtimes);
+  // Integration calls Dayline runs itself (ADR-063); every other approved proposal goes to the runtime.
+  const integrations = new IntegrationsService(db, secrets, inbox, cfg.DAYLINE_PUBLIC_URL);
+  const toRuntime = proposalDispatcher(inbox, runtimes);
+  // Not awaited: Approve answers at once, and the card updates live when the call ends.
+  const dispatch = async (card: Card) => {
+    if (!card.onApprove?.integration) return toRuntime(card);
+    void integrations.execute(card).catch((e) => log.warn("integration dispatch failed", { cardId: card.id, err: String(e) }));
+  };
   inbox.setDispatcher(dispatch);
   const calendar = new CalendarService(db, secrets, inbox, cfg.DAYLINE_PUBLIC_URL);
   const mcpApps = new McpApps(db, secrets);
@@ -67,7 +76,7 @@ async function main() {
   const platform = createPlatform(db, inbox, (ws, module, change, actor) => {
     if (module !== "inbox") hub.publish({ type: "entity.changed", workspaceId: ws, data: { module, ref: change.ref, verb: change.verb } });
     void waker.consider(ws, module, change.verb, actor, change.ref).catch((e) => log.warn("wake check failed", { err: String(e) }));
-  }, calendar, mcpApps);
+  }, calendar, mcpApps, integrations);
   let ticks = 0;
   const sweep = setInterval(() => {
     // Clashes on the calendar, every 15 minutes (the agenda's own 5-minute cache).
@@ -85,7 +94,7 @@ async function main() {
   const alert = new RuntimeDownAlert(inbox, platform.runner, workspaceId, cfg.DAYLINE_TIMEZONE);
 
   await runtimes.start(workspaceId); // a Talon paired in Settings, else the one on this server (spec §8.0, §8.1)
-  const app = createApp({ db, auth, setup, inbox, hub, platform, version: VERSION, publicUrl: cfg.DAYLINE_PUBLIC_URL, runtimes, notifier, calendar, webDist: cfg.DAYLINE_WEB_DIST, mcpApps });
+  const app = createApp({ db, auth, setup, inbox, hub, platform, version: VERSION, publicUrl: cfg.DAYLINE_PUBLIC_URL, runtimes, notifier, calendar, webDist: cfg.DAYLINE_WEB_DIST, mcpApps, integrations });
   const server = serve({ fetch: app.fetch, port: cfg.DAYLINE_PORT, hostname: cfg.DAYLINE_HOST });
   log.info("dayline listening", { url: `http://${cfg.DAYLINE_HOST}:${cfg.DAYLINE_PORT}`, workspaceId });
   // A fresh install: the browser asks for this code to create the owner (a new code on every start until then).

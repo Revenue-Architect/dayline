@@ -139,6 +139,7 @@ ADR-031 to ADR-039, and every record marked "Revised 2026-11-27 (supplementary v
   - A read-through cache with a 5-minute TTL.
   - Writes happen through the runtime's own tools, gated by approval.
 - **Consequences:** Two parties may hold Google credentials (Dayline for reading, the runtime for writing). That is acceptable with one writer.
+- **Amended 2026-12-02 (ADR-063):** other integrations come through Composio, and Dayline runs their approved writes itself, so the runtime holds no credential for them.
 - **Also:**
   - **External workflow engines** such as n8n connect to the **runtime** (through its MCP or webhooks), not to Dayline-owned connectors.
   - **Multiple calendars:** when the same meeting appears in two calendars, Today shows it once, grouped by start, end and normalised title, with both sources listed.
@@ -872,3 +873,14 @@ ADR-031 to ADR-039, and every record marked "Revised 2026-11-27 (supplementary v
   - **The bundled Talon takes the workspace's time zone,** which the owner's browser gives at setup; one set by hand in Talon stays.
   - **In search, only the arrow keys and the pointer move the highlight.** Typing always leaves it on the first item, and a chat with that title comes before making anything new.
 - **Looked at and kept:** moving a deal back within 10 minutes is an Undo however it is done, so days in stage go on counting (CRM depth, 2026-12-01).
+
+### ADR-063: External integrations come through Composio, and Dayline runs their approved writes
+- **Status:** Accepted (founder, 2026-12-02: "Composio as the default"). Amends ADR-014.
+- **Context:** Integrations must serve the app and the agent at once. Building each app's OAuth (ADR-014's bring-your-own client) asks every self-hoster to register an OAuth app per provider, and Gmail's scopes are restricted. The founder chose Composio over self-built providers plus vendors' remote MCP servers, accepting a hosted dependency and an API key per install.
+- **Decision:**
+  - **One module, `integrations`, on the one operation path (ADR-027).** `integrations_list`, `integrations_find_tools` and `integrations_read` serve people (REST, generated UI) and agents (MCP) alike. `integrations_propose` is for agents.
+  - **The owner adds a Composio API key in Settings → Integrations** (checked before it is saved, stored in `secrets`). Apps are connected on Composio's hosted page through a Composio-managed auth config, so the owner registers no OAuth app. One owner per install, so the Composio user id is the workspace id; connected accounts are read from Composio, not copied.
+  - **Reads run at once; everything else is a card.** `integrations_read` runs only tools Composio tags `readOnlyHint`. Any other tool goes through `integrations_propose`, which publishes a draft (or approval) card: string arguments become editable fields, the rest is listed in the body and fixed.
+  - **Dayline runs an approved integration call itself.** The card's `on_approve.integration` holds the call; agents cannot set it through `inbox_publish` (the publish schema drops it). On approval the payload hash covers the call (ADR-019); dispatch claims the card once, runs the tool with the approved values, and resolves the card, or reopens it with outcome `error` for Retry. The gate no longer depends on the agent following instructions, and the agent never holds the credential.
+  - **Google Calendar's own read-only provider stays** (ADR-014): Today and the Calendar page read it directly. Composio covers everything else, including writes to Google apps.
+- **Consequences:** An install that wants integrations needs a Composio account and its API key, and the calls go through Composio's cloud. Without a key, the module says so and nothing else changes. Talon needs nothing new: it reaches the tools through Dayline's MCP endpoint.

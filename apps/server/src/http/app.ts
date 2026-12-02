@@ -10,6 +10,7 @@ import { registerIntegrations, registerOAuthCallback } from "./routes/integratio
 import { registerInbox } from "./routes/inbox.js";
 import { registerModules } from "./routes/modules.js";
 import { registerMcpApps } from "./routes/mcp-apps.js";
+import { registerComposio } from "./routes/composio.js";
 import { registerOps } from "./routes/ops.js";
 import { registerRuntime } from "./routes/runtime.js";
 import { registerChat } from "./routes/chat.js";
@@ -68,6 +69,7 @@ export function createApp(d: Deps) {
   registerOps(w, d);
   registerRuntime(w, d);
   registerIntegrations(w, d);
+  registerComposio(w, d);
   registerSystemHealth(w, d);
   registerChat(w, d);
   registerPush(w, d);

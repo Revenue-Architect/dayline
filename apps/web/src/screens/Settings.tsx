@@ -12,6 +12,7 @@ import { DEFAULT_HOURS, useSession } from "../lib/session";
 
 import { disablePush, enablePush, pushState } from "../lib/push";
 import { ConfirmButton } from "../components/ConfirmButton";
+import { StatusPill } from "../components/StatusPill";
 
 /** A read-only value with a copy button (token reveal, workspace facts). */
 function CopyRow({ label, value, secret, copy = true }: { label: string; value: string; secret?: boolean; copy?: boolean }) {
@@ -545,6 +546,104 @@ function CalendarCard() {
   );
 }
 
+/**
+ * Integrations through Composio (ADR-063): the owner's Composio key, then any app connected on Composio's own page.
+ * Connected apps are usable by the agent at once; what changes them comes back as an approval card.
+ */
+function IntegrationsCard() {
+  const { ws } = useSession();
+  const qc = useQueryClient();
+  const search = useSearch({ from: "/settings" });
+  const nav = useNavigate({ from: "/settings" });
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    if (!search.integration) return;
+    const failed = !!search.status && search.status !== "success";
+    const app = search.integration.charAt(0).toUpperCase() + search.integration.slice(1);
+    setNotice(failed ? { ok: false, text: `Couldn't connect ${app}.` } : { ok: true, text: `${app} connected.` });
+    void qc.invalidateQueries({ queryKey: ["composio", ws.id] });
+    void nav({ search: {}, replace: true });
+  }, [search.integration, search.status, nav, qc, ws.id]);
+
+  const canManage = ws.role === "owner" || ws.role === "admin";
+  const status = useQuery({ queryKey: ["composio", ws.id], queryFn: () => api.composio(ws.id) });
+  const [key, setKey] = useState("");
+  const [q, setQ] = useState("");
+  const [term, setTerm] = useState("");
+  useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 250); return () => clearTimeout(t); }, [q]);
+  const configured = !!status.data?.configured;
+  const toolkits = useQuery({ queryKey: ["composio-toolkits", ws.id, term], queryFn: () => api.composioToolkits(ws.id, term), enabled: configured && canManage, staleTime: 5 * 60_000 });
+  const saveKey = useMutation({ mutationFn: () => api.saveComposioKey(ws.id, key.trim()), onSuccess: (r) => { qc.setQueryData(["composio", ws.id], r); setKey(""); } });
+  const removeKey = useMutation({ mutationFn: () => api.removeComposioKey(ws.id), onSuccess: (r) => qc.setQueryData(["composio", ws.id], r) });
+  const connect = useMutation({ mutationFn: (toolkit: string) => api.connectComposio(ws.id, toolkit), onSuccess: (r) => window.location.assign(r.redirectUrl) });
+  const disconnect = useMutation({ mutationFn: (id: string) => api.disconnectComposio(ws.id, id), onSettled: () => qc.invalidateQueries({ queryKey: ["composio", ws.id] }) });
+  const accounts = status.data?.accounts ?? [];
+  const connected = new Set(accounts.filter((a) => a.status === "ACTIVE").map((a) => a.toolkit.toLowerCase()));
+  const names = new Map((toolkits.data?.toolkits ?? []).map((t) => [t.slug.toLowerCase(), t.name]));
+  const appName = (slug: string) => names.get(slug.toLowerCase()) ?? slug.charAt(0).toUpperCase() + slug.slice(1);
+  const err = saveKey.error ?? removeKey.error ?? connect.error ?? disconnect.error ?? status.error ?? toolkits.error;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Integrations</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3.5">
+        {notice && <Alert variant={notice.ok ? "note" : "error"}>{notice.text}</Alert>}
+        {status.data?.error && <Alert variant="error">{status.data.error}</Alert>}
+        {err && <Alert variant="error">{(err as Error).message}</Alert>}
+        {!status.data ? (
+          <p className="m-0 text-sm text-ink-muted">Checking…</p>
+        ) : !configured ? (
+          canManage ? (
+            <form className="flex flex-col gap-3" aria-label="Composio API key" onSubmit={(e) => { e.preventDefault(); if (key.trim()) saveKey.mutate(); }}>
+              <Field label="Composio API key" htmlFor="composio-key" hint={<a href="https://platform.composio.dev" target="_blank" rel="noreferrer" className="underline underline-offset-2">Get a key from Composio</a>}>
+                <Input id="composio-key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
+              </Field>
+              <div><Button type="submit" variant="primary" disabled={!key.trim() || saveKey.isPending}>{saveKey.isPending ? "Checking…" : "Save key"}</Button></div>
+            </form>
+          ) : (
+            <Alert variant="note">Ask a workspace owner or admin to add a Composio key.</Alert>
+          )
+        ) : (
+          <>
+            {accounts.length > 0 && (
+              <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Connected apps">
+                {accounts.map((a) => (
+                  <li key={a.id} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="min-w-0 flex-1 truncate"><span className="font-semibold">{appName(a.toolkit)}</span>{a.alias ? <span className="text-ink-muted"> · {a.alias}</span> : null}</span>
+                    {a.status === "ACTIVE" ? <StatusPill role="ok">Connected</StatusPill>
+                      : canManage ? <Button size="sm" variant="primary" disabled={connect.isPending} onClick={() => connect.mutate(a.toolkit)}>Reconnect</Button>
+                      : <StatusPill role="warn">Needs reconnecting</StatusPill>}
+                    {canManage && <ConfirmButton label="Disconnect" align="end" disabled={disconnect.isPending} question={<>Disconnect {appName(a.toolkit)}? Your agent stops using it.</>} onConfirm={() => disconnect.mutate(a.id)} />}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canManage && (
+              <>
+                {accounts.length > 0 && <Separator />}
+                <Input aria-label="Find an app" placeholder="Find an app: Gmail, Slack, Notion…" value={q} onChange={(e) => setQ(e.target.value)} />
+                <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2" aria-label="Apps to connect">
+                  {(toolkits.data?.toolkits ?? []).map((t) => (
+                    <li key={t.slug} className="flex min-h-11 items-center gap-2.5 rounded-control bg-panel-sunk py-1.5 pr-1.5 pl-3.5">
+                      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{t.name}</span>
+                      {connected.has(t.slug.toLowerCase())
+                        ? <StatusPill role="ok">Connected</StatusPill>
+                        : <Button size="sm" variant="ghost" disabled={connect.isPending} onClick={() => connect.mutate(t.slug)}>{connect.isPending && connect.variables === t.slug ? "Opening…" : "Connect"}</Button>}
+                    </li>
+                  ))}
+                </ul>
+                <div><ConfirmButton label="Remove Composio key" disabled={removeKey.isPending} question="Remove the Composio key? Your agent stops using connected apps until you add one again." onConfirm={() => removeKey.mutate()} /></div>
+              </>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 /** System health (FR-OP-1): what is running, for whoever looks after this server. */
 const WEEKDAYS = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [7, "Sun"]] as const;
 
@@ -725,6 +824,7 @@ export function SettingsScreen() {
         <div className="flex max-w-[720px] flex-col gap-4">
           <AgentCard />
           {on("calendar") && <CalendarCard />}
+          {on("integrations") && <IntegrationsCard />}
           <ModulesCard />
           <AppearanceCard />
           <NotificationsCard />

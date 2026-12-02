@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import {
   CardPriority, DEFAULT_EXPIRY_HOURS, SUPPRESSION_DAYS,
-  type Card, type InboxActInput, type InboxEditDraftInput, type InboxPublishInput, type InboxPublishResult, type InboxUpdateInput, type InboxUpdateResult,
+  type Card, type CardOnApprove, type InboxActInput, type InboxEditDraftInput, type InboxPublishInput, type InboxPublishResult, type InboxUpdateInput, type InboxUpdateResult,
 } from "@dayline/contracts";
 import type { Db, Tx } from "../../db/pool.js";
 import { withTx } from "../../db/pool.js";
@@ -53,6 +53,16 @@ function checkOpenUi(program: string, summary: string | null | undefined, known:
   if (problems.length) throw new AppError("VALIDATION", `body.content is not a valid Dayline OpenUI program. Fix these and publish again, or use format "markdown":\n- ${problems.slice(0, 10).join("\n- ")}`, { problems });
 }
 
+/**
+ * The approval hash (ADR-019): the instruction and the payload, plus the integration call when Dayline runs it
+ * itself (ADR-063), so what runs is exactly what the person approved.
+ */
+function approvalSha(row: Pick<CardRow, "on_approve" | "body">): Buffer {
+  const payload = Object.fromEntries((row.body?.editable?.fields ?? []).map((f) => [f.name, f.value]));
+  const integration = row.on_approve?.integration;
+  return createHash("sha256").update(canonicalJson(integration ? { instruction: row.on_approve!.instruction, payload, integration } : { instruction: row.on_approve!.instruction, payload })).digest();
+}
+
 type Editable = NonNullable<NonNullable<InboxPublishInput["body"]>["editable"]>;
 /** A person's values on the agent's newest fields. A choice they made stays only while it is still offered. */
 function keepValues(kept: Editable, next?: Editable): Editable {
@@ -82,7 +92,7 @@ export class InboxService {
   // ------------------------------------------------------------------ publish (agent, MCP: inbox_publish)
 
   /** Runs inside the `inbox_publish` operation's transaction; the runner reserves the idempotency key and logs the changes. */
-  async publish(tx: Tx, scope: WorkspaceScope, input: InboxPublishInput): Promise<CardWrite<InboxPublishResult>> {
+  async publish(tx: Tx, scope: WorkspaceScope, input: InboxPublishInput & { on_approve?: CardOnApprove }): Promise<CardWrite<InboxPublishResult>> {
     if (input.body?.format === "openui") checkOpenUi(input.body.content, input.summary, this.buttonOperations, this.operationEffect);
     // Serialise all writers of one dedupe key (equivalent to the spec's ON CONFLICT upsert, plus human-edit and suppression rules).
     await tx.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`${scope.workspaceId}|${input.dedupe_key}`]);
@@ -94,6 +104,10 @@ export class InboxService {
 
     if (live?.state === "executing") {
       throw new AppError("CONFLICT_STATE", "the live card for this dedupe_key is executing an approved action; it cannot change now", { card_id: live.id });
+    }
+    // A card Dayline built for an integration call shows exactly what runs (ADR-063): only integrations_propose rewrites it.
+    if (live?.on_approve?.integration && !input.on_approve?.integration) {
+      throw new AppError("CONFLICT_STATE", "this card holds an integration call; call integrations_propose again to change it", { card_id: live.id });
     }
     if (live) {
       const keepEdits = await this.humanEditedSinceLastPublish(tx, live);
@@ -161,6 +175,10 @@ export class InboxService {
     }
     let updated: CardRow;
     let change: OpChange;
+    // Dayline runs and settles an integration card itself; an agent may not rewrite it or mark it done (ADR-063).
+    if (row.on_approve?.integration && (input.patch || (row.state === "executing" && input.resolve))) {
+      throw new AppError("CONFLICT_STATE", "Dayline runs this integration card itself; call integrations_propose again to change it");
+    }
     if (row.state === "executing") {
       if (input.patch || input.resolve !== "done" || !input.result) {
         throw new AppError("CONFLICT_STATE", "an executing card only accepts resolve=done with a result (house rule 5)");
@@ -238,8 +256,7 @@ export class InboxService {
         if (!isLiveOpen) throw new AppError("CONFLICT_STATE", "only open cards can be approved");
         if (uncertain && row.on_approve) throw new AppError("CONFLICT_STATE", "this action may already have run: check the external system, then Retry or Mark done");
         if (row.on_approve) {
-          const payload = Object.fromEntries((row.body?.editable?.fields ?? []).map((f) => [f.name, f.value]));
-          const sha = createHash("sha256").update(canonicalJson({ instruction: row.on_approve.instruction, payload })).digest();
+          const sha = approvalSha(row);
           sql = `update cards set state='executing', execution_outcome='pending', approval_nonce=$3, payload_sha256=$4, approved_by=$5, approved_at=now(),
                    execution_started_at=null, execution_turn_ref=null, version=version+1, updated_at=now() where workspace_id=$1 and id=$2 returning *`;
           params = [...params, randomBytes(16), sha, scope.actor];
@@ -275,8 +292,7 @@ export class InboxService {
       case "retry": {
         if (!(isLiveOpen && uncertain && row.on_approve)) throw new AppError("CONFLICT_STATE", "retry is only for an approved action whose outcome is unknown");
         if (!a.confirm_checked) throw new AppError("VALIDATION", "confirm that you checked the external system first (confirm_checked)");
-        const payload = Object.fromEntries((row.body?.editable?.fields ?? []).map((f) => [f.name, f.value]));
-        const sha = createHash("sha256").update(canonicalJson({ instruction: row.on_approve.instruction, payload })).digest();
+        const sha = approvalSha(row);
         sql = `update cards set state='executing', execution_outcome='pending', approval_nonce=$3, payload_sha256=$4, approved_by=$5, approved_at=now(),
                  execution_started_at=null, execution_turn_ref=null, version=version+1, updated_at=now() where workspace_id=$1 and id=$2 returning *`;
         params = [...params, randomBytes(16), sha, scope.actor];
@@ -444,6 +460,25 @@ export class InboxService {
       return r.rows;
     });
     for (const row of changed) this.emit(await this.toCard(this.db, row));
+  }
+
+  /**
+   * Dayline ran an approved integration call itself (ADR-063). Success resolves the card with the result; a failure
+   * reopens it with outcome `error`, so the person checks, then Retry or Mark done, as for a runtime turn.
+   */
+  async finishExecution(workspaceId: string, cardId: string, out: { ok: true; summary: string } | { ok: false; error: string }) {
+    const row = await withTx(this.db, async (tx) => {
+      const r = out.ok
+        ? await tx.query<CardRow>(`update cards set state='resolved', resolution='approved', resolved_at=now(), execution_outcome='ok', version=version+1, updated_at=now()
+            where workspace_id=$1 and id=$2 and state='executing' returning *`, [workspaceId, cardId])
+        : await tx.query<CardRow>(`update cards set state='open', execution_outcome='error', approval_nonce=null, payload_sha256=null, execution_started_at=null, execution_turn_ref=null, version=version+1, updated_at=now()
+            where workspace_id=$1 and id=$2 and state='executing' returning *`, [workspaceId, cardId]);
+      const updated = r.rows[0];
+      if (updated) await recordAction(tx, { workspaceId, actor: "system", verb: out.ok ? "inbox.card.executed" : "inbox.card.turn_ended", subject: cardRef(cardId),
+        after: out.ok ? { result: { summary: out.summary } } : { state: updated.state, outcome: "error", error: out.error } });
+      return updated ?? null;
+    });
+    if (row) this.emit(await this.toCard(this.db, row));
   }
 
   // ------------------------------------------------------------------ helpers
