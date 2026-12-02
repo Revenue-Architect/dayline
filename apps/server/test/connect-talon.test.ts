@@ -13,7 +13,7 @@ describe("connect-talon", () => {
     const db = await testDb(); const ws = await freshWorkspace(db);
     const home = mkdtempSync(join(tmpdir(), "talon-home-"));
     writeFileSync(join(home, "config.json"), JSON.stringify({ plugins: [{ name: "other", command: "x" }, { name: "dayline", command: "old" }], openaiBackgroundTools: "lean" }));
-    const env = { DATABASE_URL: inject("dbUrl") as string, DAYLINE_TALON_DATA: "/talon-data", DAYLINE_MODEL_BASE_URL: "https://models.example.test/v1" } as NodeJS.ProcessEnv;
+    const env = { DATABASE_URL: inject("dbUrl") as string, DAYLINE_TALON_DATA: "/talon-data", DAYLINE_MODEL_BASE_URL: "https://models.example.test/v1", DAYLINE_TIMEZONE: "Europe/Berlin" } as NodeJS.ProcessEnv;
     await connectTalon(home, "http://127.0.0.1:4400/mcp", env, ws);
     const cfg = JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
     expect(cfg.plugins.map((p: { name: string }) => p.name)).toEqual(["other", "dayline"]);
@@ -24,6 +24,7 @@ describe("connect-talon", () => {
     // Compose hands Talon the endpoint as TALON_AGENTS_URL on every start; a copy in config.json would outlive a change.
     expect(cfg.openaiBaseUrl).toBeUndefined();
     expect(cfg.heartbeat).toBe(false);
+    expect(cfg.timezone).toBe("Europe/Berlin");
     // Talon's empty first-run identity becomes Dayline's.
     expect(readFileSync(join(home, "workspace", "identity.md"), "utf8")).toContain("You are the agent behind **Dayline**");
     // A token for a placeholder Talon connection, primary since the workspace had none.

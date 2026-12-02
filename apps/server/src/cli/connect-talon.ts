@@ -56,6 +56,8 @@ export async function connectTalon(home: string, mcpUrl: string, env: NodeJS.Pro
     // Talon's hourly heartbeat runs whether or not there is work (100-175K tokens a run on staging); Dayline wakes
     // the agent when something changes. It stays switchable on the Agent screen.
     if (cfg.heartbeat === undefined) cfg.heartbeat = false;
+    // Scheduled jobs ("every weekday at 8") run in Talon's time zone, which is UTC until set.
+    if (cfg.timezone === undefined && env.DAYLINE_TIMEZONE) cfg.timezone = env.DAYLINE_TIMEZONE;
     const bg = cfg.openaiBackgroundTools;
     if (bg === undefined || bg === "lean") cfg.openaiBackgroundTools = ["dayline-tools"];
     else if (Array.isArray(bg) && !bg.includes("dayline-tools")) cfg.openaiBackgroundTools = [...bg, "dayline-tools"];
