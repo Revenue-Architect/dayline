@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { Bot, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, Field, Input, MenuItem, Morph, SegmentedTabs, Switch, Textarea, chipClass, cn } from "@dayline/ui";
 import { api } from "../lib/api";
 import { fromDatetimeLocal, shortWhen, startOfDate, toDatetimeLocal } from "../lib/time";
 import { useSession } from "../lib/session";
+import { useAgentOffline } from "./AgentState";
 
 export interface TaskValues {
   title: string;
@@ -180,6 +181,7 @@ export function TaskForm({ heading, titleLead, initial, taskId, blockers, submit
 }) {
   const { ws } = useSession();
   const id = useId();
+  const offline = useAgentOffline();
   const [title, setTitle] = useState(initial?.title ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [due, setDue] = useState(() => toDatetimeLocal(initial?.dueAt ?? null, ws.timezone));
@@ -375,12 +377,15 @@ export function TaskForm({ heading, titleLead, initial, taskId, blockers, submit
           placeholder={tags.length >= 20 ? "20 tags max" : "Type a tag and press Enter"}
         />
       </Field>
-      <label className="flex items-center gap-2 text-sm text-ink-muted">
-        <Switch checked={agent} onCheckedChange={setAgent} aria-label="Give it to my agent" />
-        Give it to my agent
-      </label>
+      <div className="flex flex-col gap-1">
+        <label className="flex items-center gap-2 text-sm text-ink-muted">
+          <Switch checked={agent} onCheckedChange={setAgent} aria-label="Give it to my agent" aria-describedby={agent ? `${id}-agent` : undefined} />
+          Give it to my agent
+        </label>
+        {agent && <span id={`${id}-agent`} className="text-xs text-ink-muted">{offline ? "Your agent is offline. It starts when it's back." : "It starts right away and puts the result in your Inbox."}</span>}
+      </div>
       <div className="flex items-center gap-2 pt-0.5">
-        <Button type="submit" variant="primary" data-variant="primary" disabled={!title.trim() || busy}>{busy ? "Saving…" : submitLabel}</Button>
+        <Button type="submit" variant="primary" data-variant="primary" disabled={!title.trim() || busy}>{busy ? "Saving…" : agent && initial?.assignee !== "agent" ? <><Bot size={15} aria-hidden />Give to agent</> : submitLabel}</Button>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
       </div>
     </form>

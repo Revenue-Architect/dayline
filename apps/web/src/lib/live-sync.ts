@@ -1,15 +1,16 @@
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Card } from "@dayline/contracts";
+import { onAgentRun } from "./agent-run";
 import { onChatEvent, resetLiveTurns } from "./chat-live";
 import { REFRESH_ON_LINK } from "./module-registry";
 import { openStream } from "./stream";
 
 /**
  * The live stream, kept open while there is a workspace, and what each event refreshes in the query cache.
- * `setLive` follows the connection.
+ * `setLive` follows the connection; `go` opens an address in the app.
  */
-export function useLiveSync(ws: { id: string } | undefined, qc: QueryClient, setLive: (live: boolean) => void) {
+export function useLiveSync(ws: { id: string } | undefined, qc: QueryClient, setLive: (live: boolean) => void, go: (href: string) => void) {
   useEffect(() => {
     if (!ws) return;
     return openStream({
@@ -46,6 +47,7 @@ export function useLiveSync(ws: { id: string } | undefined, qc: QueryClient, set
         onChatEvent(e, (sid) => sid === "*sessions" ? qc.invalidateQueries({ queryKey: ["sessions", ws.id] }) : (qc.invalidateQueries({ queryKey: ["history", ws.id, sid] }), qc.invalidateQueries({ queryKey: ["sessions", ws.id] })));
       },
       runtime: () => qc.invalidateQueries({ queryKey: ["runtime", ws.id] }),
+      agentRun: (e) => onAgentRun(ws.id, qc, e, go),
       // A module record changed (by a person, the agent or another tab): refetch that module's views.
       entity: (e) => {
         qc.invalidateQueries({ queryKey: [e.module, ws.id] });

@@ -6,10 +6,10 @@ import type { Card } from "@dayline/contracts";
  * publishing does not call it (decision D3), and programProblems stays the only refusal.
  * Pure: the caller runs programProblems for an openui body and passes its result in.
  */
-export type CardRule = "relative-time" | "internals" | "title-state" | "missing-unlisted" | "live-count" | "program";
+export type CardRule = "relative-time" | "internals" | "title-state" | "missing-unlisted" | "live-count" | "program" | "needs-in-prose" | "long-result";
 export interface CardProblem { rule: CardRule; field: string; match: string; message: string }
 /** Fits a stored card and a publish input (which has no state yet). */
-export type CheckableCard = Pick<Card, "kind" | "title"> & { state?: Card["state"]; summary?: string | null; body?: Card["body"] | null };
+export type CheckableCard = Pick<Card, "kind" | "title"> & { state?: Card["state"]; summary?: string | null; body?: Card["body"] | null; dedupeKey?: string };
 
 /** Removes what a person did not write as a claim: code, quoted lines, link targets, addresses, quoted titles. */
 const strip = (s: string) => s
@@ -55,6 +55,11 @@ const undate = (s: string) => s
   .replace(/\bQ[1-4]\b/g, " ")
   .replace(/\b[A-Z]{2,}-?\d+\b/g, " ");
 
+/** R7: a part of the body whose label asks the person for something. It grades a card; it never changes how one is drawn. */
+const ASKS = /^\s*(?:#{1,3}\s+|\*\*)((?:fill in|still missing|missing|(?:(?:one|two|three|\d+) )?gaps?|needed from you|to confirm|confirm|check before)\b[^*\n:]{0,40})/gim;
+/** R8: the report on a finished task stays short; its note holds the work. */
+const RESULT_WORDS = 120;
+
 const MESSAGES: Record<CardRule, string> = {
   "relative-time": "a relative time is only true when written: give the date (\"by Thu 3 Dec, 9:00 AM\")",
   internals: "ids, tool names, paths and run details mean nothing to the person: name the record or say what happened",
@@ -62,6 +67,8 @@ const MESSAGES: Record<CardRule, string> = {
   "missing-unlisted": "the card says something is missing, or holds a placeholder, but body.missing is empty",
   "live-count": "the body reads live data, so a count in the title or summary goes stale: name the subject, not the figure",
   program: "the openui body does not pass programProblems",
+  "needs-in-prose": "a part of the body asks the person for something: list it in body.missing, so it shows as Needed from you",
+  "long-result": "the report on a finished task repeats the work: say in a few short parts what you found, and link the note",
 };
 
 export function checkCard(card: CheckableCard, programProblems: string[] = []): CardProblem[] {
@@ -104,6 +111,18 @@ export function checkCard(card: CheckableCard, programProblems: string[] = []): 
       const m = undate(strip(card[field] ?? "")).match(/\d[\d,.]*/);
       if (m) add("live-count", field, m[0]);
     }
+  }
+
+  // R7: a label that asks for something, with nothing in body.missing. The text a draft would send is not the card talking.
+  if (markdown && live && !missing.length) {
+    const said = card.kind === "draft" ? markdown.replace(/\*\*(?:To|Subject):[\s\S]*?\n---\n[\s\S]*?(?:\n---\n|$)/, "\n\n") : markdown;
+    for (const m of said.matchAll(ASKS)) add("needs-in-prose", "body", m[1]!);
+  }
+
+  // R8: the report on a finished task.
+  if (card.kind === "report" && card.dedupeKey?.startsWith("task-done:") && markdown) {
+    const n = markdown.split(/\s+/).filter(Boolean).length;
+    if (n > RESULT_WORDS) add("long-result", "body", `${n} words`);
   }
 
   // R6: the program's own problems, from the caller.

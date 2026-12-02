@@ -170,6 +170,7 @@ ADR-031 to ADR-039, and every record marked "Revised 2026-11-27 (supplementary v
   - Events inside the debounce window are batched into one summary payload.
   - While the runtime is down, events older than the stale TTL go to a dead-letter table and are not replayed, which avoids a wake storm on reconnect.
   - Time-based conditions (`task.overdue`) are emitted by the 60 s sweep as events only.
+- **Amendment (2026-12-02, ADR-060):** a handover (a task given to the agent) always starts the agent. The per-module switch covers other changes only, and lives in Settings → Your agent.
 
 ### ADR-016: No direct LLM path in Dayline v1
 - **Status:** Accepted
@@ -433,6 +434,7 @@ ADR-031 to ADR-039, and every record marked "Revised 2026-11-27 (supplementary v
   - A weak model emits broken blocks. Server validation with a correctable error and the plain-text fallback contain it, at the cost of one retry turn.
   - Accessibility and touch behaviour are Dayline's own, because every component is a `@dayline/ui` primitive. They are tested where the primitives are tested (the Playwright phone project).
   - A card with an OpenUI body is unreadable to another client except through its `summary`.
+- **Amendment (2026-12-02, ADR-061):** Markdown bodies are cut into sections and drawn with Dayline's own forms. An OpenUI body is still the agent's own layout, and is left alone.
 
 ### ADR-032: Chat UI is built from copy-in components, not a client fork or a runtime library
 - **Status:** Accepted (founder, 2026-11-27: "Apply all")
@@ -497,6 +499,7 @@ ADR-031 to ADR-039, and every record marked "Revised 2026-11-27 (supplementary v
   - Two sources remain possible if a person also uses the runtime's messaging channels directly. That is their choice. The rule only stops the agent duplicating a card.
   - Per-workspace notification preferences arrive with the workspace switcher (ADR-036).
   - The founder's phone runs the device check first (delivery plan §1c.4). If push does not arrive or the tap fails, this item stops and the founder decides.
+- **Amendment (2026-12-02, ADR-060):** a fifth reason, `handover_done`: the report on a task the person handed over. It is sent whatever the card's urgency, for 15 minutes after the card appears, and the service worker drops it on a device where Dayline is in front.
 
 ### ADR-035: Autonomy is proven before it is packaged
 
@@ -552,6 +555,7 @@ ADR-031 to ADR-039, and every record marked "Revised 2026-11-27 (supplementary v
   - **A task assigned to the agent is the persistent objective in Dayline.** Runtime goals stay in the runtime. No goals module (ADR-029 stands).
   - **Sequencing.** Scenario S4 of the smoke test (ADR-035) is this feature. The minimal field and the verb are built first so S4 can run (delivery plan §1c.1). The rest of the feature ships in M4 only if S4 passes.
 - **Consequences:** Agent-assigned tasks without a working autonomy loop are a list of ignored items, which is why the feature depends on the test. Each new wake verb is another reason to spend a turn (about 50K input tokens on Talon), so the list stays opt-in. The agent's own writes never wake it.
+- **Amendment (2026-12-02, ADR-060):** a handover starts the agent at once, and the task shows where it is: starting, working, paused, stopped, or done with its result.
 
 ### ADR-039: What survives a runtime change
 - **Status:** Accepted (founder, 2026-11-27: "Apply all")
@@ -686,6 +690,7 @@ ADR-031 to ADR-039, and every record marked "Revised 2026-11-27 (supplementary v
   - The editor chunk is about 310 KB gzip and loads the first time a note opens. chrono adds 13 KB to the entry chunk.
   - The first save of a note opened in the editor normalises cosmetic Markdown (`*` bullets, padded tables), with the same meaning.
   - Deferred, each with its trigger in the audit: recurrence (`rrule-temporal`), manual task order, grids (TanStack Table), Gantt, Yjs co-editing, email templates and forms.
+- **Amendment (2026-12-02, ADR-061):** a note the agent wrote opens to read, with Edit. A note the person wrote still opens in the editor.
 
 ### ADR-048: Dark mode is option A: a light frame around a dark workspace
 - **Status:** Accepted (founder, 2026-11-29), from the mockup canvas (artboard "A · Inverted") and the plan Claude and Codex wrote together (`docs/plans/2026-11-29-dark-mode-inverted.md`). Codex review: `docs/reviews/2026-11-29-codex-dark-mode.md`.
@@ -828,3 +833,28 @@ ADR-031 to ADR-039, and every record marked "Revised 2026-11-27 (supplementary v
   - Dayline and Talon both join a network namespace held by a `net` service that does nothing (`network_mode: service:net`), instead of Dayline joining Talon's, so a restart of either no longer cuts the other off. The web port is published on `net`. Auto-connect runs only where `DAYLINE_TALON_AUTOCONNECT=1` (the self-host stack).
   - The stack pulls Talon at the pinned version, so an install builds nothing. Talon publishes amd64 only, and under emulation on Linux arm64 its Bun runtime crashes (QEMU SIGSEGV, found by `.github/workflows/fresh-install.yml` on 2026-12-02). So `.github/workflows/talon-image.yml` builds upstream Talon unpatched for amd64 and arm64 as `ghcr.io/<owner>/dayline:talon-<version>`; its dependency stage runs on the full `node:24` image, whose build tools compile the one native module with no arm64 prebuild. The release runs in any public repository (the condition no longer names this one, which changes name), and can be run by hand with a version when a tag can't be pushed.
   - https for the installable web app: an optional `https` compose profile runs Caddy with a certificate for `DAYLINE_DOMAIN`.
+
+### ADR-060: A handover always starts the agent, and the app shows the run
+- **Status:** Accepted (founder, 2026-12-02: "we need more visibility into these various workflows"; yes to the phone push, to always starting, and to reading first).
+- **Context:** "Give it to my agent" worked only when a second switch, in Settings, was on for Tasks. When it did run, nothing in the app said so: a task was done 44 seconds after it was handed over, and the person saw neither the start nor the result.
+- **Decision:**
+  - **A handover always starts the agent.** A module lists the verbs that count in `startOn` (`tasks.task.assigned`). There is no setting for it. `wakeOn` and its switch stay for other changes, written as what the person does ("I save a note") in Settings → Your agent, and off until asked for.
+  - **Each run is kept** in `agent_runs`: the records it was for, when it started and ended, how it ended (`ok`, `error`, `interrupted`, or `unknown` when nobody saw) and what the agent linked to those records meanwhile. One run at a time per workspace, started 8 seconds after the first change, so an Undo in that time starts nothing. A turn's own events from the runtime open and close the run; nothing is guessed from a timer.
+  - **A task says where it is,** from its last run: "With your agent · starting", "Your agent is working on it", "Your agent paused · Continue" (the run ended well, and the agent worked on the task and left it open), "Your agent stopped before finishing · Try again" (the run failed, or ended without touching the task), "Waiting for your agent to connect", "Done by your agent in 44 s · Open result". Continue and Try again are `tasks_start_agent`, which hands the task over again. Chat carries a small ring while the agent works on anything, and other records show one line while it works on them.
+  - **The result is easy to find:** Ready counts what is new since the person last looked, a toast says it once with Open, Today has a chip, and their phone gets one notification (ADR-034).
+  - A handover made while the agent can't be reached is kept, and starts when it is back. Tasks that were already the agent's before this change are not started by the upgrade; they offer Start.
+- **Why a table and not action rows:** a run has several records and changes state. The action log is a record of what was done, one row per write, and stays that way.
+- **Consequences:** every handover costs a run, as a chat message does. The push and the toast both follow the finish itself (the agent completed a task a person gave it, `core/handover.ts`), so a report written first waits up to a minute for it, and a task done again is told again. The push is always sent and silenced on the device, not held back because some tab is connected: a laptop left open would otherwise keep the phone quiet. Safari, iPhone and iPad must show every push they get, so there it always shows. Tests: `agent-runs.test.ts`, `notify.test.ts`, `modules.test.ts`, `handover.spec.ts`.
+
+### ADR-061: What the agent writes is drawn in sections, and its notes open to read
+- **Status:** Accepted (founder, 2026-12-02: "too much walls of text"; rounded cards instead of long rules).
+- **Context:** Cards and notes the agent writes were one column of Markdown with rules between the parts. Asking the agent for a richer format would leave everything already written as it was, and every runtime would have to learn it.
+- **Decision:**
+  - A remark plugin (`apps/web/src/genui/sections.ts`) cuts a Markdown body at its headings, at paragraphs that open with a bold label, and at rules, and draws each part as a filled tile with no border. It works on the parsed text, with no model, so it covers every stored card and note. It keeps the words and their order: it only wraps. Two things are not drawn: a first heading that repeats the title, and the header row of a table drawn as a timeline.
+  - Inside a tile, the shape follows the content: numbered lists are steps, short "Label: value" lines are a facts grid, and a table led by When, Date or Day is a timeline when every row is dated and in order. Any other table stays a table, and stacks on a phone. Two short tiles of about the same size sit side by side. A body with fewer than two parts stays plain.
+  - A draft's To, Subject and text are one message tile with Copy, which copies the text alone.
+  - Cards show linked records by title, and `body.missing` as "Needed from you", with a way to tell the agent.
+  - A timeline has no now line: the line means the present on the person's own time, and an agent's table is a record of when it was written.
+  - A note the agent wrote opens to read, with Edit. It turns into the editor in place.
+  - The Inbox and Tasks guides tell the agent how bodies are drawn, with one worked example, and that the note is the deliverable and the card a short pointer to it. Two more writing rules grade cards: `needs-in-prose` and `long-result`.
+- **Consequences:** an agent that writes plain paragraphs still gets plain paragraphs. Tests: `sections.spec.ts` (every word kept, in order), `handover.spec.ts`, `notes-editor.spec.ts`, `card-checks.test.ts`. Whether the new guide lines change what the agent writes is not measured yet.

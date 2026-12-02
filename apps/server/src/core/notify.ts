@@ -1,7 +1,8 @@
 import { generateVAPIDKeys, sendNotification, type SendOptions, type PushSubscription } from "web-push";
-import type { Card } from "@dayline/contracts";
+import type { Card, FinishedTask } from "@dayline/contracts";
 import type { Db } from "../db/pool.js";
 import type { SecretBox } from "./secrets.js";
+import { finishedHandovers } from "./handover.js";
 import { log } from "./log.js";
 import { newId } from "./ids.js";
 
@@ -11,16 +12,24 @@ import { newId } from "./ids.js";
  * a latency shortcut: the card is the delivery. A failed send is retried by the 60 s sweep; there is
  * no job queue. Approve is never a notification action (ADR-019: the person must see the payload).
  */
-export type Reason = "urgent_approval" | "due_soon" | "connection_lost";
+export type Reason = "urgent_approval" | "due_soon" | "connection_lost" | "handover_done";
 export const RUNTIME_DOWN_KEY = "system:runtime-down";
 const DECISIONS = new Set(["approval", "draft", "commitment", "followup", "alert"]);
 
-/** FR-NT-2: urgent decisions, cards due within 15 minutes, the agent unreachable for 30 minutes. Everything else is silent. */
-export function reasonsFor(card: Pick<Card, "state" | "kind" | "priority" | "dueAt" | "dedupeKey">, now = Date.now()): Reason[] {
+/** A report on a task the person handed over (ADR-060): news for a quarter of an hour, then it waits in the Inbox. */
+const HANDOVER_KEY = "task-done:";
+const HANDOVER_NEWS_MS = 15 * 60_000;
+
+/**
+ * FR-NT-2: urgent decisions, cards due within 15 minutes, the agent unreachable for 30 minutes, and the result of a
+ * task the person gave the agent (ADR-060). Everything else is silent.
+ */
+export function reasonsFor(card: Pick<Card, "state" | "kind" | "priority" | "dueAt" | "dedupeKey" | "updatedAt">, now = Date.now()): Reason[] {
   if (card.state !== "open") return [];
   if (card.dedupeKey === RUNTIME_DOWN_KEY) return ["connection_lost"];
   const out: Reason[] = [];
   if (DECISIONS.has(card.kind) && card.priority === "urgent") out.push("urgent_approval");
+  if (card.kind === "report" && card.dedupeKey.startsWith(HANDOVER_KEY) && now - Date.parse(card.updatedAt) < HANDOVER_NEWS_MS) out.push("handover_done");
   if (card.dueAt) { const due = Date.parse(card.dueAt); if (due - now <= 15 * 60_000 && due > now - 60 * 60_000) out.push("due_soon"); }
   return out;
 }
@@ -34,9 +43,14 @@ interface Sub { id: string; endpoint: string; keys: { p256dh: string; auth: stri
 const STALE_CLAIM = (key: string) => `(notified->>${key} like 'sending:%' and split_part(notified->>${key}, ':', 2)::bigint < extract(epoch from now())::bigint - 600)`;
 const sentOrSending = (v: string | undefined) => !!v && (!v.startsWith("sending:") || Number(v.slice(8)) > Date.now() / 1000 - 600);
 
-export interface PushPayload { title: string; body: string; tag: string; url: string; cardId?: string; version?: number; actions?: { action: string; title: string }[]; renotify?: boolean }
+export interface PushPayload { title: string; body: string; tag: string; url: string; cardId?: string; version?: number; actions?: { action: string; title: string }[]; renotify?: boolean; quietIfOpen?: boolean }
+
+/** The last send for a finished handover was for an earlier finish: the task was opened and done again. */
+const EARLIER_FINISH = (at: string) => `case when notified->>'handover_done' like 'sending:%' then false else (notified->>'handover_done')::timestamptz < ${at} end`;
 
 export class Notifier {
+  /** Set by main: a finished handover, so the open app says it too. */
+  onFinished?: (workspaceId: string, task: FinishedTask) => void;
   private vapid = new Map<string, { publicKey: string; privateKey: string }>();
   constructor(private db: Db, private secrets: SecretBox, private publicUrl: string,
     /** The push transport; web-push's by default (tests pass a recorder: push services are HTTPS-only). */
@@ -84,14 +98,23 @@ export class Notifier {
     const reasons = reasonsFor(card);
     if (!reasons.length) return;
     const before = (await this.db.query<{ notified: Record<string, string> }>("select notified from cards where workspace_id=$1 and id=$2", [card.workspaceId, card.id])).rows[0]?.notified ?? {};
-    const reason = reasons.find((r) => !sentOrSending(before[r]));
+    // The report may come before the task is marked done (the sweep looks again), or be about the agent's own task (nobody is waiting to hear).
+    const done = reasons.includes("handover_done") ? (await finishedHandovers(this.db, card.workspaceId, [card.dedupeKey.slice(HANDOVER_KEY.length)]))[0] : undefined;
+    const again = !!done && !!before.handover_done && !before.handover_done.startsWith("sending:") && Date.parse(before.handover_done) < Date.parse(done.at);
+    const reason = reasons.find((r) => (r === "handover_done" ? !!done && (again || !sentOrSending(before[r])) : !sentOrSending(before[r])));
     if (!reason) return;
+    const handed = reason === "handover_done" ? done : undefined;
     // Claim the (card, reason) first: of two concurrent callers (a card change and the sweep), only one sends.
     const claimed = await this.db.query(
       `update cards set notified = notified || jsonb_build_object($3::text, 'sending:' || extract(epoch from now())::bigint)
-        where workspace_id=$1 and id=$2 and (not notified ? $3 or ${STALE_CLAIM("$3")})`, [card.workspaceId, card.id, reason]);
+        where workspace_id=$1 and id=$2 and (not notified ? $3 or ${STALE_CLAIM("$3")} or ($4::timestamptz is not null and ${EARLIER_FINISH("$4::timestamptz")}))`, [card.workspaceId, card.id, reason, handed?.at ?? null]);
     if (claimed.rowCount !== 1) return;
-    const r = await this.send(card.workspaceId, {
+    if (handed) this.onFinished?.(card.workspaceId, handed);
+    const r = await this.send(card.workspaceId, handed ? {
+      title: "Your agent finished", body: handed.title, tag: card.id, url: `/inbox?view=ready&card=${encodeURIComponent(card.id)}`, cardId: card.id, version: card.version,
+      // An open Dayline on that device says it itself; another device still hears.
+      actions: [{ action: "open", title: "Open" }], quietIfOpen: true, renotify: again,
+    } : {
       title: card.title, body: card.summary ?? (reason === "due_soon" ? "Due soon" : "Needs you"), tag: card.id,
       url: `/inbox?view=all&card=${encodeURIComponent(card.id)}`, cardId: card.id, version: card.version,
       actions: [{ action: "open", title: "Open" }, ...(reason === "connection_lost" ? [] : [{ action: "snooze", title: "Snooze 3 h" }])],
@@ -108,6 +131,8 @@ export class Notifier {
     const r = await this.db.query<{ workspace_id: string; id: string }>(
       `select workspace_id, id from cards where state='open' and (
          (priority='urgent' and kind in ('approval','draft','commitment','followup','alert') and dedupe_key <> $1 and (not notified ? 'urgent_approval' or ${STALE_CLAIM("'urgent_approval'")}))
+         or (kind='report' and dedupe_key like 'task-done:%' and updated_at > now() - interval '15 minutes' and (not notified ? 'handover_done' or ${STALE_CLAIM("'handover_done'")}
+             or exists (select 1 from tasks t where t.workspace_id=cards.workspace_id and t.id=substring(cards.dedupe_key from 11) and t.status='done' and ${EARLIER_FINISH("t.completed_at")})))
          or (due_at <= now() + interval '15 minutes' and due_at > now() - interval '1 hour' and (not notified ? 'due_soon' or ${STALE_CLAIM("'due_soon'")}))
          or (dedupe_key=$1 and (not notified ? 'connection_lost' or ${STALE_CLAIM("'connection_lost'")}))) limit 50`, [RUNTIME_DOWN_KEY]);
     return r.rows.map((x) => ({ workspaceId: x.workspace_id, id: x.id }));

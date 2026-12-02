@@ -64,6 +64,15 @@
     "tool": true
   },
   {
+    "name": "tasks_start_agent",
+    "module": "tasks",
+    "effect": "write",
+    "actors": [
+      "human"
+    ],
+    "tool": false
+  },
+  {
     "name": "tasks_update",
     "module": "tasks",
     "effect": "write",

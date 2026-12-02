@@ -1,4 +1,5 @@
 import type { Card } from "./inbox.js";
+import type { AgentRunState, FinishedTask } from "./runtime.js";
 
 /** Server → browser SSE events (spec §4). */
 export type StreamEvent =
@@ -13,6 +14,7 @@ export type StreamEvent =
   | { type: "chat.message"; workspaceId: string; data: { sessionId: string; messageId: string; role: string; text: string } }
   | { type: "session.updated"; workspaceId: string; data: { sessionId: string; title?: string } }
   | { type: "entity.changed"; workspaceId: string; data: { module: string; ref: string; verb: string } }
+  | { type: "agent.run"; workspaceId: string; data: { state: AgentRunState; refs: string[]; finished: FinishedTask[] } }
   | { type: "modules.changed"; workspaceId: string; data: Record<string, never> }
   | { type: "stream.reset"; workspaceId: string; data: Record<string, never> }
   | { type: "heartbeat"; workspaceId: string; data: { at: string } };

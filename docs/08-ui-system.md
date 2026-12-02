@@ -34,6 +34,10 @@ Tokens live in `packages/ui/src/tokens.css`, with contrast checked in PRD §12. 
 - **Nesting.** A rounded box inside another uses the outer radius minus the gap, never under 8 px: panel 18, a card 4 px inside it 14, a tile 4 px inside a card 10.
 - Also: initials `Avatar`s (four tints from the name, so a person keeps theirs; no ring), the `DayGrid` behind an empty list (faint 24 px lines and the now line at this time of day), and `DigitRise` (digits rise 8 px, 240 ms, 25 ms apart, when a number first shows in a session and when it changes; never on a refetch of the same value). Numbers are 600 weight with tight tracking (`.dl-num`).
 
+**Sections, not walls (founder, 2026-12-02; ADR-061).** Text the agent wrote is drawn as filled tiles, never with long rules:
+- A tile is `--dl-well`, 12 px corners, no border and no accent bar, 8 px apart. Text on it uses `--dl-on-well` for its quiet label. `.dl-sections`, `.dl-tile`, `.dl-steps`, `.dl-facts` and `.dl-timeline` are in `apps/web/src/markdown.css`, so a screen can use the same tiles for its own parts.
+- What the agent is doing has one mark and one wording everywhere, from `components/AgentState.tsx`: a dashed ring (starting or paused), a turning arc (working), a triangle (stopped), a check (done). The ring on Chat is the only one in the navigation.
+
 **Closer to a reference app's calm (founder, 2026-11-28; review `docs/reviews/2026-11-28-ux-journeys.md`).** General style only, never copied layouts or assets (ADR-023):
 - Lists are plain rows on the page, not boxed cards (`listCardClass`): hover tints, the selected row is white with an ink outline.
 - Page titles are large (28 px, 700, tight tracking) with the date or count on their own line; no rule under the header.

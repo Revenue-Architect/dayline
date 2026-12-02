@@ -9,6 +9,8 @@
   --dl-panel: #fefefd;          /* workspace surface: nearly white (founder, 2026-11-30) */
   --dl-panel-sunk: #f6f6f4;     /* inset areas, inputs, tiles */
   --dl-card: #ffffff;           /* cards on the panel */
+  --dl-well: #f6f6f4;           /* a section's tile inside a card: below the card in both themes */
+  --dl-on-well: #ffffff;        /* a disc or chip on that tile */
   --dl-line: #e7e7e2;           /* hairlines */
   --dl-line-strong: #d6d6cf;
   --dl-field-line: #8f8f89;     /* text field edges, 3.25:1 on card (WCAG 1.4.11) */
@@ -128,6 +130,8 @@
   --dl-panel: #17181a;
   --dl-panel-sunk: #232427;
   --dl-card: #202124;
+  --dl-well: #17181a;
+  --dl-on-well: #202124;
   --dl-line: #2c2d31;
   --dl-line-strong: #3a3b40;
   --dl-field-line: #76767a;

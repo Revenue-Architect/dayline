@@ -21,6 +21,10 @@ export class RuntimeRegistry {
   private sups = new Map<string, RuntimeSupervisor>();
   /** Set by main: where turn ends go (approved proposals settle their outcome). */
   onTurnEnded?: (workspaceId: string, turnRef: string, status: "ok" | "error" | "interrupted" | "unknown") => void;
+  /** Set by main: what the agent's runs are followed by (ADR-060). */
+  onTurnStarted?: (workspaceId: string, session: string) => void;
+  onStreamBack?: (workspaceId: string) => void;
+  onUp?: (workspaceId: string) => void;
   constructor(private db: Db, private hub: RealtimeHub, private secrets: SecretBox, readonly local: LocalTalon = {}) {}
 
   get(workspaceId: string): RuntimeSupervisor | null { return this.sups.get(workspaceId) ?? null; }
@@ -41,7 +45,8 @@ export class RuntimeRegistry {
 
   private async run(workspaceId: string, cfg: TalonConfig) {
     await this.sups.get(workspaceId)?.stop();
-    const sup = new RuntimeSupervisor(workspaceId, connectionIdOf(workspaceId), new TalonAdapter(cfg), this.db, this.hub, (ws, ref, status) => this.onTurnEnded?.(ws, ref, status));
+    const sup = new RuntimeSupervisor(workspaceId, connectionIdOf(workspaceId), new TalonAdapter(cfg), this.db, this.hub, (ws, ref, status) => this.onTurnEnded?.(ws, ref, status),
+      { turnStarted: (ws, session) => this.onTurnStarted?.(ws, session), streamBack: (ws) => this.onStreamBack?.(ws), up: (ws) => this.onUp?.(ws) });
     this.sups.set(workspaceId, sup);
     await sup.start();
     return sup;

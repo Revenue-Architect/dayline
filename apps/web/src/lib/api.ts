@@ -1,4 +1,4 @@
-import type { ActivityEntry, AgentProfile, AgentRun, HeartbeatConfig, MemoryItem, MemoryTrail, SkillDetail, SkillInfo, CalendarAccount, Card, CardHumanAction, CapabilityDescriptor, ConnectionInfo, MessageHit, ModelChoice, ModuleInfo, OAuthClientInfo, OpMap, OpName, RuntimeCommand, WorkingHours } from "@dayline/contracts";
+import type { ActivityEntry, AgentProfile, AgentRun, AgentRunInfo, HeartbeatConfig, MemoryItem, MemoryTrail, SkillDetail, SkillInfo, CalendarAccount, Card, CardHumanAction, CapabilityDescriptor, ConnectionInfo, MessageHit, ModelChoice, ModuleInfo, OAuthClientInfo, OpMap, OpName, RuntimeCommand, WorkingHours } from "@dayline/contracts";
 import { newKey } from "./key";
 
 let csrf = "";
@@ -59,6 +59,8 @@ export const api = {
   connectRuntime: (ws: string, body: ConnectRequest) => req<RuntimeInfo>(`/api/w/${ws}/runtime/connect`, { method: "POST", body: JSON.stringify(body) }),
   testRuntime: (ws: string) => req<{ health: RuntimeHealth }>(`/api/w/${ws}/runtime/test`, { method: "POST", body: "{}" }),
   agentProfile: (ws: string) => req<{ profile: AgentProfile }>(`/api/w/${ws}/agent/profile`),
+  /** What the agent is working on now, and what its last run for `ref` added (ADR-060). */
+  agentRun: (ws: string, ref?: string) => req<AgentRunInfo>(`/api/w/${ws}/agent/run${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`),
   agentStatus: (ws: string) => req<AgentStatus>(`/api/w/${ws}/agent/status`),
   agentSkills: (ws: string) => req<{ skills: SkillInfo[] }>(`/api/w/${ws}/agent/skills`),
   agentSkill: (ws: string, id: string) => req<{ skill: SkillDetail }>(`/api/w/${ws}/agent/skills/${encodeURIComponent(id)}`),

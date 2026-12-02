@@ -461,6 +461,7 @@ export class TalonAdapter implements RuntimeAdapter {
       this.wakeChat = found?.id ?? (await this.createSession({ title: "Dayline events" })).id;
     }
     await this.call("POST", "/send", { chatId: this.wakeChat, text });
+    return { session: this.wakeChat };
   }
 
   // ------------------------------------------------------------------ event stream

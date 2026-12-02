@@ -18,3 +18,76 @@
 .dl-markdown a { color: var(--dl-ink); text-decoration: underline; text-underline-offset: 2px; }
 .dl-markdown code { font-family: var(--dl-font-mono, ui-monospace, monospace); font-size: 0.92em; background: var(--dl-panel-sunk); border-radius: 4px; padding: 0.05em 0.3em; }
 .dl-markdown pre { white-space: pre-wrap; background: var(--dl-panel-sunk); border-radius: 8px; padding: 10px; }
+
+/*
+ * A record's body in sections (ADR-061). Four rules keep it calm: one level of tile and nothing filled or edged inside
+ * one; the opening words are never in a tile; a body with one section has none; no rule, bar or tinted stroke anywhere.
+ * `--dl-well` is the tile and `--dl-on-well` what sits on it (a disc, a chip): below the card, then the card again.
+ */
+.dl-markdown.is-sectioned { container-type: inline-size; line-height: 1.55; }
+.is-sectioned hr { display: none; }
+.is-sectioned > p, .is-sectioned .dl-tile > p { max-width: 68ch; text-wrap: pretty; }
+.is-sectioned li { margin-bottom: 5px; }
+.is-sectioned li::marker { color: var(--dl-ink-faint); }
+.is-sectioned li:last-child { margin-bottom: 0; }
+.dl-sections { display: grid; gap: 8px; margin-top: 12px; }
+.dl-tile { position: relative; min-width: 0; padding: 12px 14px 13px; border-radius: 12px; background: var(--dl-well); }
+.is-sectioned .dl-tile > :last-child { margin-bottom: 0; }
+.dl-tile > h3 { margin: 0 0 7px; font-size: 12.5px; font-weight: 600; color: var(--dl-ink-faint); }
+.dl-tile > h3:last-child { margin: 0; color: var(--dl-ink); }
+.dl-tile code { background: color-mix(in srgb, var(--dl-ink) 7%, transparent); }
+@container (min-width: 640px) {
+  .dl-sections { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dl-tile:not([data-half]) { grid-column: 1 / -1; }
+}
+/* Steps: the number in a disc. */
+.is-sectioned .dl-steps { list-style: none; padding: 0; counter-reset: step; }
+.is-sectioned .dl-steps > li { position: relative; counter-increment: step; padding-left: 30px; margin-bottom: 8px; min-height: 20px; }
+.is-sectioned .dl-steps > li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 20px; height: 20px; border-radius: 999px; display: grid; place-items: center; background: var(--dl-well); font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--dl-ink); }
+.dl-tile .dl-steps > li::before { background: var(--dl-on-well); }
+.is-sectioned .dl-steps > li:last-child { margin-bottom: 0; }
+/* Facts: who, how much, when. */
+.dl-facts { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); gap: 5px 16px; margin: 0 0 0.8em; }
+.dl-facts > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.dl-facts dt { color: var(--dl-ink-faint); font-size: 13px; line-height: 1.7; }
+.dl-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+/* Dated rows in order. */
+.is-sectioned .dl-timeline { list-style: none; margin: 0 0 0.8em; padding: 0; }
+.is-sectioned .dl-timeline > li { display: grid; grid-template-columns: 104px 9px minmax(0, 1fr); gap: 0 14px; margin: 0; }
+.dl-timeline .dl-when { font-size: 13px; font-weight: 600; line-height: 1.75; font-variant-numeric: tabular-nums; }
+.dl-timeline > li::after { content: ""; grid-column: 2; grid-row: 1; justify-self: center; width: 2px; margin-top: 12px; background: var(--dl-line-strong); }
+.dl-timeline > li:last-child::after { display: none; }
+.dl-timeline > li::before { content: ""; grid-column: 2; grid-row: 1; z-index: 1; width: 9px; height: 9px; margin-top: 8px; border-radius: 999px; background: var(--dl-ink-muted); }
+.dl-timeline > li:last-child::before { background: var(--dl-ink); }
+.dl-timeline .dl-what { grid-column: 3; padding-bottom: 12px; }
+.dl-timeline > li:last-child .dl-what { padding-bottom: 0; }
+.dl-timeline .dl-more { font-size: 12.5px; color: var(--dl-ink-faint); }
+@container (max-width: 479px) { .is-sectioned .dl-timeline > li { grid-template-columns: 78px 9px minmax(0, 1fr); gap: 0 10px; } }
+/* Any other table: no box and no header fill; on a narrow screen each row stacks under its first cell. */
+.is-sectioned .dl-md-table { border: 0; border-radius: 0; }
+.is-sectioned .dl-md-table table { font-size: 13.5px; }
+.is-sectioned .dl-md-table th { background: none; padding: 0 12px 6px 0; font-size: 12.5px; color: var(--dl-ink-faint); }
+.is-sectioned .dl-md-table td { padding: 7px 12px 7px 0; border-bottom: 0; border-top: 1px solid var(--dl-line); }
+@container (max-width: 479px) {
+  .is-sectioned .dl-md-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .is-sectioned .dl-md-table :is(table, tbody, tr, td) { display: block; }
+  .is-sectioned .dl-md-table tr { padding: 8px 0; border-top: 1px solid var(--dl-line); }
+  .is-sectioned .dl-md-table tbody tr:first-child { padding-top: 0; border-top: 0; }
+  .is-sectioned .dl-md-table td { padding: 0; border: 0; }
+  .is-sectioned .dl-md-table td:first-child { font-weight: 600; }
+  .is-sectioned .dl-md-table td:not(:first-child, :empty)::before { content: attr(data-label) " "; font-size: 12.5px; color: var(--dl-ink-faint); }
+}
+/* A quote: muted, set in, with its mark. */
+.is-sectioned blockquote { position: relative; border-left: 0; padding-left: 1.4em; }
+.is-sectioned blockquote::before { content: "\201C"; position: absolute; left: 0; top: -0.1em; font-size: 1.7em; line-height: 1; color: var(--dl-ink-faint); }
+/* A message to send. */
+.dl-message-text { padding-top: 4px; max-width: 68ch; }
+.dl-message-text > :last-child { margin-bottom: 0; }
+.dl-tile[data-message] .dl-facts { padding-right: 64px; }
+.dl-message-copy { position: absolute; top: 8px; right: 8px; height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--dl-ink-muted); font-size: 12.5px; font-weight: 600; }
+.dl-message-copy:hover { background: var(--dl-line); color: var(--dl-ink); }
+/* What a card came from and made, with real titles. */
+.dl-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px; background: var(--dl-well); font-size: 13px; }
+.dl-strip-chip { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 999px; background: var(--dl-on-well); color: var(--dl-ink); font-size: 13px; font-weight: 550; text-decoration: none; }
+.dl-strip-chip:hover { text-decoration: underline; }
+.dl-strip-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

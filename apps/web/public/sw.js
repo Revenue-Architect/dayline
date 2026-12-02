@@ -31,14 +31,23 @@ self.addEventListener("fetch", (e) => {
   })());
 });
 
-// A push is a card that needs the person (the server decides; ADR-034). tag = card id, so an update replaces it.
+// A push is a card that needs the person, or the result of a task they gave the agent (the server decides; ADR-034,
+// ADR-060). tag = card id, so an update replaces it. `quietIfOpen`: an open Dayline on this device already says it (its
+// own pages, not a static one such as privacy.html). Not in Safari or on iPhone and iPad, which drop a device that gets
+// a push and shows nothing: WebKit, so AppleWebKit without Chrome's token.
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { title: "Dayline", body: e.data ? e.data.text() : "" }; }
-  e.waitUntil(self.registration.showNotification(d.title || "Dayline", {
-    body: d.body || "", tag: d.tag, renotify: Boolean(d.renotify), icon: "/icons/icon-192.png", badge: "/icons/icon-192.png",
-    data: { url: d.url || "/inbox", cardId: d.cardId, version: d.version }, actions: d.actions || [],
-  }));
+  e.waitUntil((async () => {
+    if (d.quietIfOpen && !/AppleWebKit(?!.*Chrome\/)/.test(self.navigator.userAgent)) {
+      const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      if (open.some((c) => c.visibilityState === "visible" && !new URL(c.url).pathname.endsWith(".html"))) return;
+    }
+    await self.registration.showNotification(d.title || "Dayline", {
+      body: d.body || "", tag: d.tag, renotify: Boolean(d.renotify), icon: "/icons/icon-192.png", badge: "/icons/icon-192.png",
+      data: { url: d.url || "/inbox", cardId: d.cardId, version: d.version }, actions: d.actions || [],
+    });
+  })());
 });
 
 // Open (or focus) the card. "Snooze 3 h" snoozes it through the API when it can, else opens it.

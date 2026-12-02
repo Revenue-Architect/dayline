@@ -181,7 +181,7 @@ function LetterObject({ card, values }: { card: Card; values: Values }) {
     <div className="tw-obj tw-letter" aria-hidden>
       <div className="tw-letter-to"><Mail size={13} />{to ? `To ${to}` : (card.body?.editable?.channel ?? "Draft")}</div>
       <div className="tw-letter-subject">{card.title}</div>
-      <p className="tw-letter-text">{text.replace(/[#*_>`|]/g, "").replace(/\s+/g, " ").slice(0, 220)}</p>
+      <p className="tw-letter-text">{text.replace(/^\s*\*\*(?:To|Subject):[\s\S]*?\n---+\n/, "").replace(/^\s*---+\s*$/gm, "").replace(/[#*_>`|]/g, "").replace(/\s+/g, " ").slice(0, 220)}</p>
     </div>
   );
 }
@@ -542,7 +542,7 @@ function Sheet({ card, inside, values, onValue, busy, onClose, onAct }: {
           </ul>
         )}
         {(card.kind === "report" || card.kind === "briefing") && card.writtenAt && <p className="m-0 text-[12.5px] text-ink-muted">As of {whenText(card.writtenAt, ws.timezone)}</p>}
-        {!inside && !choice && !texts.length && (card.body?.content ? <div className="tw-read"><CardBody format={card.body.format} content={card.body.content} /></div> : (
+        {!inside && !choice && !texts.length && (card.body?.content ? <div className="tw-read"><CardBody format={card.body.format} content={card.body.content} card={card} /></div> : (
           <>
             {card.summary && <p className="m-0 text-sm text-ink-muted">{card.summary}</p>}
             {refsOf(card, "").some((l) => hrefOf(l.ref)) && (

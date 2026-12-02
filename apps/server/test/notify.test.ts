@@ -48,13 +48,17 @@ const settle = () => new Promise((r) => setTimeout(r, 150));
 describe("notifications from cards", () => {
   it("decides by FR-NT-2 only: urgent decisions, due within 15 minutes, the agent unreachable", () => {
     const now = Date.parse("2026-11-27T12:00:00Z");
-    const c = { state: "open", kind: "approval", priority: "urgent", dueAt: null, dedupeKey: "x:1" } as const;
+    const c = { state: "open", kind: "approval", priority: "urgent", dueAt: null, dedupeKey: "x:1", updatedAt: "2026-11-27T11:55:00Z" } as const;
     expect(reasonFor(c, now)).toBe("urgent_approval");
     expect(reasonFor({ ...c, priority: "normal" }, now)).toBeNull();
     expect(reasonFor({ ...c, kind: "report", priority: "normal", dueAt: "2026-11-27T12:10:00Z" }, now)).toBe("due_soon");
     expect(reasonFor({ ...c, priority: "normal", dueAt: "2026-11-27T13:00:00Z" }, now)).toBeNull();
     expect(reasonFor({ ...c, kind: "alert", priority: "normal", dedupeKey: "system:runtime-down" }, now)).toBe("connection_lost");
     expect(reasonFor({ ...c, state: "resolved" }, now)).toBeNull();
+    // The result of a handed-over task (ADR-060): news for 15 minutes, then it only waits in the Inbox.
+    const done = { ...c, kind: "report", priority: "normal", dedupeKey: "task-done:tsk_1" } as const;
+    expect(reasonFor(done, now)).toBe("handover_done");
+    expect(reasonFor({ ...done, updatedAt: "2026-11-27T11:30:00Z" }, now)).toBeNull();
   });
 
   it("pushes an urgent card once, encrypted and signed, tagged with the card; a republish does not push again", async () => {

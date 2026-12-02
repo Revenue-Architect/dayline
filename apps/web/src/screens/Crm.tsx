@@ -26,6 +26,7 @@ import { LinkPicker, kindMeta } from "../components/LinkPicker";
 import { TaskForm, type TaskValues } from "../components/TaskForm";
 import { CompanyChoice, candidatesOf } from "../components/CrmNewForms";
 import { RecordActivityPanel, RecordAgentActions } from "../components/RecordAssist";
+import { AgentRunLine } from "../components/AgentState";
 import { DealBoard, REASON_NAME, ReasonChips, useMoveDeal, versionOf, wroteVersion } from "../components/DealBoard";
 import { ACTIVITY, EngagementMark, LogActivity, engagementLabel } from "../components/ActivityLog";
 
@@ -473,6 +474,7 @@ function RecordPane({ record, onClosed }: { record: string; onClosed: () => void
         </div>
       </div>
       {err && <Alert variant="error">{(err as Error).message}</Alert>}
+      <AgentRunLine refStr={ref} from={kind} />
       <RecordAgentActions refStr={ref} title={titleOf(r)} />
 
       {editing ? (

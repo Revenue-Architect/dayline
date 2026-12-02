@@ -4,7 +4,8 @@ import { useBlocker } from "@tanstack/react-router";
 import { Bell, CalendarClock, Check, Hourglass, Link2, Minus, Plus, Repeat, X } from "lucide-react";
 import type { Task } from "@dayline/contracts";
 import { Alert, Badge, Button, Input, Morph, Separator, cn, toast, useMorphCard } from "@dayline/ui";
-import { trashedToast } from "../lib/created";
+import { handedOverToast, trashedToast } from "../lib/created";
+import { AgentTaskState } from "./AgentState";
 import { api, ApiError } from "../lib/api";
 import { newKey } from "../lib/key";
 import { confirmDiscard, hasDraft, setDraft } from "../lib/drafts";
@@ -129,7 +130,10 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
       ...(v.blockedByRemove?.length ? { blocked_by_remove: v.blockedByRemove } : {}),
       idempotency_key: newKey(),
     }),
-    onSuccess: () => { setView("row"); invalidate(); },
+    onSuccess: (r, v) => {
+      setView("row"); invalidate();
+      if (v.assignee === "agent" && task.assignee !== "agent" && r.task.status === "open") handedOverToast(ws.id, r.task, invalidate);
+    },
   });
 
   const addSubtask = useMutation({
@@ -356,7 +360,7 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               {priority !== null && <Badge variant={priorityVariant(priority)}>P{priority}</Badge>}
               {cancelled && <Badge variant="neutral">Cancelled</Badge>}
-              {task.assignee === "agent" ? <Badge>For your agent</Badge> : task.createdBy.startsWith("agent:") && <Badge>By your agent</Badge>}
+              {task.assignee === "agent" && !cancelled ? <AgentTaskState task={task} /> : task.createdBy.startsWith("agent:") && <Badge>By your agent</Badge>}
               {subtasks.length > 0 && (
                 <span className="text-xs font-medium tabular-nums text-ink-muted" aria-label={`${doneSubtasks} of ${subtasks.length} subtasks done`}>
                   {doneSubtasks}/{subtasks.length}
@@ -420,6 +424,8 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
               submitLabel="Save" busy={save.isPending} error={saveError}
               onSubmit={(v) => (formDirty ? save.mutate(v) : setView("row"))} onCancel={() => setView("row")} onDirtyChange={setFormDirty}
             />
+            {/* Where the agent stands, and the one way on, as on the row (ADR-060). */}
+            {task.agent && !cancelled && <div className="px-4 pb-3"><AgentTaskState task={task} /></div>}
             {!task.parentId && (
               <>
                 <Separator />
@@ -449,7 +455,10 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
                             >
                               <Check size={11} strokeWidth={3} aria-hidden />
                             </button>
-                            <span className={cn("min-w-0 flex-1 text-sm [overflow-wrap:anywhere]", sClosed && "text-ink-faint line-through")}>{s.title}</span>
+                            <span className="flex min-w-0 flex-1 flex-col">
+                              <span className={cn("text-sm [overflow-wrap:anywhere]", sClosed && "text-ink-faint line-through")}>{s.title}</span>
+                              {s.agent && <AgentTaskState task={s} />}
+                            </span>
                             <Button
                               type="button"
                               variant="ghost"

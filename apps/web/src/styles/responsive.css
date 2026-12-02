@@ -6,6 +6,7 @@
   /* Icons only, but the names stay for screen readers. */
   .rail .label, .brand .label, .rail-foot .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .nav-item { justify-content: center; position: relative; }
+  .nav-item .rail-busy { position: absolute; top: 2px; right: 10px; margin: 0; }
   .nav-item .count { position: absolute; top: -3px; right: -1px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; box-shadow: 0 0 0 2px var(--dl-shell); }
 }
 .rail-more { display: none; } /* phones only: the rail shows every item from 768 px up */

@@ -1,6 +1,7 @@
 {
   "tables": [
     "public.actions (r)",
+    "public.agent_runs (r)",
     "public.auth_account (r)",
     "public.auth_session (r)",
     "public.auth_verification (r)",
@@ -125,6 +126,50 @@
         "type": "xid8",
         "not_null": true,
         "default": "pg_current_xact_id()"
+      }
+    ],
+    "public.agent_runs": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "refs",
+        "type": "text[]",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "made",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'{}'::jsonb"
+      },
+      {
+        "name": "started_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "ended_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
       }
     ],
     "public.auth_account": [
@@ -2646,6 +2691,25 @@
         "on_update": "no action"
       }
     ],
+    "public.agent_runs": [
+      {
+        "name": "agent_runs_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "agent_runs_status_check",
+        "type": "c",
+        "def": "CHECK (status = ANY (ARRAY['ok'::text, 'error'::text, 'interrupted'::text, 'unknown'::text]))"
+      },
+      {
+        "name": "agent_runs_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
     "public.auth_account": [
       {
         "name": "auth_account_pkey",
@@ -3527,6 +3591,16 @@
       {
         "name": "actions_subject",
         "def": "CREATE INDEX actions_subject ON public.actions USING btree (workspace_id, subject, at DESC)"
+      }
+    ],
+    "public.agent_runs": [
+      {
+        "name": "agent_runs_pkey",
+        "def": "CREATE UNIQUE INDEX agent_runs_pkey ON public.agent_runs USING btree (workspace_id, id)"
+      },
+      {
+        "name": "agent_runs_refs",
+        "def": "CREATE INDEX agent_runs_refs ON public.agent_runs USING gin (refs)"
       }
     ],
     "public.auth_account": [

@@ -32,7 +32,7 @@ function ModulesCard() {
   const qc = useQueryClient();
   const { modules } = useModules();
   const change = useMutation({
-    mutationFn: (v: { id: string; patch: { enabled?: boolean; wake?: boolean } }) => api.setModule(ws.id, v.id, v.patch),
+    mutationFn: (v: { id: string; patch: { enabled: boolean } }) => api.setModule(ws.id, v.id, v.patch),
     onSuccess: (r) => { qc.setQueryData(["modules", ws.id], r); qc.invalidateQueries(); },
   });
   const row = (m: ModuleInfo) => (
@@ -45,12 +45,6 @@ function ModulesCard() {
         {m.core ? <span className="shrink-0 text-xs font-semibold text-ink-muted">Always on</span>
           : <Switch aria-labelledby={`mod-${m.id}`} checked={m.enabled} disabled={change.isPending} onCheckedChange={(enabled) => change.mutate({ id: m.id, patch: { enabled } })} />}
       </div>
-      {m.enabled && m.wakeOn.length > 0 && (
-        <label className="flex items-center justify-between gap-4 text-[13px] text-ink-muted">
-          <span>{m.id === "tasks" ? "Wake my agent when I give it a task, so it starts straight away" : m.id === "notes" ? "Wake my agent when I save or edit a note, so it can act on it straight away" : "Wake my agent when I change something here, so it can act on it straight away"}</span>
-          <Switch checked={m.wake} disabled={change.isPending} onCheckedChange={(wake) => change.mutate({ id: m.id, patch: { wake } })} />
-        </label>
-      )}
     </div>
   );
   return (
@@ -63,6 +57,51 @@ function ModulesCard() {
         {modules.map(row)}
       </CardContent>
     </Card>
+  );
+}
+
+/** When the agent starts unasked, in the person's words; a module without a line here keeps its title. */
+const STARTS: Record<string, { when: string; does: string }> = {
+  notes: { when: "I save a note", does: "It reads the note and turns promises into tasks." },
+  crm: { when: "A deal changes stage or I add a person", does: "It checks the next step and what's missing." },
+  projects: { when: "I start a project or finish a milestone", does: "It checks what the change moves." },
+  finance: { when: "An invoice is paid", does: "It closes the follow-ups tied to it." },
+};
+
+/**
+ * What the agent does on its own (ADR-060): one list, so there is one answer to "when does my agent start?". A task given
+ * to it is not here: that always starts it.
+ */
+function StartsOnItsOwn() {
+  const { ws } = useSession();
+  const qc = useQueryClient();
+  const { modules } = useModules();
+  const status = useQuery({ queryKey: ["agent-status", ws.id], queryFn: () => api.agentStatus(ws.id) });
+  const change = useMutation({
+    mutationFn: (v: { id: string; wake: boolean }) => api.setModule(ws.id, v.id, { wake: v.wake }),
+    onSuccess: (r) => qc.setQueryData(["modules", ws.id], r),
+  });
+  const rows = modules.filter((m) => m.enabled && m.wakeOn.length > 0);
+  const hb = status.data?.heartbeat;
+  const every = hb && (hb.intervalMinutes % 60 === 0 ? (hb.intervalMinutes === 60 ? "hour" : `${hb.intervalMinutes / 60} hours`) : `${hb.intervalMinutes} minutes`);
+  return (
+    <section aria-labelledby="starts-own" className="flex flex-col gap-3 border-t border-line pt-3.5">
+      <h3 id="starts-own" className="m-0 text-[12.5px] font-semibold text-ink-muted">Starts on its own when</h3>
+      {change.error && <Alert variant="error">{(change.error as Error).message}</Alert>}
+      {rows.map((m) => (
+        <div key={m.id} className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div id={`start-${m.id}`} className="text-sm font-semibold">{STARTS[m.id]?.when ?? m.title}</div>
+            {STARTS[m.id] && <p id={`start-${m.id}-does`} className="m-0 text-[13px] text-ink-muted">{STARTS[m.id]!.does}</p>}
+          </div>
+          <Switch aria-labelledby={`start-${m.id}`} aria-describedby={STARTS[m.id] ? `start-${m.id}-does` : undefined} checked={m.wake} disabled={change.isPending} onCheckedChange={(wake) => change.mutate({ id: m.id, wake })} />
+        </div>
+      ))}
+      <p className="m-0 text-[13px] text-ink-muted">
+        {rows.length > 0 && "Each of these runs your agent once, like sending it a message. "}A task you give your agent always starts it.
+        {hb && <> {hb.enabled ? `It also checks in every ${every}.` : "It doesn't check in by itself."} <Link to="/chat" search={{ agent: "overview" }} className="font-semibold text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-current">Change</Link></>}
+      </p>
+    </section>
   );
 }
 
@@ -278,6 +317,7 @@ function AgentCard() {
             {!c?.refused && h?.state !== "up" && h?.lastError && <Alert variant="note">{h.lastError}</Alert>}
             {/* What it offers, knows and did lives in the Agent panel in Chat; Settings keeps connecting and pairing. */}
             <Link to="/chat" search={{ agent: "overview" }} className="self-start text-[13px] font-semibold text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-current">Open Agent: skills, memory and activity</Link>
+            <StartsOnItsOwn />
           </>
         )}
         {paired && <Alert>Paired. So your agent can reach Dayline from that machine, create a token for "My agent" under Agent connections and add it to Talon there.</Alert>}

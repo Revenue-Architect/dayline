@@ -1,4 +1,4 @@
-import { TaskCreateInput, TaskDeleteInput, TaskListInput, TaskRestoreInput, TaskUpdateInput, tasksManifest, type Task } from "@dayline/contracts";
+import { TaskCreateInput, TaskDeleteInput, TaskListInput, TaskRestoreInput, TaskStartAgentInput, TaskUpdateInput, tasksManifest, type Task, type TaskAgentState } from "@dayline/contracts";
 import { Temporal } from "temporal-polyfill";
 import { RRuleTemporal } from "rrule-temporal";
 import type { Db, Tx } from "../../db/pool.js";
@@ -75,6 +75,38 @@ async function withBlockers(q: Db | Tx, ws: string, tasks: Task[]): Promise<Task
   for (const t of all) {
     t.blockedBy = r.rows.filter((x) => x.blocked_id === t.id).map((x) => ({ id: x.id, title: x.title, done: x.status !== "open" }));
     t.blocked = t.blockedBy.some((b) => !b.done);
+  }
+  return tasks;
+}
+
+/**
+ * Where each task that is the agent's stands (ADR-060). For a person only: the agent knows what it is doing. The last
+ * assignment starts the clock; a run that covers the task after it, and the agent's own writes, say the rest.
+ */
+async function withAgent(q: Db | Tx, scope: OpScope, tasks: Task[]): Promise<Task[]> {
+  const own = tasks.flatMap((t) => [t, ...(t.subtasks ?? [])]).filter((t) => t.assignee === "agent" && t.status !== "cancelled");
+  if (!own.length || !scope.actor.startsWith("human:")) return tasks;
+  const r = await q.query<{ ref: string; by: string | null; done_by: string | null; seconds: string | null; run_status: string | null; run_live: boolean | null; wrote: boolean; card: string | null }>(
+    `select x.ref, a.actor as by, d.actor as done_by, extract(epoch from d.at - a.at) as seconds, r.status as run_status, r.ended_at is null and r.id is not null as run_live,
+            exists (select 1 from actions w where w.workspace_id=$1 and w.subject=x.ref and w.actor like 'agent:%' and w.at > coalesce(a.at, '-infinity')) as wrote,
+            (select c.id from cards c where c.workspace_id=$1 and c.dedupe_key = 'task-done:' || substring(x.ref from 12) order by c.created_at desc limit 1) as card
+       from unnest($2::text[]) as x(ref)
+       left join lateral (select actor, at from actions where workspace_id=$1 and subject=x.ref and verb='tasks.task.assigned' order by at desc limit 1) a on true
+       left join lateral (select actor, at from actions where workspace_id=$1 and subject=x.ref and verb='tasks.task.completed' order by at desc limit 1) d on true
+       left join lateral (select id, status, ended_at from agent_runs where workspace_id=$1 and refs @> array[x.ref] and started_at >= coalesce(a.at, '-infinity') order by started_at desc limit 1) r on true`,
+    [scope.workspaceId, own.map((t) => t.ref)]);
+  const by = new Map(r.rows.map((x) => [x.ref, x]));
+  for (const t of own) {
+    const x = by.get(t.ref);
+    if (!x) continue;
+    let state: TaskAgentState["state"];
+    if (t.status === "done") { if (!x.done_by?.startsWith("agent:")) continue; state = "done"; }
+    else if (x.run_live) state = "working";
+    else if (!x.run_status) state = x.by?.startsWith("human:") ? "waiting" : "held";
+    else if (x.run_status === "error" || x.run_status === "interrupted") state = "stopped";
+    else if (x.run_status !== "ok") state = "held"; // nobody saw how it ended, or it was handed over before runs were kept
+    else state = x.wrote ? "paused" : "stopped";
+    t.agent = { state, seconds: state === "done" && x.seconds !== null ? Math.max(0, Math.round(Number(x.seconds))) : null, cardId: state === "done" ? x.card : null };
   }
   return tasks;
 }
@@ -162,7 +194,7 @@ export function tasksModule(links: Links): ServerModule {
   return {
     manifest: tasksManifest,
     trash: [{ type: "tasks:task", table: "tasks" }],
-    guide: "Create a task for anything the user must do or has promised to do. Link it to the record it came from (links: [{ref, kind: \"source\"}]) so it shows up there. Use tasks_list before creating, to avoid duplicates. Complete a task with tasks_update(status: \"done\") or cancel it with status: \"cancelled\". A task with assignee \"agent\" is yours to do: do the work, save the result where it belongs (a note linked to the task), mark the task done, and publish one report card with dedupe_key task-done:<task id>. If it needs more than one run, leave it open and note where you got to in the task's notes. Find yours with tasks_list(assignee: \"agent\", status: \"open\"); workspace_changes tells you how many are open (open_agent_tasks), even when nothing changed. A task has a deadline (due_at) and, separately, a planned time (planned_at, with estimate_minutes): plan work by setting planned_at; never move due_at to make room. Give a repeating task a recurrence rule (RRULE, for example FREQ=WEEKLY;BYDAY=MO); completing it creates the next one, so never create the series yourself. When a task cannot move until someone answers, set waiting_on to their name and reminder_at to when to check back. When one task must finish before another, add it with blocked_by_add. Nudge: when a task that waits on someone reaches its reminder_at, publish one draft card with a short check-in to them, dedupe_key \"task-nudge:<task id>:<its reminder_at date, yyyy-mm-dd>\", so a task still waiting is nudged once per reminder. Sending stays an approval.",
+    guide: "Create a task for anything the user must do or has promised to do. Link it to the record it came from (links: [{ref, kind: \"source\"}]) so it shows up there. Use tasks_list before creating, to avoid duplicates. Complete a task with tasks_update(status: \"done\") or cancel it with status: \"cancelled\". A task with assignee \"agent\" is yours to do: do the work, save the result where it belongs (a note linked to the task), mark the task done, and publish one report card with dedupe_key task-done:<task id>, linked to the task and to what you made. The note is the deliverable: the card says in at most three short parts what you found and what is still open, and never repeats the note. If it needs more than one run, leave it open and note where you got to in the task's notes. Find yours with tasks_list(assignee: \"agent\", status: \"open\"); workspace_changes tells you how many are open (open_agent_tasks), even when nothing changed. A task has a deadline (due_at) and, separately, a planned time (planned_at, with estimate_minutes): plan work by setting planned_at; never move due_at to make room. Give a repeating task a recurrence rule (RRULE, for example FREQ=WEEKLY;BYDAY=MO); completing it creates the next one, so never create the series yourself. When a task cannot move until someone answers, set waiting_on to their name and reminder_at to when to check back. When one task must finish before another, add it with blocked_by_add. Nudge: when a task that waits on someone reaches its reminder_at, publish one draft card with a short check-in to them, dedupe_key \"task-nudge:<task id>:<its reminder_at date, yyyy-mm-dd>\", so a task still waiting is nudged once per reminder. Sending stays an approval.",
     // An open agent task is waiting work, not an event: once its event has passed, nothing else would say so.
     pending: async (db, ws) => ({ open_agent_tasks: (await db.query<{ n: number }>("select count(*)::int as n from tasks where workspace_id=$1 and assignee='agent' and status='open' and deleted_at is null", [ws])).rows[0]?.n ?? 0 }),
     operations: [
@@ -172,6 +204,18 @@ export function tasksModule(links: Links): ServerModule {
         handler: async ({ tx, scope }, input) => {
           const { task, changes } = await insertTask(tx, scope, links, input);
           return { result: { task: (await withBlockers(tx, scope.workspaceId, [task]))[0]! }, changes };
+        },
+      }),
+      defineOp({
+        // A person's "Try again" or "Continue": the same handover again, so the same path starts it (ADR-060).
+        name: "tasks_start_agent", module: "tasks", effect: "write", actors: ["human"], input: TaskStartAgentInput,
+        handler: async ({ tx, scope }, input) => {
+          const cur = (await tx.query<Row>("select * from tasks where workspace_id=$1 and id=$2 for share", [scope.workspaceId, input.task_id])).rows[0];
+          liveRecord(cur, "task");
+          if (cur.assignee !== "agent" || cur.status !== "open") throw new AppError("CONFLICT_STATE", "Only an open task that is your agent's can be started.");
+          const task = (await withBlockers(tx, scope.workspaceId, [toTask(cur)]))[0]!;
+          task.agent = { state: "waiting", seconds: null, cardId: null };
+          return { result: { task }, changes: [{ verb: "tasks.task.assigned", ref: task.ref, title: task.title, after: { title: task.title, assignee: "agent" } }] };
         },
       }),
       defineOp({
@@ -379,7 +423,7 @@ export function tasksModule(links: Links): ServerModule {
             }
             for (const t of tasks) t.subtasks = byParent.get(t.id) ?? [];
           }
-          return { result: { tasks: await withBlockers(tx, scope.workspaceId, tasks) } };
+          return { result: { tasks: await withAgent(tx, scope, await withBlockers(tx, scope.workspaceId, tasks)) } };
         },
       }),
     ],

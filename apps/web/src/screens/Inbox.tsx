@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { AlarmClock, ArrowLeft, ArrowUpRight, Check, ChevronDown, LayoutDashboard, MessageSquare, X } from "lucide-react";
+import { AlarmClock, ArrowLeft, ArrowUpRight, Check, ChevronDown, Circle, CircleCheck, LayoutDashboard, MessageSquare, X } from "lucide-react";
 import { CardKind, type Card } from "@dayline/contracts";
 import { Alert, Badge, Button, EmptyState, Field, Kbd, MenuItem, MenuLabel, MorphButton, MorphPopover, SegmentedTabs, SwipeRow, Textarea, buttonVariants, chipClass, cn, listCardClass, toast } from "@dayline/ui";
 import { api, ApiError } from "../lib/api";
@@ -10,9 +10,11 @@ import { useSession } from "../lib/session";
 import { useMedia } from "../lib/media";
 import { CardOutcome, CardRowContent } from "../components/CardRow";
 import { ConfirmButton } from "../components/ConfirmButton";
+import { markReadySeen, tookText, useReadyNew } from "../lib/agent-run";
 import { RecordActivityPanel, RecordAgentActions } from "../components/RecordAssist";
 import { CardIcon, kindLabel } from "../components/CardIcon";
 import { CardBody } from "../genui/Body";
+import { kindMeta } from "../components/LinkPicker";
 import { hrefOf } from "../genui/href";
 import { useModules } from "../lib/modules";
 import { linkedOf } from "../lib/context";
@@ -22,7 +24,7 @@ import { draftForAgent } from "../lib/ask";
 import { StatusPill } from "../components/StatusPill";
 import { differs, fieldValues, isDecision, isOpen, primaryOf, submit, uncertain, type Act as CardAct, type Values } from "../lib/card-actions";
 
-interface LinkView { key: string; web: boolean; href: string; label: string }
+interface LinkView { key: string; web: boolean; href: string; label: string; ref?: string }
 /** A short name for a linked Dayline record when the link has no title. */
 const recordLabel = (ref: string) => ({ "tasks:task": "Task", "notes:note": "Note", "inbox:card": "Card" } as Record<string, string>)[ref.split(":").slice(0, 2).join(":")] ?? "Record";
 
@@ -74,6 +76,12 @@ export function InboxScreen() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
+  // Ready says how many results came since it was last shown here; showing the list clears it (ADR-060).
+  const readyNew = useReadyNew();
+  const tabs = views.map((v) => (v.value === "ready" && readyNew > 0 && view !== "ready" ? { ...v, badge: `${readyNew} new` } : v));
+  // On a phone an open card covers the list, so a notification for one result doesn't clear the others.
+  const listShown = !(phone && search.card);
+  useEffect(() => { if (view === "ready" && !kind && listShown && q.data) markReadySeen(ws.id, q.data.pages.flatMap((p) => p.cards)); }, [view, kind, listShown, q.data, ws.id]);
   const drafts = useRef<DraftStore>(new Map());
   // Swiped cards are hidden while their Undo toast is up; the action is sent only when it closes.
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
@@ -168,7 +176,7 @@ export function InboxScreen() {
       <header className={"page-head" + (search.card ? " has-detail" : "")}>
         <h1>Inbox</h1>
         <div className="tools">
-          <SegmentedTabs label="Inbox views" idPrefix="inbox-view" panelId="inbox-panel" value={view} items={views} onChange={(v) => nav({ search: { view: v, kind, card: undefined } })} />
+          <SegmentedTabs label="Inbox views" idPrefix="inbox-view" panelId="inbox-panel" value={view} items={tabs} onChange={(v) => nav({ search: { view: v, kind, card: undefined } })} />
           <MorphPopover
             open={kindOpen}
             onOpenChange={setKindOpen}
@@ -248,6 +256,9 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
   // Records linked to this card from their side (a project's or invoice's Link item); its own links show as chips.
   const ctx = useQuery({ queryKey: ["inbox", ws.id, "context", card.id], queryFn: () => api.op(ws.id, "workspace_get_context", { ref: `inbox:card:${card.id}` }) });
   const incoming = linkedOf(ctx.data).filter((l) => l.direction === "in");
+  // The result of a task you gave the agent says how long it took (ADR-060); the task is the one its key names.
+  const forTask = card.kind === "report" && card.dedupeKey.startsWith("task-done:") ? card.dedupeKey.slice("task-done:".length) : null;
+  const doneTask = useQuery({ queryKey: ["tasks", ws.id, "linked", `inbox:card:${card.id}`], enabled: !!forTask && moduleOn("tasks"), queryFn: () => api.op(ws.id, "tasks_list", { linked_to: `inbox:card:${card.id}`, include_cancelled: true }) }).data?.tasks.find((t) => t.id === forTask);
   const fields = card.body?.editable?.fields ?? [];
   const kept = drafts.get(card.id);
   const [draft, setDraftState] = useState<Values>(() => kept?.draft ?? fieldValues(card));
@@ -322,8 +333,10 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
     if ("url" in l) { try { const u = new URL(l.url); return u.protocol === "https:" || u.protocol === "http:" ? [{ key: `${l.kind}:${u.href}`, web: true, href: u.href, label: l.title || u.hostname }] : []; } catch { return []; } }
     const href = hrefOf(l.ref);
     if (!moduleOn(l.ref.split(":")[0]!)) return [];
-    return href ? [{ key: `${l.kind}:${l.ref}`, web: false, href, label: (l.meta?.title as string) || recordLabel(l.ref) }] : [];
-  }), [card.links, moduleOn]);
+    // The record's own title as it is now; the one stored with the link, then its type, stand in until it is read.
+    const title = linkedOf(ctx.data).find((x) => x.ref === l.ref && x.direction === "out")?.title;
+    return href ? [{ key: `${l.kind}:${l.ref}`, web: false, href, ref: l.ref, label: title || (l.meta?.title as string) || recordLabel(l.ref) }] : [];
+  }), [card.links, moduleOn, ctx.data]);
   const firstWebLink = links.find((l) => l.web) ?? null;
   const actions = card.actions ?? [];
   const extraActions = actions.filter((a) => a.kind === "open_chat" || (a.kind === "open_url" && firstWebLink));
@@ -348,16 +361,25 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
       </div>
       <h2 id="card-title" className="mb-1.5 text-lg font-[650] tracking-[-0.015em]">{card.title}</h2>
       {card.summary && <p className="mb-4 text-ink-muted">{card.summary}</p>}
+      {/* What it is about or made, by name; for a task you handed over, that it is done and how long it took (ADR-060). */}
+      {(links.some((l) => !l.web) || doneTask) && (
+        <div className="dl-strip mb-2" role="group" aria-label={forTask ? "Result" : "About"}>
+          {forTask && <span className="inline-flex items-center gap-1.5 font-semibold"><CircleCheck size={15} aria-hidden className="text-ok" />Done{doneTask?.agent?.seconds != null ? ` in ${tookText(doneTask.agent.seconds)}` : ""}</span>}
+          {links.filter((l) => !l.web).map((l) => (
+            <a key={l.key} href={l.href} className="dl-strip-chip" onClick={(e) => { e.preventDefault(); router.history.push(l.href); }}>{kindMeta(l.ref!).icon}<span>{l.label}</span></a>
+          ))}
+        </div>
+      )}
+      {card.body?.content && <CardBody format={card.body.format} content={card.body.content} card={card} />}
       {/* What the agent says is missing: Approve waits for it (unslop review, founder's call 2026-11-30). */}
       {(card.body?.missing?.length ?? 0) > 0 && open && (
-        <div className="mb-4 flex flex-wrap items-start gap-x-3 gap-y-1.5 rounded-control bg-panel-sunk px-3.5 py-3 text-sm" role="note">
-          <StatusPill role="warn">Missing</StatusPill>
-          <ul className="m-0 flex-1 list-none p-0">{card.body!.missing!.map((m) => <li key={m}>{m}</li>)}</ul>
-          <button type="button" className="text-[13px] font-semibold text-ink underline decoration-line-strong underline-offset-[3px]"
+        <div className="mt-2 flex flex-col gap-2 rounded-[12px] bg-well px-3.5 py-3 text-sm" role="note">
+          <span className="text-[12.5px] font-semibold text-ink-faint">Needed from you</span>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">{card.body!.missing!.map((m) => <li key={m} className="flex items-start gap-2"><Circle size={15} aria-hidden className="mt-[3px] shrink-0 text-warn" />{m}</li>)}</ul>
+          <button type="button" className="self-start text-[13px] font-semibold text-ink underline decoration-line-strong underline-offset-[3px]"
             onClick={() => void draftForAgent(`For "${card.title}": ${card.body!.missing!.map((m) => `${m}: `).join("; ")}`)}>Tell your agent</button>
         </div>
       )}
-      {card.body?.content && <CardBody format={card.body.format} content={card.body.content} />}
       {card.body?.format === "openui" && <SaveAsDashboard title={card.title} program={card.body.content} />}
       {fields.map((f) => f.type === "choice" && f.options ? (
         // A pick-one field is a choice of the agent's options, never free text (the server takes only those; Fable QA).
@@ -384,9 +406,8 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
           <strong className="mb-1 block text-[12.5px] font-semibold text-ink-muted">{unknown ? "What the agent was asked to do" : "What the agent will do on Approve"}</strong>{card.onApprove.instruction}
         </div>
       )}
-      {links.length > 0 && <div className="mt-3.5 flex flex-wrap gap-1.5">{links.map((l) => l.web
-        ? <a key={l.key} className="font-[550] text-brand-strong no-underline hover:underline" href={l.href} target="_blank" rel="noreferrer noopener">{l.label} ↗</a>
-        : <a key={l.key} href={l.href} className={chipClass({ className: "text-ink no-underline hover:bg-line" })} onClick={(e) => { e.preventDefault(); router.history.push(l.href); }}>{l.label}</a>)}</div>}
+      {links.some((l) => l.web) && <div className="mt-3.5 flex flex-wrap gap-x-3 gap-y-1.5">{links.filter((l) => l.web).map((l) => (
+        <a key={l.key} className="font-[550] text-brand-strong no-underline hover:underline" href={l.href} target="_blank" rel="noreferrer noopener">{l.label} ↗</a>))}</div>}
       <div className="mt-4 flex flex-col gap-2.5">
         <RecordAgentActions refStr={`inbox:card:${card.id}`} title={card.title} />
         <LinkedRecords linked={incoming} />

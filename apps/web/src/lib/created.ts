@@ -47,6 +47,24 @@ export function trashedToast(label: string, restore: () => Promise<unknown>, the
   shown = id;
 }
 
+/** "Given to your agent · Undo" after a task that was the person's is handed over; Undo takes it back before it starts. */
+export function handedOverToast(ws: string, task: { id: string; version: number }, then?: () => void) {
+  if (shown !== undefined) toast.dismiss(shown);
+  const id = toast("Given to your agent", {
+    duration: 5000,
+    action: {
+      label: "Undo",
+      onClick: () => {
+        api.op(ws, "tasks_update", { task_id: task.id, expected_version: task.version, assignee: "person", idempotency_key: newKey() })
+          .then(() => { toast("It's yours again"); then?.(); }).catch((e: Error) => toast.error(`Couldn't undo: ${e.message}`));
+      },
+    },
+    onDismiss: () => { if (shown === id) shown = undefined; },
+    onAutoClose: () => { if (shown === id) shown = undefined; },
+  });
+  shown = id;
+}
+
 /**
  * "Task added · Undo" for 5 seconds after every create (founder, 2026-11-30: "they all need an undo"; spec §6a).
  * One at a time: a newer create replaces the older toast, and the older record simply stays. `then` runs after
@@ -54,10 +72,9 @@ export function trashedToast(label: string, restore: () => Promise<unknown>, the
  */
 export function createdToast(ws: string, label: string, created: Created, then?: () => void) {
   if (shown !== undefined) toast.dismiss(shown);
-  const id = toast(label, {
+  // The agent starts 8 seconds after a handover, so an Undo here always comes first (runtime/wake.ts).
+  const id = toast(created.kind === "task" && created.forAgent ? "Given to your agent" : label, {
     duration: 5000,
-    // A task given to the agent may already have woken it; Undo can't recall that (Q5).
-    description: created.kind === "task" && created.forAgent ? "Your agent may already have seen it." : undefined,
     action: {
       label: "Undo",
       onClick: () => {

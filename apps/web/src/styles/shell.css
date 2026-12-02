@@ -34,6 +34,10 @@
 [data-mod="crm"] { --mod: var(--dl-mod-crm); --mod-shell: var(--dl-shell-mod-crm); }
 .nav-item[data-mod] > svg { color: var(--mod-shell); }
 .mod-glyph[data-mod], [data-mod] > .mod-glyph { color: var(--mod); }
+.nav-item .rail-busy { margin-left: auto; display: grid; place-items: center; color: var(--dl-shell-muted); }
+.dl-working { animation: dl-working 900ms linear infinite; }
+@keyframes dl-working { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dl-working { animation-duration: 4s; } }
 .nav-item .count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--dl-accent); color: var(--dl-accent-ink); font-size: 11.5px; font-weight: 650; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
 .rail-spacer { flex: 1; }
 

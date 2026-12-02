@@ -19,6 +19,7 @@ import { useMedia } from "../lib/media";
 import { contextOf, linkedOf } from "../lib/context";
 import { moveTasks } from "../lib/plan-apply";
 import { ConfirmButton } from "../components/ConfirmButton";
+import { AgentRunLine } from "../components/AgentState";
 import { LinkPicker } from "../components/LinkPicker";
 import { LinkedRecords, ModuleOff } from "../components/LinkedRecords";
 import { TaskRow } from "../components/TaskRow";
@@ -252,6 +253,7 @@ function ProjectPane({ id, onClosed }: { id: string; onClosed: () => void }) {
           <ConfirmButton label="Delete" align="end" disabled={remove.isPending} question={`Move "${p.name}" to trash? Its tasks stay. You can restore it for 30 days.`} onConfirm={() => remove.mutate()} />
         </div>
       </div>
+      <AgentRunLine refStr={ref} from="project" />
       {err && <Alert variant="error">{(err as Error).message}</Alert>}
       {!editing && <ProjectTiles p={p} tz={ws.timezone} />}
       {/* The reasons, as the signal gives them: the person and the agent read the same words (P2). */}

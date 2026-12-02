@@ -28,6 +28,7 @@
   "POST /api/w/:ws/runtime/connect",
   "POST /api/w/:ws/runtime/test",
   "GET /api/w/:ws/agent/profile",
+  "GET /api/w/:ws/agent/run",
   "GET /api/w/:ws/agent/status",
   "GET /api/w/:ws/agent/skills",
   "GET /api/w/:ws/agent/skills/:id",

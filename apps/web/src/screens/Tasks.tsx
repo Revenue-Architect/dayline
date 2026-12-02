@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, CalendarDays, Check, ChevronDown, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowLeft, Bot, CalendarDays, Check, ChevronDown, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import type { Task } from "@dayline/contracts";
 import { Alert, Badge, Button, EmptyState, Input, MenuItem, MenuLabel, MorphPopover, SectionTitle, Switch, buttonVariants, chipClass, cn } from "@dayline/ui";
 import { api } from "../lib/api";
@@ -175,7 +175,7 @@ export function TasksScreen() {
               <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const t = title.trim(); if (t) add.mutate({ title: t, q: parsed }); }}>
                 <label className="sr-only" htmlFor="new-task">New task</label>
                 <Input id="new-task" placeholder="Add a task" value={title} onChange={(e) => { setTitle(e.target.value); if (!e.target.value.trim()) setKeptText(null); }} maxLength={300} aria-describedby={parsed ? "new-task-due" : undefined} />
-                <Button type="submit" variant="primary" disabled={!title.trim() || add.isPending}><Plus size={15} aria-hidden />Add</Button>
+                <Button type="submit" variant="primary" disabled={!title.trim() || add.isPending}>{forAgent ? <><Bot size={15} aria-hidden />Give to agent</> : <><Plus size={15} aria-hidden />Add</>}</Button>
               </form>
               {parsed && (
                 <div className="-mt-2 flex">
