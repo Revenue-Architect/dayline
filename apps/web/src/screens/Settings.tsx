@@ -41,7 +41,6 @@ function ModulesCard() {
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div id={`mod-${m.id}`} className="font-semibold">{m.title}</div>
-          <p className="m-0 text-[13px] text-ink-muted">{m.summary}</p>
         </div>
         {m.core ? <span className="shrink-0 text-xs font-semibold text-ink-muted">Always on</span>
           : <Switch aria-labelledby={`mod-${m.id}`} checked={m.enabled} disabled={change.isPending} onCheckedChange={(enabled) => change.mutate({ id: m.id, patch: { enabled } })} />}
@@ -98,9 +97,9 @@ function StartsOnItsOwn() {
           <Switch aria-labelledby={`start-${m.id}`} aria-describedby={STARTS[m.id] ? `start-${m.id}-does` : undefined} checked={m.wake} disabled={change.isPending} onCheckedChange={(wake) => change.mutate({ id: m.id, wake })} />
         </div>
       ))}
-      <p className="m-0 text-[13px] text-ink-muted">
-        {hb && <>{hb.enabled ? `Checks in every ${every}.` : "Doesn't check in by itself."} <Link to="/chat" search={{ agent: "overview" }} className="font-semibold text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-current">Change</Link></>}
-      </p>
+      {hb && <p className="m-0 text-[13px] text-ink-muted">
+        {<>{hb.enabled ? `Checks in every ${every}.` : "Doesn't check in by itself."} <Link to="/chat" search={{ agent: "overview" }} className="font-semibold text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-current">Change</Link></>}
+      </p>}
     </section>
   );
 }
@@ -262,7 +261,7 @@ function PairForm({ onDone }: { onDone: () => void }) {
         </>
       ) : (
         <Field label="Pairing link" htmlFor="pair-link">
-          <Input id="pair-link" placeholder="https://…/pair?grant=…" value={link} onChange={(e) => setLink(e.target.value)} autoComplete="off" />
+          <Input id="pair-link" placeholder="From /mesh pair in Talon: https://…/pair?grant=…" value={link} onChange={(e) => setLink(e.target.value)} autoComplete="off" />
         </Field>
       )}
       {pair.error && <Alert variant="error">{(pair.error as Error).message}</Alert>}
@@ -486,7 +485,7 @@ function CalendarCard() {
         ) : showForm ? (
           canManage ? (
             <>
-              <CopyRow label="Redirect URI" value={client.redirectUri} />
+              <CopyRow label="Redirect URI for the client" value={client.redirectUri} />
               <form
                 className="flex flex-col gap-3"
                 aria-label="Google Cloud OAuth client"

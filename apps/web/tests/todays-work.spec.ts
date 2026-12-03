@@ -38,8 +38,8 @@ test("one decision at a time: pick a time in the sheet, the page blurs behind it
   await expect(tw.locator(".tw-cap-title")).toHaveText("Pick a time with Maya");
   await expect(tw.getByText("1 of 4", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Needs you" })).toHaveCount(0); // the list is behind "See all as a list"
-  await tw.getByRole("button", { name: "Pick a time with Maya" }).click();
-  const sheet = page.getByRole("dialog", { name: "Pick a time with Maya" });
+  await tw.getByRole("button", { name: "Pick a time" }).click();
+  const sheet = page.getByRole("dialog", { name: "Pick a time" });
   await expect(sheet).toBeVisible();
   await expect.poll(() => tw.locator(".tw-head").evaluate((e) => getComputedStyle(e).filter)).toContain("blur");
   expect(await page.locator("#main-nav").evaluate((e) => getComputedStyle(e).filter)).toBe("none");
@@ -112,6 +112,19 @@ test("the last one done shows the end and when the agent looks again; the list i
   await expect(page.locator("section.tw")).toHaveCount(0);
 });
 
+test("the list is one tap away, remembered, and One at a time brings the deck back", async ({ page }) => {
+  await stubApi(page, [{ ...CARDS[2]! }], { agent: true });
+  await page.goto("/");
+  await page.locator("section.tw").getByRole("button", { name: "See all as a list" }).click();
+  await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Reply to Priya/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+  await expect(page.locator("section.tw")).toHaveCount(0);
+  await page.getByRole("button", { name: "One at a time" }).click();
+  await expect(page.locator("section.tw")).toBeVisible();
+});
+
 test("the Inbox shows a pick-one field as its options, and approving sends the pick (Fable QA: it was a text box)", async ({ page }) => {
   const calls = await stubApi(page, [{ ...CARDS[0]! }], { agent: true });
   await page.goto("/inbox?view=needs_me&card=c1");
@@ -171,8 +184,8 @@ test("a day plan shows a choice for each task, and approving sends every pick", 
       { name: "t2", label: "Call the printer", type: "choice", value: "3:00 PM", options: opts("3:00 PM", "4:00 PM") }] } },
     onApprove: { session: "new", instruction: "Plan the tasks at the picked times.", payload_fields: ["t1", "t2"] } })], { agent: true });
   await page.goto("/");
-  await page.locator("section.tw").getByRole("button", { name: "Plan your afternoon" }).click();
-  const sheet = page.getByRole("dialog", { name: "Plan your afternoon" });
+  await page.locator("section.tw").getByRole("button", { name: "Choose" }).click();
+  const sheet = page.getByRole("dialog", { name: "Choose" });
   await expect(sheet.getByRole("radiogroup")).toHaveCount(2);
   await sheet.getByRole("radiogroup", { name: "Call the printer" }).getByRole("radio", { name: "4:00 PM" }).click();
   await sheet.getByRole("button", { name: "Plan it" }).click();

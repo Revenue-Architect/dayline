@@ -16,7 +16,9 @@ export function ConnectAgent({ className }: { className?: string }) {
     mutationFn: () => api.connectRuntime(ws.id, { mode: "local" }),
     onSettled: () => { void qc.invalidateQueries({ queryKey: ["runtime", ws.id] }); void qc.invalidateQueries({ queryKey: ["agent-profile", ws.id] }); },
   });
-  if (!rt.data || rt.data.configured) return null;
+  if (rt.error && !rt.data) return <Alert variant="error" className={className}>Couldn't check your agent. It will try again.</Alert>;
+  // Connecting is an owner's or admin's step (the server requires it): a member sees nothing to press.
+  if (!rt.data || rt.data.configured || !(ws.role === "owner" || ws.role === "admin")) return null;
   return (
     <div className={"flex flex-col items-start gap-2" + (className ? ` ${className}` : "")}>
       {rt.data.canConnectLocal

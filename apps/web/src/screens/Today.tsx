@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { EventProgress, useNow } from "../components/EventProgress";
 import { Link, Navigate, useNavigate, useSearch } from "@tanstack/react-router";
@@ -28,6 +28,9 @@ export function TodayScreen() {
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 30_000 });
   const runtime = useQuery({ queryKey: ["runtime", ws.id], queryFn: () => api.runtime(ws.id), refetchInterval: 30_000 });
   const fresh = useReadyNew();
+  // Live updates connect a moment after the page opens: only a gap that lasts says "Reconnecting…".
+  const [offlineLong, setOfflineLong] = useState(false);
+  useEffect(() => { if (live) { setOfflineLong(false); return; } const t = setTimeout(() => setOfflineLong(true), 4000); return () => clearTimeout(t); }, [live]);
   const { on, loading } = useModules();
   // Undated work, as the plain list (subtasks under their parent).
   const tasks = useQuery({ queryKey: ["tasks", ws.id, "today"], enabled: on("tasks"), queryFn: () => api.op(ws.id, "tasks_list", { status: "open", limit: 50 }) });
@@ -106,10 +109,13 @@ export function TodayScreen() {
   const unavailable = agenda.data?.unavailable ?? [];
   // Assistant mode (FR-SH-7): with every optional module off, Chat is home.
   if (!loading && !on("tasks") && !on("notes") && !on("calendar")) return <Navigate to="/chat" search={{ c: undefined }} replace />;
+  const problem = health.error || (health.data && !health.data.ok) ? "Dayline server unreachable"
+    : health.data?.ok && !live && offlineLong ? "Reconnecting…"
+    : runtime.data?.health?.state === "down" ? "Your agent isn't reachable" : null;
   const taskErr = !!(tasks.error || dueQ.error || remindQ.error);
   const loadingAny = needs.isLoading || ready.isLoading || (on("tasks") && (tasks.isLoading || dueQ.isLoading || remindQ.isLoading)) || (hasCalendar && agenda.isLoading);
   // One calm line when the day is empty, instead of an empty heading per section.
-  const quiet = !loadingAny && !deckOn && !taskErr && !needs.error && todayTasks.length === 0 && reminderTasks.length === 0
+  const quiet = !loadingAny && !deckOn && !taskErr && !needs.error && !ready.error && todayTasks.length === 0 && reminderTasks.length === 0
     && (!isToday || (top.length === 0 && readyCards.length === 0)) && events.length === 0 && unavailable.length === 0 && !agenda.error;
   return (
     <>
@@ -122,7 +128,7 @@ export function TodayScreen() {
           <WeekStrip day={day} today={today} tz={ws.timezone} onPick={goDay} hasCalendar={hasCalendar} />
           {isToday && <ConnectAgent />}
           {isToday && <DaySummary meetings={hasCalendar ? events.filter((e) => !e.allDay && Date.parse(e.end) > Date.now()).length : null} ready={!needs.isLoading} overdue={dated.filter((t) => isOverdue(t.dueAt!, !!t.dueAllDay, ws.timezone)).length} fresh={fresh} />}
-          {deckOn && <TodaysWork cards={needCards} reading={readyAll} onList={() => showList(true)} hasAgenda={hasCalendar} />}
+          {deckOn && <TodaysWork cards={needCards} reading={readyAll} onList={() => showList(true)} hasAgenda={hasCalendar && events.length > 0} />}
           {isToday && <TodayStats />}
           {hasCalendar && (events.length > 0 || unavailable.length > 0 || !!agenda.error) && (
             <section aria-labelledby="agenda">
@@ -177,6 +183,7 @@ export function TodayScreen() {
             </section>
           )}
           {isToday && on("views") && <PinnedViews />}
+          {isToday && asList && top.length === 0 && readyAll.length > 0 && <button type="button" className="tw-link self-end" onClick={() => showList(false)}>One at a time</button>}
           {isToday && !deckOn && (top.length > 0 || !!needs.error) && <section aria-labelledby="needs">
             <div className="flex items-baseline justify-between gap-3">
               <SectionTitle id="needs">Needs you</SectionTitle>
@@ -219,12 +226,10 @@ export function TodayScreen() {
             </section>
           )}
           {quiet && <EmptyState>{isToday ? "You're clear." : "Nothing on this day."}</EmptyState>}
-          {(health.error || (health.data && !health.data.ok) || (health.data?.ok && !live) || runtime.data?.health?.state === "down") && (
-            <div className="flex items-center gap-2 text-[13px] text-ink-muted" aria-live="polite">
-              <StatusDot state="bad" />
-              {!health.data?.ok ? "Dayline server unreachable" : !live ? "Reconnecting…" : "Your agent isn't reachable"}
-            </div>
-          )}
+          {/* Only a problem is worth a line: the server down, live updates gone a while, or the agent unreachable. */}
+          <div className="flex items-center gap-2 text-[13px] text-ink-muted empty:hidden" aria-live="polite">
+            {problem && <><StatusDot state="bad" />{problem}</>}
+          </div>
         </div>
       </div>
     </>

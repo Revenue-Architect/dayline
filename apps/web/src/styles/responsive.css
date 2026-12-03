@@ -80,5 +80,4 @@
 }
 /* Key hints mean nothing on a touch screen. */
 @media (pointer: coarse) {
-  .search-kbd { display: none; }
 }

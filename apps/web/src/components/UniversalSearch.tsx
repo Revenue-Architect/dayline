@@ -218,7 +218,6 @@ export function UniversalSearch() {
       >
         <Search size={15} aria-hidden />
         <span className="search-pill-text">Search, or create anything…</span>
-        <kbd className="search-kbd">{SEARCH_SHORTCUT}</kbd>
       </button>
 
       <div {...card.props("open")} id={`${id}-search`} className="dl-morph-card search-card" role="dialog" aria-label="Search" data-keeps-cards="">
@@ -227,7 +226,6 @@ export function UniversalSearch() {
           <div className="search-input-row">
             <Search size={16} aria-hidden className="shrink-0 text-ink-faint" />
             <Command.Input data-autofocus value={q} onValueChange={(v) => { setQ(v); setPicked(null); }} placeholder="Search, or create anything…" className="search-input" />
-            <kbd className="search-kbd search-kbd--light">Esc</kbd>
           </div>
           <Command.List className="search-list">
             {create.error && <p role="alert" className="search-error">{(create.error as Error).message}</p>}

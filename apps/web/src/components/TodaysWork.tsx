@@ -60,7 +60,8 @@ function actionLabel(c: Card) {
   const s = shapeOf(c);
   if (uncertain(c)) return "Check it in the Inbox";
   if (c.state === "executing") return "Your agent is on it";
-  if (s === "slots" || s === "choice") return c.title;
+  if (s === "slots") return "Pick a time";
+  if (s === "choice") return "Choose";
   if (s === "clash") return choiceOf(c) ? "Fix the clash" : "See the clash";
   if (s === "letter") return "Review the draft";
   if (s === "invoice") return "Review the invoice";
@@ -90,7 +91,6 @@ function factsOf(card: Card, tz: string): { icon: ReactNode; text: string }[] {
   const choice = choiceOf(card);
   if (choice) out.push({ icon: <CalendarDays size={13} aria-hidden />, text: `${choice.options!.length} ${s === "slots" || s === "clash" ? "times" : "options"} to choose from` });
   if (s === "clash") {
-    out.push({ icon: <CalendarX2 size={13} aria-hidden />, text: "Both on your calendar" });
     if (card.dueAt) out.push({ icon: <Clock size={13} aria-hidden />, text: `${Date.parse(card.dueAt) < Date.now() ? "Started" : "Starts"} ${fmtDay(card.dueAt, tz, { weekday: "short" })} ${clock(card.dueAt, tz)}` });
   }
   const to = card.body?.editable?.recipients ?? [];
@@ -223,7 +223,7 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
     go(to);
     if (t.getAttribute("role") === "tab") document.getElementById(`tw-step-${deck[to]!.id}`)?.focus();
   };
-  // A swipe across the stage moves between steps (phones).
+  // A swipe across the card's words moves between steps (touch only: a mouse drag there selects text).
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
   if (!ids || !deck.length || !cur) return null;
@@ -234,9 +234,7 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
   return (
     <section className="tw" aria-labelledby="tw-title" onKeyDown={onKey}>
       <div className="tw-head">
-        <div className="min-w-0">
-          <h2 id="tw-title" className="tw-title"><SwapText text={allDone ? "All done" : "Today's work"} /></h2>
-        </div>
+        <h2 id="tw-title" className="tw-title min-w-0"><SwapText text={allDone ? "All done" : "Today's work"} /></h2>
         {!allDone && <span className="tw-count">{at + 1} of {n}</span>}
       </div>
 
@@ -255,7 +253,7 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
         })}
       </Indicator.Root>
 
-      <div id="tw-stage" className="tw-caption" role="tabpanel" aria-labelledby={allDone ? "tw-title" : `tw-step-${cur.id}`} onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}
+      <div id="tw-stage" className="tw-caption" role="tabpanel" aria-labelledby={allDone ? "tw-title" : `tw-step-${cur.id}`} onPointerDown={(e) => { swipe.current = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY }; }}
         onPointerUp={(e) => { const s = swipe.current; swipe.current = null; if (!s) return; const dx = e.clientX - s.x; if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - s.y)) go(at + (dx < 0 ? 1 : -1)); }}>
         <span className="sr-only" role="status">{announce}</span>
         {allDone ? (

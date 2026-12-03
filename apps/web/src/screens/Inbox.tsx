@@ -167,7 +167,7 @@ export function InboxScreen() {
     return () => window.removeEventListener("keydown", onKey);
   }, [cards, selected?.id]);
 
-  const kindTriggerLabel = activeKinds.length === 0 ? "All kinds" : activeKinds.length === 1 ? kindLabel[activeKinds[0]!] : `${activeKinds.length} kinds`;
+  const kindTriggerLabel = activeKinds.length === 1 ? kindLabel[activeKinds[0]!] : `${activeKinds.length} kinds`;
 
   return (
     <>
@@ -175,7 +175,7 @@ export function InboxScreen() {
         <h1>Inbox</h1>
         <div className="tools">
           <SegmentedTabs label="Inbox views" idPrefix="inbox-view" panelId="inbox-panel" value={view} items={tabs} onChange={(v) => nav({ search: { view: v, kind, card: undefined } })} />
-          {kind && <Button variant="secondary" className="gap-1.5 text-[13px]" onClick={() => void nav({ search: { view, kind: undefined, card: undefined } })}>{kindTriggerLabel}<X size={14} aria-hidden className="-mr-0.5 text-ink-faint" /></Button>}
+          {kind && <Button variant="secondary" className="gap-1.5 text-[13px]" aria-label={`Clear filter: ${kindTriggerLabel}`} onClick={() => void nav({ search: { view, kind: undefined, card: undefined } })}>{kindTriggerLabel}<X size={14} aria-hidden className="-mr-0.5 text-ink-faint" /></Button>}
         </div>
       </header>
       <div className="page-body outline-none" id="inbox-panel" ref={panel} tabIndex={-1} role="tabpanel" aria-labelledby={`inbox-view-${view}`}>

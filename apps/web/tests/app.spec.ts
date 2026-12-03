@@ -1011,6 +1011,7 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
 
     await expect(cal.getByRole("button", { name: "Connect Google Calendar" })).toBeVisible();
     await expect(cal).not.toContainText("super-secret-value");
+    await expect(cal.getByRole("button", { name: "Change client" })).toBeVisible();
     await expect(cal.locator("input")).toHaveCount(0);
     expect(calls.find((c) => c.path.endsWith("/integrations/google/client"))).toMatchObject({
       method: "PUT",

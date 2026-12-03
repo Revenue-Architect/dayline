@@ -239,7 +239,7 @@ export function ChatPane({ compact = false, context, contextReset = 0, sessionId
   }, [asked, rt.data, up, sessions.isSuccess, send.isPending, live?.streaming]);
 
   if (!rt.data) return <EmptyState className="m-[18px] flex-1 self-start">Checking your agent…</EmptyState>;
-  if (!rt.data.configured) return <ConnectAgent className="m-[18px]" />;
+  if (!rt.data.configured) return <ConnectAgent className="m-auto items-center" />;
   if (!up) return <EmptyState className="m-[18px] flex-1 self-start">Your agent isn't reachable right now.</EmptyState>;
 
   const msgs: ChatMessage[] = history.data?.items ?? [];
