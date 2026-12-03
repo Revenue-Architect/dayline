@@ -244,7 +244,7 @@ function factsOf(card: Card, tz: string): { icon: ReactNode; text: string }[] {
     if (card.dueAt) out.push({ icon: <Clock size={13} aria-hidden />, text: `${Date.parse(card.dueAt) < Date.now() ? "Started" : "Starts"} ${fmtDay(card.dueAt, tz, { weekday: "short" })} ${clock(card.dueAt, tz)}` });
   }
   const to = card.body?.editable?.recipients ?? [];
-  if (to.length) out.push({ icon: <Users size={13} aria-hidden />, text: to.length <= 3 ? `To ${to.join(", ")}` : `To ${to.slice(0, 2).join(", ")} and ${to.length - 2} more` });
+  if (to.length) out.push({ icon: <Users size={13} aria-hidden />, text: to.length <= (to.some((r) => r.includes("@")) ? 2 : 3) ? `To ${to.join(", ")}` : `To ${to[0]} and ${to.length - 1} more` });
   if (s === "letter") {
     const f = textFieldsOf(card)[0];
     const words = f ? f.value.trim().split(/\s+/).filter(Boolean).length : 0;

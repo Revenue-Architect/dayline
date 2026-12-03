@@ -16,11 +16,7 @@
 .week-today { align-self: center; height: 28px; padding: 0 12px; border: 1px solid var(--dl-line); border-radius: 999px; background: var(--dl-card); color: var(--dl-ink); font-size: 12.5px; font-weight: 600; cursor: pointer; animation: week-today-in 220ms var(--dl-ease); }
 @keyframes week-today-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .week-today { animation: none; } }
-/* The date jump is one icon beside the arrows: the native field sits invisibly over it, so a tap opens the picker. */
-.week-jump { position: relative; overflow: hidden; }
-/* The ring sits on the pill, not the bare field inside it (unslop-anything review: focus was invisible here). */
-.week-jump input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; cursor: pointer; } /* unslop-anything-ignore focus-removed */
-.week-jump input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
-.week-jump:has(input:focus-visible) { outline: 2px solid var(--dl-ink); outline-offset: 2px; }
+/* The date jump is the icon beside the arrows; the native field only lends it its picker. */
+.week-jump-field { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 @media (max-width: 767px) { .week-day-name { font-size: 10.5px; } .week-day-num { font-size: 15px; } .week-strip { gap: 2px; } }
 @media (pointer: coarse) { .week-nav { --hit-x: -6px; } }
