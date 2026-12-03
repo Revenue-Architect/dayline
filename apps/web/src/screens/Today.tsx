@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { EventProgress, useNow } from "../components/EventProgress";
-import { agentStatus } from "../lib/agent-status";
 import { Link, Navigate, useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { CalendarListResult, Card, Task } from "@dayline/contracts";
 import { Alert, Badge, EmptyState, SectionTitle, StatusDot, listCardClass } from "@dayline/ui";
 import { useModules } from "../lib/modules";
@@ -17,6 +16,7 @@ import { NewMenu } from "../components/NewMenu";
 import { TodayStats } from "../components/TodayStats";
 import { ViewBody, useViews } from "../components/ViewBody";
 import { TodaysWork } from "../components/TodaysWork";
+import { ConnectAgent } from "../components/ConnectAgent";
 import { PREF, readPref, writePref } from "../lib/prefs";
 import { useReadyNew } from "../lib/agent-run";
 
@@ -106,7 +106,11 @@ export function TodayScreen() {
   const unavailable = agenda.data?.unavailable ?? [];
   // Assistant mode (FR-SH-7): with every optional module off, Chat is home.
   if (!loading && !on("tasks") && !on("notes") && !on("calendar")) return <Navigate to="/chat" search={{ c: undefined }} replace />;
-  const agent = `Agent ${agentStatus(runtime.data).label.toLowerCase()}`;
+  const taskErr = !!(tasks.error || dueQ.error || remindQ.error);
+  const loadingAny = needs.isLoading || ready.isLoading || (on("tasks") && (tasks.isLoading || dueQ.isLoading || remindQ.isLoading)) || (hasCalendar && agenda.isLoading);
+  // One calm line when the day is empty, instead of an empty heading per section.
+  const quiet = !loadingAny && !deckOn && !taskErr && !needs.error && todayTasks.length === 0 && reminderTasks.length === 0
+    && (!isToday || (top.length === 0 && readyCards.length === 0)) && events.length === 0 && unavailable.length === 0 && !agenda.error;
   return (
     <>
       <header className="page-head">
@@ -116,10 +120,11 @@ export function TodayScreen() {
       <div className="page-body">
         <div className="flex flex-col gap-[22px]">
           <WeekStrip day={day} today={today} tz={ws.timezone} onPick={goDay} hasCalendar={hasCalendar} />
-          {isToday && <DaySummary meetings={hasCalendar ? events.filter((e) => !e.allDay && Date.parse(e.end) > Date.now()).length : null} decisions={needs.data?.cards.length ?? null} overdue={dated.filter((t) => isOverdue(t.dueAt!, !!t.dueAllDay, ws.timezone)).length} fresh={fresh} />}
+          {isToday && <ConnectAgent />}
+          {isToday && <DaySummary meetings={hasCalendar ? events.filter((e) => !e.allDay && Date.parse(e.end) > Date.now()).length : null} ready={!needs.isLoading} overdue={dated.filter((t) => isOverdue(t.dueAt!, !!t.dueAllDay, ws.timezone)).length} fresh={fresh} />}
           {deckOn && <TodaysWork cards={needCards} reading={readyAll} onList={() => showList(true)} hasAgenda={hasCalendar} />}
           {isToday && <TodayStats />}
-          {hasCalendar && (
+          {hasCalendar && (events.length > 0 || unavailable.length > 0 || !!agenda.error) && (
             <section aria-labelledby="agenda">
               <SectionTitle id="agenda">Agenda</SectionTitle>
               {agenda.error && <Alert variant="error" className="mb-2">Couldn't load your agenda. It will try again.</Alert>}
@@ -136,9 +141,7 @@ export function TodayScreen() {
                   ))}
                 </div>
               )}
-              {agenda.isLoading ? null : events.length === 0 ? (
-                unavailable.length === 0 && !agenda.error ? <EmptyState>Nothing on your calendar {isToday ? "today" : "this day"}.</EmptyState> : null
-              ) : (
+              {agenda.isLoading || events.length === 0 ? null : (
                 <div className="flex flex-col">
                   {events.map((ev) => {
                     const linked = cardsByEventRef.get(ev.ref) ?? [];
@@ -174,13 +177,13 @@ export function TodayScreen() {
             </section>
           )}
           {isToday && on("views") && <PinnedViews />}
-          {isToday && !deckOn && <section aria-labelledby="needs">
+          {isToday && !deckOn && (top.length > 0 || !!needs.error) && <section aria-labelledby="needs">
             <div className="flex items-baseline justify-between gap-3">
               <SectionTitle id="needs">Needs you</SectionTitle>
               {asList && (needCards.length > 0 || readyAll.length > 0) && <button type="button" className="tw-link" onClick={() => showList(false)}>One at a time</button>}
             </div>
             {needs.error && <Alert variant="error">Couldn't load the Inbox. It will try again.</Alert>}
-            {needs.isLoading ? null : top.length === 0 ? <EmptyState>You're clear.</EmptyState> : (
+            {top.length > 0 && (
               <div className="flex flex-col gap-2">
                 {top.map((c) => (
                   <Link key={c.id} to="/inbox" search={{ view: "needs_me", card: c.id }} className={listCardClass()}>
@@ -196,11 +199,11 @@ export function TodayScreen() {
               <div className="flex flex-col gap-2">{reminderTasks.map((t) => <TaskRow key={t.id} task={t} />)}</div>
             </section>
           )}
-          {on("tasks") && (
+          {on("tasks") && (todayTasks.length > 0 || taskErr) && (
             <section aria-labelledby="today-tasks">
               <SectionTitle id="today-tasks">Tasks</SectionTitle>
-              {(tasks.error || dueQ.error || remindQ.error) && <Alert variant="error">Couldn't load tasks. They will try again.</Alert>}
-              {tasks.isLoading || dueQ.isLoading || remindQ.isLoading ? null : todayTasks.length === 0 && !(tasks.error || dueQ.error || remindQ.error) ? <EmptyState>Nothing due {isToday ? "today" : "this day"}.</EmptyState> : <div className="flex flex-col gap-2">{todayTasks.map((t) => <TaskRow key={t.id} task={t} />)}</div>}
+              {taskErr && <Alert variant="error">Couldn't load tasks. They will try again.</Alert>}
+              {todayTasks.length > 0 && <div className="flex flex-col gap-2">{todayTasks.map((t) => <TaskRow key={t.id} task={t} />)}</div>}
             </section>
           )}
           {isToday && !deckOn && readyCards.length > 0 && (
@@ -215,10 +218,13 @@ export function TodayScreen() {
               </div>
             </section>
           )}
-          <div className="flex items-center gap-2 text-[13px] text-ink-muted" aria-live="polite">
-            <StatusDot state={health.data?.ok && live ? "ok" : "bad"} />
-            {health.data?.ok ? `Dayline ${health.data.version} running${live ? "" : " · reconnecting live updates…"}` : "Dayline server unreachable"} · {agent}
-          </div>
+          {quiet && <EmptyState>{isToday ? "You're clear." : "Nothing on this day."}</EmptyState>}
+          {(health.error || (health.data && !health.data.ok) || (health.data?.ok && !live) || runtime.data?.health?.state === "down") && (
+            <div className="flex items-center gap-2 text-[13px] text-ink-muted" aria-live="polite">
+              <StatusDot state="bad" />
+              {!health.data?.ok ? "Dayline server unreachable" : !live ? "Reconnecting…" : "Your agent isn't reachable"}
+            </div>
+          )}
         </div>
       </div>
     </>
@@ -226,25 +232,24 @@ export function TodayScreen() {
 }
 
 /**
- * The day in one line, with tinted counts (meetings left, decisions waiting, overdue tasks), so the page
+ * The day in one line, with tinted counts (meetings left, overdue tasks, new results), so the page
  * answers "what's on" before any scanning. Only counts that are known and non-zero are named.
  */
-function DaySummary({ meetings, decisions, overdue, fresh }: { meetings: number | null; decisions: number | null; overdue: number; fresh: number }) {
+function DaySummary({ meetings, ready, overdue, fresh }: { meetings: number | null; ready: boolean; overdue: number; fresh: number }) {
   const chip = (n: number, one: string, many: string, tone: string) => (
     <span className={"inline-flex items-center rounded-full py-px text-[13px] font-semibold tabular-nums " + tone}>{n} {n === 1 ? one : many}</span>
   );
   // The neutral count is plain bold text: a fill the same as the box only showed as a stray gap before its comma.
   const parts = [
     meetings ? chip(meetings, "meeting left", "meetings left", "text-ink") : null,
-    decisions ? chip(decisions, "decision waiting", "decisions waiting", "px-2 bg-brand-wash text-brand-strong") : null,
     overdue ? chip(overdue, "overdue task", "overdue tasks", "px-2 bg-warn-wash text-warn") : null,
     // Results that came since this device last looked at Ready (ADR-060).
     fresh ? <Link to="/inbox" search={{ view: "ready", card: undefined }} className="rounded-full no-underline hover:underline">{chip(fresh, "new from your agent", "new from your agent", "px-2 bg-ok-wash text-ok-ink")}</Link> : null,
   ].filter(Boolean);
-  if (decisions === null) return null;
+  if (!ready || parts.length === 0) return null;
   return (
     <p className="m-0 rounded-[14px] bg-panel-sunk/60 px-3 py-2.5 text-[14px] leading-7 text-ink-muted" aria-live="polite">
-      {parts.length === 0 ? "Nothing waiting on you today." : <>Today: {parts.map((p, i) => <span key={i}>{i > 0 && (i === parts.length - 1 ? " and " : ", ")}{p}</span>)}</>}
+      {parts.map((p, i) => <span key={i}>{i > 0 && (i === parts.length - 1 ? " and " : ", ")}{p}</span>)}
     </p>
   );
 }
@@ -320,14 +325,7 @@ function WeekStrip({ day, today, tz, onPick, hasCalendar }: { day: string; today
         </div>
         <button type="button" aria-label="Next week" onClick={() => onPick(addDays(day, 7))} className="week-nav dl-hit"><ChevronRight size={16} aria-hidden /></button>
       </div>
-      <div className="flex items-center gap-2">
-        {day !== today && <button type="button" onClick={() => onPick(today)} className="week-today">Today</button>}
-        <label className="week-jump">
-          <CalendarDays size={14} aria-hidden />
-          <span className="sr-only">Go to date</span>
-          <input type="date" value={day} onChange={(e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onPick(e.target.value); }} />
-        </label>
-      </div>
+      {day !== today && <div className="flex items-center gap-2"><button type="button" onClick={() => onPick(today)} className="week-today">Today</button></div>}
     </nav>
   );
 }

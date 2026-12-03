@@ -104,7 +104,6 @@ test("Settings says in one place when the agent starts by itself; a task given t
   const list = page.getByRole("region", { name: "Starts on its own when" });
   await expect(list.getByRole("switch")).toHaveCount(4);
   await expect(list.getByRole("switch", { name: "I save a note" })).toBeVisible();
-  await expect(list).toContainText("A task you give your agent always starts it.");
 });
 
 test("ticking a task from its open card keeps what was typed, and Undo gives back its time (Codex QA 2026-12-02)", async ({ page }) => {

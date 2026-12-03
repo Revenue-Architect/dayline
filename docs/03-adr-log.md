@@ -887,3 +887,15 @@ ADR-031 to ADR-039, and every record marked "Revised 2026-11-27 (supplementary v
   - **Dayline runs an approved integration call itself.** The card's `on_approve.integration` holds the call; agents cannot set it through `inbox_publish` (the publish schema drops it). On approval the payload hash covers the call (ADR-019); dispatch claims the card once, runs the tool with the approved values, and resolves the card, or reopens it with outcome `error` for Retry. The gate no longer depends on the agent following instructions, and the agent never holds the credential.
   - **Google Calendar's own read-only provider stays** (ADR-014): Today and the Calendar page read it directly. Composio covers everything else, including writes to Google apps.
 - **Consequences:** An install that wants integrations needs a Composio account and its API key, and the calls go through Composio's cloud. Without a key, the module says so and nothing else changes. Talon needs nothing new: it reaches the tools through Dayline's MCP endpoint.
+
+### ADR-064: The app is cut down to its loop: the agent proposes, you decide
+
+- **Date:** 2026-12-03. **Status:** Accepted (founder: "boil the UX down to its essence; no clutter, decorative illustrations or extra setup steps").
+- **Decision:** every screen serves one loop: the agent's work arrives as a card, and the person decides. What doesn't serve it is removed or moved out of the way.
+  - **A new workspace starts with the essentials.** CRM, Projects, Finance, Dashboards and MCP Apps start off on a fresh install (rows written when the workspace is created); Settings → Modules turns them on. Existing workspaces keep what they have. Amends ADR-026's "on until turned off" for new workspaces only.
+  - **Connecting the agent is one button where it is missing.** Today, Chat and the Agent panel show "Connect your agent": with Talon on the same server it connects at once; otherwise it opens Settings to pair.
+  - **Today shows only what has something in it.** No empty section headings, one "You're clear." when the day is empty, no date field (the week strip and its arrows reach any day), and no "running" line unless something is wrong. The day summary no longer repeats the decisions count that the deck and the Inbox badge already show.
+  - **Today's work drops its drawn objects.** The card's title, summary and facts are the step; the step strip, the one action and its sheet stay (amends the 2026-11-30 deck design).
+  - **No helper text where the control can speak.** Keyboard-hint badges, the kind filter menu, the rail's drag tooltip and explanatory paragraphs in Settings are gone. Shortcuts still work.
+  - **Settings leads with what a person connects** (agent, apps, calendar, notifications); tokens for other AI apps, MCP Apps and system health sit under Advanced, and the agent's connection facts under Details.
+- **Consequences:** a fresh install opens to Today, Inbox, Calendar, Tasks, Notes and Chat. An agent can't use a module that is off until the owner turns it on.

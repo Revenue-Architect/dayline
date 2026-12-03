@@ -1,10 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { ChevronRight, CircleAlert, Clock3, FileText, HeartPulse, Moon, Pin, RefreshCw, Search, Workflow } from "lucide-react";
 import { Alert, Button, CopyButton, EmptyState, Input, SegmentedTabs, Skeleton, Switch, cn, toast } from "@dayline/ui";
 import type { ActivityEntry, AgentRun, MemoryItem, SkillInfo } from "@dayline/contracts";
 import { ApiError, api, can, type AgentStatus } from "../lib/api";
+import { ConnectAgent } from "../components/ConnectAgent";
 import { useSession } from "../lib/session";
 import { relative } from "../lib/time";
 import { draftForAgent } from "../lib/ask";
@@ -60,7 +60,7 @@ export function AgentPanel({ tab: want, item, onTab, onItem, onClose }: {
       )}
       <div className="drawer-body agent-page" id="agent-panel" role="tabpanel" aria-labelledby={`agent-tab-${tab}`}>
         {rt.isLoading ? <Rows /> : !rt.data?.configured ? (
-          <EmptyState action={<Link to="/settings" className="font-semibold">Connect one in Settings</Link>}>No agent connected.</EmptyState>
+          <ConnectAgent />
         ) : tab === "skills" ? <Skills open={item} setOpen={onItem} /> : tab === "memory" ? <Memory open={item} setOpen={onItem} /> : tab === "activity" ? <Activity open={item} setOpen={onItem} /> : (
           <Overview status={status.data} loading={status.isLoading} error={status.error as Error | null} onTab={onTab} />
         )}

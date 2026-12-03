@@ -73,7 +73,7 @@ function MoreMenu({ places }: { places: Place[] }) {
   );
 }
 
-type DragProps = { "data-place": string; "data-pinned"?: true; title?: string; draggable?: false; onPointerDown?: (e: ReactPointerEvent<HTMLElement>) => void; onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void };
+type DragProps = { "data-place": string; "data-pinned"?: true; draggable?: false; onPointerDown?: (e: ReactPointerEvent<HTMLElement>) => void; onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void };
 
 /**
  * Drag a rail tab to a new place (founder, 2026-11-30), on the tablet and desktop rail; Today and Inbox stay put. The tab follows
@@ -88,7 +88,6 @@ function useRailDrag(ids: string[], move: (id: string, to: number) => void, isPi
     return {
       "data-place": id,
       draggable: false, // the browser's own link drag would take over
-      title: "Drag to move · Alt+Arrow keys from the keyboard",
       onKeyDown: (e) => {
         if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
         e.preventDefault();

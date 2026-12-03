@@ -735,7 +735,7 @@ test.describe("desktop", () => {
   const system = page.getByText("System health", { exact: true }).locator("xpath=ancestor::*[@data-slot='card'][1]");
   await expect(system).toContainText("0.1.0-test");
   await expect(system).toContainText("5 migrations · 0005_card_notified");
-  await agent.getByRole("button", { name: "Pair a Talon on another machine" }).click();
+  await agent.getByRole("button", { name: "Pair a Talon elsewhere" }).click();
   await agent.getByLabel("Pairing link").fill("https://laptop.example.ts.net:19880/pair?grant=abc");
   await agent.getByRole("button", { name: "Pair", exact: true }).click();
   await expect(agent).toContainText("Paired. So your agent can reach Dayline");
@@ -776,7 +776,7 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
     const nav = page.getByRole("navigation", { name: "Main" });
     await expect(nav.getByRole("link", { name: "Tasks" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Notes" })).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible(); // Today's Tasks section
+    await expect(page.getByText("You're clear.")).toBeVisible(); // an empty day is one line, not a heading per section
   });
 
   test("A on an unknown outcome asks for the check and retries, never approves again", async ({ page }) => {
@@ -851,23 +851,17 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
     await expect(actionRow.getByRole("link", { name: "Open source" })).toHaveCount(0);
   });
 
-  test("the kind filter narrows the Inbox list and clearing it shows all kinds", async ({ page }) => {
+  test("a kind in the address narrows the Inbox list, and its chip clears it", async ({ page }) => {
     const alertCard = card({ id: "al1", kind: "alert", title: "Calendar token expired" });
     await stubApi(page, [draft, report, alertCard]);
     await page.setViewportSize({ width: 1200, height: 800 });
-    await page.goto("/inbox?view=all");
+    await page.goto("/inbox?view=all&kind=draft");
 
     const options = page.getByRole("listbox", { name: "Cards" }).getByRole("option");
-    await expect(options).toHaveCount(3);
-
-    await page.getByRole("button", { name: "Filter by kind" }).click();
-    await page.getByRole("dialog", { name: "Filter by kind" }).getByRole("button", { name: "Draft" }).click();
-    await expect(page).toHaveURL(/kind=draft/);
     await expect(options).toHaveCount(1);
     await expect(options.first()).toContainText("Reply to Maya");
 
-    await page.getByRole("button", { name: /Filter by kind/ }).click();
-    await page.getByRole("dialog", { name: "Filter by kind" }).getByRole("button", { name: "All kinds" }).click();
+    await page.getByRole("button", { name: "Draft" }).click();
     await expect(page).not.toHaveURL(/kind=/);
     await expect(options).toHaveCount(3);
   });
@@ -1007,7 +1001,6 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
     await page.goto("/settings");
     const cal = page.locator("[data-slot='card-title']").filter({ hasText: /^Calendar$/ }).locator("xpath=ancestor::*[@data-slot='card'][1]");
     await expect(cal).toBeVisible();
-    await expect(cal).toContainText("calendar.readonly");
     await expect(cal).toContainText("http://127.0.0.1:5173/api/oauth/google/callback");
     await expect(cal.getByRole("button", { name: "Copy redirect uri" })).toBeVisible();
     await expect(cal.getByLabel("Client secret")).toHaveAttribute("type", "password");
@@ -1016,7 +1009,7 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
     await cal.getByLabel("Client secret").fill("super-secret-value");
     await cal.getByRole("button", { name: "Save client" }).click();
 
-    await expect(cal).toContainText("1234567890.apps.googleusercontent.com");
+    await expect(cal.getByRole("button", { name: "Connect Google Calendar" })).toBeVisible();
     await expect(cal).not.toContainText("super-secret-value");
     await expect(cal.locator("input")).toHaveCount(0);
     expect(calls.find((c) => c.path.endsWith("/integrations/google/client"))).toMatchObject({
@@ -1185,7 +1178,7 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
     await expect(agenda).not.toContainText("Nothing on your calendar today.");
   });
 
-  test("Today Agenda shows calm empty line when connected with no events, and hides everywhere when module is off", async ({ page }) => {
+  test("Today shows no empty Agenda when connected with no events, and Calendar hides everywhere when module is off", async ({ page }) => {
     await stubApi(page, [], {
       calendar: {
         client: { configured: true, clientId: "1234567890.apps.googleusercontent.com" },
@@ -1195,7 +1188,9 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
       },
     });
     await page.goto("/");
-    await expect(page.locator("section[aria-labelledby='agenda']")).toContainText("Nothing on your calendar today.");
+    // Nothing on: no Agenda heading, one calm line for the day.
+    await expect(page.getByText("You're clear.")).toBeVisible();
+    await expect(page.locator("section[aria-labelledby='agenda']")).toHaveCount(0);
 
     // Module off: neither Settings Calendar card nor Today Agenda appears.
     const calls = await stubApi(page, [], {
@@ -1211,7 +1206,7 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
     await expect(page.locator("[data-slot='card-title']").filter({ hasText: /^Calendar$/ })).toHaveCount(0);
 
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+    await expect(page.getByText("You're clear.")).toBeVisible();
     await expect(page.locator("section[aria-labelledby='agenda']")).toHaveCount(0);
     expect(calls.some((c) => c.path.endsWith("/ops/calendar_list_events"))).toBe(false);
   });

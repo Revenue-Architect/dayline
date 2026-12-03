@@ -27,9 +27,8 @@ test("walk: Inbox kind filter and declared card actions", async ({ page }) => {
   ], { agent: true });
   await page.goto("/inbox?view=all&card=c1");
   await shot(page, "01-inbox-card-actions");
-  await page.goto("/inbox?view=all"); // on a phone the header tools give way to an open card
-  await page.getByRole("button", { name: "Filter by kind" }).click();
-  await shot(page, "02-inbox-kind-filter-open");
+  await page.goto("/inbox?view=all&kind=report"); // on a phone the header tools give way to an open card
+  await shot(page, "02-inbox-kind-filtered");
 });
 
 test("walk: Chat menu, rename, reasoning and a queued follow-up", async ({ page }) => {
@@ -65,7 +64,7 @@ test("walk: Settings agent, pairing form and system health", async ({ page }) =>
   await stubApi(page, [], { agent: true });
   await page.goto("/settings");
   await shot(page, "08-settings-agent");
-  await page.getByRole("button", { name: "Pair a Talon on another machine" }).click();
+  await page.getByRole("button", { name: "Pair a Talon elsewhere" }).click();
   await shot(page, "09-settings-pair-form");
   await page.getByRole("button", { name: "Enter the details instead" }).click();
   await shot(page, "10-settings-pair-manual");

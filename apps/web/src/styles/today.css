@@ -14,9 +14,6 @@
 .week-nav { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 999px; background: none; color: var(--dl-ink-muted); cursor: pointer; }
 .week-nav:hover { background: var(--dl-panel-sunk); color: var(--dl-ink); }
 .week-today { height: 28px; padding: 0 10px; border: 1px solid var(--dl-line); border-radius: 999px; background: var(--dl-card); color: var(--dl-ink); font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.week-jump { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid var(--dl-line); border-radius: 999px; color: var(--dl-ink-muted); font-size: 12.5px; }
 /* The ring sits on the pill, not the bare field inside it (unslop-anything review: focus was invisible here). */
-.week-jump input { border: 0; background: transparent; color: inherit; font: inherit; outline: none; } /* unslop-anything-ignore focus-removed */
-.week-jump:has(input:focus-visible) { outline: 2px solid var(--dl-ink); outline-offset: 2px; }
 @media (max-width: 767px) { .week-day-name { font-size: 10.5px; } .week-day-num { font-size: 15px; } .week-strip { gap: 2px; } }
 @media (pointer: coarse) { .week-nav { --hit-x: -6px; } }

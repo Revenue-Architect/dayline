@@ -2,8 +2,8 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { AlarmClock, ArrowLeft, ArrowUpRight, Check, ChevronDown, Circle, CircleCheck, LayoutDashboard, MessageSquare, X } from "lucide-react";
-import { CardKind, type Card } from "@dayline/contracts";
-import { Alert, Badge, Button, EmptyState, Field, Kbd, MenuItem, MenuLabel, MorphButton, MorphPopover, SegmentedTabs, SwipeRow, Textarea, buttonVariants, chipClass, cn, listCardClass, toast } from "@dayline/ui";
+import type { Card } from "@dayline/contracts";
+import { Alert, Badge, Button, EmptyState, Field, MenuItem, MenuLabel, MorphButton, MorphPopover, SegmentedTabs, SwipeRow, Textarea, buttonVariants, chipClass, cn, listCardClass, toast } from "@dayline/ui";
 import { api, ApiError } from "../lib/api";
 import { relative, inHours, shortWhen, snoozePresets, whenText } from "../lib/time";
 import { useSession } from "../lib/session";
@@ -69,7 +69,6 @@ export function InboxScreen() {
   const view = search.view;
   const kind = search.kind;
   const activeKinds = useMemo(() => (kind ? kind.split(",") as Card["kind"][] : []), [kind]);
-  const [kindOpen, setKindOpen] = useState(false);
   const phone = useMedia("(max-width: 767px)");
   const q = useInfiniteQuery({
     queryKey: ["inbox", ws.id, view, kind ?? ""],
@@ -116,8 +115,6 @@ export function InboxScreen() {
   const select = (c: Card | undefined) => { if (c) { selfPicked.current = c.id; void nav({ search: { view, kind, card: c.id }, replace: true }); } };
   // MorphPopover pushes a history entry while open (so Back closes it) and pops it on close.
   // Navigating first would be undone by that pop, so close first and update search params in onDidClose.
-  const pendingKind = useRef<{ value: Card["kind"] | undefined } | null>(null);
-  const pickKind = (next: Card["kind"] | undefined) => { pendingKind.current = { value: next }; setKindOpen(false); };
   const openInChat = (cardId: string) => {
     if (search.card !== cardId) nav({ search: { view, kind, card: cardId }, replace: true });
     openDrawer();
@@ -178,39 +175,13 @@ export function InboxScreen() {
         <h1>Inbox</h1>
         <div className="tools">
           <SegmentedTabs label="Inbox views" idPrefix="inbox-view" panelId="inbox-panel" value={view} items={tabs} onChange={(v) => nav({ search: { view: v, kind, card: undefined } })} />
-          <MorphPopover
-            open={kindOpen}
-            onOpenChange={setKindOpen}
-            panelWidth={220}
-            panelLabel="Filter by kind"
-            panelId="inbox-kind-filter"
-            onDidClose={() => { const p = pendingKind.current; pendingKind.current = null; if (p) void nav({ search: { view, kind: p.value, card: undefined } }); }}
-            triggerProps={{
-              className: buttonVariants({
-                variant: "secondary",
-                className: cn("gap-1.5 text-[13px]", kind ? "border-ink text-ink" : "text-ink-muted"),
-              }),
-              "aria-label": kind ? `Filter by kind: ${kindTriggerLabel}` : "Filter by kind",
-            }}
-            trigger={<>{kindTriggerLabel}<ChevronDown size={14} aria-hidden className="-mr-0.5 text-ink-faint" /></>}
-          >
-            <MenuLabel>Kind</MenuLabel>
-            <MenuItem aria-current={!kind || undefined} hint={!kind ? <Check size={14} aria-hidden /> : undefined} onClick={() => pickKind(undefined)}>All kinds</MenuItem>
-            {CardKind.options.map((k) => {
-              const active = activeKinds.includes(k);
-              return (
-                <MenuItem key={k} aria-current={active || undefined} hint={active ? <Check size={14} aria-hidden /> : undefined} onClick={() => pickKind(k)}>
-                  <span className="inline-flex items-center gap-2"><CardIcon kind={k} />{kindLabel[k]}</span>
-                </MenuItem>
-              );
-            })}
-          </MorphPopover>
+          {kind && <Button variant="secondary" className="gap-1.5 text-[13px]" onClick={() => void nav({ search: { view, kind: undefined, card: undefined } })}>{kindTriggerLabel}<X size={14} aria-hidden className="-mr-0.5 text-ink-faint" /></Button>}
         </div>
       </header>
       <div className="page-body outline-none" id="inbox-panel" ref={panel} tabIndex={-1} role="tabpanel" aria-labelledby={`inbox-view-${view}`}>
         {q.error && <Alert variant="error" className="mb-3.5">Couldn't load the Inbox. {(q.error as Error).message}</Alert>}
         {!q.isLoading && cards.length === 0 && !selected ? (
-          <EmptyState action={kind ? <Button size="sm" variant="ghost" onClick={() => pickKind(undefined)}>Show all kinds</Button> : undefined}>{kind ? "No matching cards." : view === "needs_me" ? "Nothing needs you right now." : view === "archive" ? "Nothing finished yet." : "No cards here yet."}</EmptyState>
+          <EmptyState action={kind ? <Button size="sm" variant="ghost" onClick={() => void nav({ search: { view, kind: undefined, card: undefined } })}>Show all kinds</Button> : undefined}>{kind ? "No matching cards." : view === "needs_me" ? "Nothing needs you right now." : view === "archive" ? "Nothing finished yet." : "No cards here yet."}</EmptyState>
         ) : (
           <div className="inbox">
             <div className={"list-col flex flex-col gap-2" + (search.card ? " has-detail" : "")}>
@@ -445,7 +416,7 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
               disabled={act.isPending || working || !primary || blocked}
               aria-busy={morphState === "working" || undefined}
               onClick={() => runPrimary()}
-              labels={unknown ? { unknown: "Retry" } : blocked ? { idle: missingN === 1 ? `Waiting for ${card.body!.missing![0]}` : `Waiting for ${missingN} things`, working: "Working…" } : { idle: <>{approveLabel}<Kbd>A</Kbd></>, working: "Working…" }}
+              labels={unknown ? { unknown: "Retry" } : blocked ? { idle: missingN === 1 ? `Waiting for ${card.body!.missing![0]}` : `Waiting for ${missingN} things`, working: "Working…" } : { idle: approveLabel, working: "Working…" }}
             />
           ) : (
             <Button variant="primary" disabled={act.isPending} onClick={() => run({ action: "done" })}>{doneLabel}</Button>
@@ -465,7 +436,7 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
             >
               <MenuLabel>Snooze until</MenuLabel>
               {presets.map((p) => (
-                <MenuItem key={p.id} hint={<>{shortWhen(p.until, ws.timezone)}{p.id === "3h" && <Kbd>S</Kbd>}</>} onClick={() => {
+                <MenuItem key={p.id} hint={shortWhen(p.until, ws.timezone)} onClick={() => {
                   // "In 3 hours" counts from now; a fixed time is kept as shown while it is still ahead.
                   // If it has passed while the card was open, show fresh choices instead of guessing.
                   const until = p.id === "3h" ? inHours(3) : Date.parse(p.until) > Date.now() ? p.until : null;
@@ -500,9 +471,9 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
               panelId={`dismiss-${card.id}`}
               sceneClassName="ml-auto"
               triggerProps={{ className: buttonVariants({ variant: "ghost" }), disabled: act.isPending }}
-              trigger={<>Dismiss<Kbd>D</Kbd></>}
+              trigger="Dismiss"
             >
-              <MenuItem hint={<Kbd>D</Kbd>} onClick={() => { setDismissOpen(false); run({ action: "dismiss" }); }}><span className="flex items-center gap-2"><X size={14} aria-hidden />Dismiss</span></MenuItem>
+              <MenuItem onClick={() => { setDismissOpen(false); run({ action: "dismiss" }); }}><span className="flex items-center gap-2"><X size={14} aria-hidden />Dismiss</span></MenuItem>
               <MenuLabel>Dismiss because…</MenuLabel>
               {DISMISS_REASONS.map((r) => (
                 <MenuItem key={r} onClick={() => { setDismissOpen(false); run({ action: "dismiss", reason: r }); }}>{r}</MenuItem>

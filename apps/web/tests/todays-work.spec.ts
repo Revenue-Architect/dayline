@@ -1,5 +1,5 @@
 // Today's work (docs/plans/2026-11-30-todays-work-deck-brainstorm.md): the cards that need you, one at a time, each
-// drawn from its own facts, one action that grows into a sheet over a blurred page, then the next, then "All done".
+// shown by its own words and facts, one action that grows into a sheet over a blurred page, then the next, then "All done".
 import { expect, test, type Page } from "@playwright/test";
 import type { Card } from "@dayline/contracts";
 import { card, stubApi, type Call } from "./stub-api";
@@ -35,7 +35,7 @@ test("one decision at a time: pick a time in the sheet, the page blurs behind it
   await page.goto("/");
   const tw = page.locator("section.tw");
   await expect(tw.getByRole("heading", { name: "Today's work" })).toBeVisible();
-  await expect(tw.getByText("Start with a time to pick")).toBeVisible();
+  await expect(tw.locator(".tw-cap-title")).toHaveText("Pick a time with Maya");
   await expect(tw.getByText("1 of 4", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Needs you" })).toHaveCount(0); // the list is behind "See all as a list"
   await tw.getByRole("button", { name: "Pick a time with Maya" }).click();
@@ -52,20 +52,20 @@ test("one decision at a time: pick a time in the sheet, the page blurs behind it
   await expect.poll(() => tw.locator(".tw-head").evaluate((e) => getComputedStyle(e).filter)).toBe("none");
 });
 
-test("the clash is drawn from the two events, a draft can be edited before sending, and the reading folder settles every card in it", async ({ page }) => {
+test("the clash is a step, a draft can be edited before sending, and the reading folder settles every card in it", async ({ page }) => {
   const calls = await deck(page);
   await page.goto("/");
   const tw = page.locator("section.tw");
   await tw.getByRole("tab", { name: /Thursday has a clash/ }).click();
-  await expect(tw.locator(".tw-slot-wrap.is-current .tw-ev")).toHaveCount(2);
+  await expect(tw.locator(".tw-cap-title")).toHaveText("Thursday has a clash");
   await page.keyboard.press("ArrowRight");
-  await expect(tw.getByText("Then a draft to send")).toBeVisible();
+  await expect(tw.locator(".tw-cap-title")).toHaveText("Reply to Priya about the quote");
   await tw.getByRole("button", { name: "Review the draft" }).click();
   const sheet = page.getByRole("dialog", { name: "Review the draft" });
   await sheet.getByRole("textbox").fill("Hi Priya, it's $4,200.");
   await sheet.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(() => acts(calls)).toEqual([["inbox_edit_draft", "c3", { body: "Hi Priya, it's $4,200." }], ["inbox_act", "c3", "approve"]]);
-  await expect(tw.getByText("Last, 2 things to read")).toBeVisible();
+  await expect(tw.locator(".tw-cap-title")).toHaveText("2 things to read");
   await tw.getByRole("button", { name: "Read it" }).click();
   const read = page.getByRole("dialog", { name: "Read it" });
   await expect(read.getByRole("link", { name: /Acme prep/ })).toBeVisible();
@@ -105,9 +105,10 @@ test("the last one done shows the end and when the agent looks again; the list i
   await expect(tw.getByText("Nothing else needs you")).toBeVisible();
   await expect(tw.getByText("Your agent checks in when you ask.")).toBeVisible();
   await tw.getByRole("button", { name: "See all as a list" }).click();
-  await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+  await expect(page.locator("section.tw")).toHaveCount(0);
+  await expect(page.getByText("You're clear.")).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
+  await expect(page.getByText("You're clear.")).toBeVisible();
   await expect(page.locator("section.tw")).toHaveCount(0);
 });
 

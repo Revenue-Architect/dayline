@@ -99,8 +99,7 @@ function StartsOnItsOwn() {
         </div>
       ))}
       <p className="m-0 text-[13px] text-ink-muted">
-        {rows.length > 0 && "Each of these runs your agent once, like sending it a message. "}A task you give your agent always starts it.
-        {hb && <> {hb.enabled ? `It also checks in every ${every}.` : "It doesn't check in by itself."} <Link to="/chat" search={{ agent: "overview" }} className="font-semibold text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-current">Change</Link></>}
+        {hb && <>{hb.enabled ? `Checks in every ${every}.` : "Doesn't check in by itself."} <Link to="/chat" search={{ agent: "overview" }} className="font-semibold text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-current">Change</Link></>}
       </p>
     </section>
   );
@@ -262,7 +261,7 @@ function PairForm({ onDone }: { onDone: () => void }) {
           <Field label="Certificate SHA-256 (https only)" htmlFor="pair-fp"><Input id="pair-fp" className="font-mono" placeholder="AB:CD:…" value={fp} onChange={(e) => setFp(e.target.value)} autoComplete="off" /></Field>
         </>
       ) : (
-        <Field label="Pairing link (from /mesh pair, valid 10 minutes)" htmlFor="pair-link">
+        <Field label="Pairing link" htmlFor="pair-link">
           <Input id="pair-link" placeholder="https://…/pair?grant=…" value={link} onChange={(e) => setLink(e.target.value)} autoComplete="off" />
         </Field>
       )}
@@ -299,14 +298,16 @@ function AgentCard() {
       </CardHeader>
       <CardContent className="flex flex-col gap-3.5">
         {rt.isLoading ? <p className="m-0 text-sm text-ink-muted">Checking…</p> : !r?.configured ? (
-          <p className="m-0 text-sm text-ink-muted">No agent is connected yet.</p>
+          null
         ) : (
           <>
             <div className="flex items-center gap-2 text-sm font-semibold" role="status">
               <StatusDot state={up ? "ok" : h?.state === "down" ? "bad" : "idle"} />
-              {agentStatus(r).label}{up && h?.latencyMs != null ? <span className="font-normal text-ink-muted">· {h.latencyMs} ms</span> : null}
+              {agentStatus(r).label}{up && p?.model ? <span className="font-normal text-ink-muted">· {p.model}</span> : null}
             </div>
-            <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3">
+            <details className="dash-advanced">
+            <summary>Details</summary>
+            <dl className="m-0 mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
               <Fact label="Runtime">{p?.name && p.name !== "Talon" ? `Talon (${p.name})` : "Talon"}</Fact>
               <Fact label="Runs">{c?.mode === "paired" ? `On ${hostOf(c.baseUrl)}` : "On this server"}</Fact>
               {(p?.model || p?.backend) && <Fact label="Model">{[p.model, p.backend].filter(Boolean).join(" · ")}</Fact>}
@@ -314,10 +315,11 @@ function AgentCard() {
               {c?.fingerprint && <Fact label="Certificate"><code className="font-mono text-[12.5px]" title={c.fingerprint}>{c.fingerprint.slice(0, 16)}…</code></Fact>}
               {h?.version && <Fact label="Bridge">{h.version}</Fact>}
             </dl>
+            </details>
             {c?.refused && <Alert variant="error">Talon no longer accepts Dayline's credential. {c.mode === "paired" ? "Pair it again." : "Reconnect to start again."}</Alert>}
             {!c?.refused && h?.state !== "up" && h?.lastError && <Alert variant="note">{h.lastError}</Alert>}
             {/* What it offers, knows and did lives in the Agent panel in Chat; Settings keeps connecting and pairing. */}
-            <Link to="/chat" search={{ agent: "overview" }} className="self-start text-[13px] font-semibold text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-current">Open Agent: skills, memory and activity</Link>
+            <Link to="/chat" search={{ agent: "overview" }} className="self-start text-[13px] font-semibold text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-current">Open Agent</Link>
             <StartsOnItsOwn />
           </>
         )}
@@ -327,9 +329,9 @@ function AgentCard() {
         <div className="flex flex-wrap gap-2">
           {r?.configured && <Button size="sm" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? "Testing…" : "Test connection"}</Button>}
           {r?.canConnectLocal && (!r.configured || c?.mode === "paired" || c?.refused) && (
-            <Button size="sm" disabled={local.isPending} onClick={() => local.mutate()}>{c?.mode === "paired" || !r.configured ? "Use the Talon on this server" : "Reconnect"}</Button>
+            <Button size="sm" disabled={local.isPending} onClick={() => local.mutate()}>{!r.configured ? "Connect your agent" : c?.mode === "paired" ? "Use the Talon on this server" : "Reconnect"}</Button>
           )}
-          {!pairing && (r?.configured || r?.canConnectLocal) && <Button size="sm" variant="ghost" onClick={() => setPairing(true)}>{c?.mode === "paired" ? "Pair a different Talon" : "Pair a Talon on another machine"}</Button>}
+          {!pairing && (r?.configured || r?.canConnectLocal) && <Button size="sm" variant="ghost" onClick={() => setPairing(true)}>{c?.mode === "paired" ? "Pair a different Talon" : "Pair a Talon elsewhere"}</Button>}
           {pairing && <Button size="sm" variant="ghost" onClick={() => setPairing(false)}>Cancel</Button>}
         </div>
       </CardContent>
@@ -484,16 +486,13 @@ function CalendarCard() {
         ) : showForm ? (
           canManage ? (
             <>
-              <p className="m-0 text-sm text-ink-muted">
-                Dayline reads Google Calendar through your own Google Cloud OAuth client (read-only, <code className="font-mono text-[12.5px]">calendar.readonly</code>). Add this redirect URI to that client, then paste its credentials below.
-              </p>
               <CopyRow label="Redirect URI" value={client.redirectUri} />
               <form
                 className="flex flex-col gap-3"
                 aria-label="Google Cloud OAuth client"
                 onSubmit={(e) => { e.preventDefault(); if (canSave) saveClient.mutate(); }}
               >
-                <Field label="Client ID" htmlFor="gcal-client-id">
+                <Field label="Client ID" htmlFor="gcal-client-id" hint={<a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" className="underline underline-offset-2">Create a client in Google Cloud</a>}>
                   <Input id="gcal-client-id" placeholder="….apps.googleusercontent.com" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" />
                 </Field>
                 <Field label="Client secret" htmlFor="gcal-client-secret">
@@ -509,7 +508,7 @@ function CalendarCard() {
               </form>
             </>
           ) : (
-            <Alert variant="note">Ask a workspace owner or admin to set up the Google Cloud OAuth client.</Alert>
+            <Alert variant="note">An owner or admin connects Google Calendar.</Alert>
           )
         ) : (
           <>
@@ -523,9 +522,6 @@ function CalendarCard() {
                 <Separator />
               </>
             )}
-            <dl className="m-0">
-              <Fact label="Client ID"><code className="font-mono text-[12.5px]">{client.clientId}</code></Fact>
-            </dl>
             {start.error && <Alert variant="error">{(start.error as Error).message}</Alert>}
             <div className="flex flex-wrap items-center gap-2">
               {accounts.length === 0 && (
@@ -829,14 +825,11 @@ export function SettingsScreen() {
       <div className="page-body">
         <div className="flex max-w-[720px] flex-col gap-4">
           <AgentCard />
-          {on("calendar") && <CalendarCard />}
           {on("integrations") && <IntegrationsCard />}
+          {on("calendar") && <CalendarCard />}
+          <NotificationsCard />
           <ModulesCard />
           <AppearanceCard />
-          <NotificationsCard />
-          <ConnectionsCard />
-          {on("apps") && <McpAppsCard />}
-          <SystemCard />
           <Card>
             <CardHeader>
               <CardTitle>Workspace</CardTitle>
@@ -854,6 +847,15 @@ export function SettingsScreen() {
               )}
             </CardContent>
           </Card>
+          {/* For whoever runs the server or wires other AI apps in: out of the way until opened. */}
+          <details className="dash-advanced">
+            <summary className="py-2">Advanced</summary>
+            <div className="mt-3 flex flex-col gap-4">
+              <ConnectionsCard />
+              {on("apps") && <McpAppsCard />}
+              <SystemCard />
+            </div>
+          </details>
         </div>
       </div>
     </>

@@ -6,7 +6,7 @@ import { hrefOf } from "../genui/href";
 import { ArrowLeft, Bot, CalendarDays, FileText, FolderOpen, Inbox as InboxIcon, Link2, ListChecks, Pencil, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import type { LinkedRecord, Note, Task } from "@dayline/contracts";
 import {
-  Alert, Button, EmptyState, Field, Input, Kbd, MenuItem, MenuLabel, MorphPopover, SectionTitle, Separator, Textarea,
+  Alert, Button, EmptyState, Field, Input, MenuItem, MenuLabel, MorphPopover, SectionTitle, Separator, Textarea,
   buttonVariants, chipClass, cn, listCardClass,
 } from "@dayline/ui";
 import { api, ApiError } from "../lib/api";
@@ -453,7 +453,7 @@ function NoteEditor({ note, onDeleted }: { note: Note; onDeleted: () => void }) 
     <div className="flex items-center gap-3">
       <Button variant="primary" data-variant="primary" disabled={!dirty || save.isPending}
         // In the editor a click on Save keeps the caret where it was, so typing carries on in the note (QA, 2026-11-29).
-        onMouseDown={(e) => { if (mode === "rich") e.preventDefault(); }} onClick={() => saveNow(mode === "text")}>{save.isPending ? "Saving…" : "Save"}<Kbd>Ctrl S</Kbd></Button>
+        onMouseDown={(e) => { if (mode === "rich") e.preventDefault(); }} onClick={() => saveNow(mode === "text")}>{save.isPending ? "Saving…" : "Save"}</Button>
       {!dirty && body.trim() && (byAgent ? <Button variant="ghost" onClick={() => { setEditing(false); setReading(true); }}>Done</Button>
         : mode === "text" && <Button variant="ghost" onClick={() => setEditing(false)}>Done</Button>)}
       <span className="text-xs text-ink-faint" aria-live="polite">{save.isPending ? "Saving…" : dirty ? "Unsaved changes" : `Saved ${relative(note.updatedAt)}`}</span>

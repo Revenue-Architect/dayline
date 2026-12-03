@@ -3,11 +3,16 @@ import { newId } from "./ids.js";
 
 export interface WorkspaceScope { workspaceId: string; actor: string; role: "owner" | "admin" | "member" | "agent" }
 
+/** Modules a new workspace starts with off (ADR-064). */
+const OFF_AT_START = ["crm", "projects", "finance", "views", "apps"];
+
 export async function ensureWorkspace(db: Db, name: string, timezone: string): Promise<string> {
   const r = await db.query<{ id: string }>("select id from workspaces order by created_at limit 1");
   if (r.rows[0]) return r.rows[0].id;
   const id = newId("ws");
   await db.query("insert into workspaces(id,name,timezone) values ($1,$2,$3)", [id, name, timezone]);
+  // A fresh install starts with the essentials (ADR-064): the business modules wait until someone turns them on.
+  await db.query("insert into workspace_modules(workspace_id,module_id,enabled) select $1, m, false from unnest($2::text[]) m on conflict do nothing", [id, OFF_AT_START]);
   return id;
 }
 

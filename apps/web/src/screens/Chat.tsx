@@ -9,6 +9,7 @@ import { Alert, Button, EmptyState, Input, MenuItem, MenuLabel, MorphPopover, Te
 import { api, ApiError, can, type Attachment, type ChatMessage, type ChatSession, type ChatTool } from "../lib/api";
 import { AttachButton, AttachmentChips, ChatSearch, ModelPicker, useSlashMenu } from "../components/ChatTools";
 import { ChatText } from "../genui/Body";
+import { ConnectAgent } from "../components/ConnectAgent";
 import { onAsk, takePendingAsk, type Ask, type AskRecord } from "../lib/ask";
 import { relative } from "../lib/time";
 import { useSession } from "../lib/session";
@@ -238,8 +239,8 @@ export function ChatPane({ compact = false, context, contextReset = 0, sessionId
   }, [asked, rt.data, up, sessions.isSuccess, send.isPending, live?.streaming]);
 
   if (!rt.data) return <EmptyState className="m-[18px] flex-1 self-start">Checking your agent…</EmptyState>;
-  if (!rt.data.configured) return <EmptyState className="m-[18px] flex-1 self-start">No agent is connected to Dayline yet. Whoever runs this server connects one (see the setup guide); chat works as soon as it is.</EmptyState>;
-  if (!up) return <EmptyState className="m-[18px] flex-1 self-start">Your agent isn't reachable right now. Dayline reconnects by itself as soon as it's back.</EmptyState>;
+  if (!rt.data.configured) return <ConnectAgent className="m-[18px]" />;
+  if (!up) return <EmptyState className="m-[18px] flex-1 self-start">Your agent isn't reachable right now.</EmptyState>;
 
   const msgs: ChatMessage[] = history.data?.items ?? [];
   const lastAsk = [...msgs].reverse().find((x) => x.role === "user" && x.text && !x.text.startsWith(WAKE_PREFIX))?.text;
