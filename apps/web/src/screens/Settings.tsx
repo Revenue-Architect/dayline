@@ -556,15 +556,14 @@ function IntegrationsCard() {
   const search = useSearch({ from: "/settings" });
   const nav = useNavigate({ from: "/settings" });
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  // Back from Composio's page: the address only says which app was tried; success is said once Composio lists it as active.
+  const [returned, setReturned] = useState<{ slug: string; at: number } | null>(null);
   useEffect(() => {
     if (!search.integration) return;
-    const failed = !!search.status && search.status !== "success";
-    const app = search.integration.charAt(0).toUpperCase() + search.integration.slice(1);
-    setNotice(failed ? { ok: false, text: `Couldn't connect ${app}.` } : { ok: true, text: `${app} connected.` });
+    setReturned({ slug: search.integration, at: Date.now() });
     void qc.invalidateQueries({ queryKey: ["composio", ws.id] });
     void nav({ search: {}, replace: true });
-  }, [search.integration, search.status, nav, qc, ws.id]);
-
+  }, [search.integration, nav, qc, ws.id]);
   const canManage = ws.role === "owner" || ws.role === "admin";
   const status = useQuery({ queryKey: ["composio", ws.id], queryFn: () => api.composio(ws.id) });
   const [key, setKey] = useState("");
@@ -577,6 +576,13 @@ function IntegrationsCard() {
   const removeKey = useMutation({ mutationFn: () => api.removeComposioKey(ws.id), onSuccess: (r) => qc.setQueryData(["composio", ws.id], r) });
   const connect = useMutation({ mutationFn: (toolkit: string) => api.connectComposio(ws.id, toolkit), onSuccess: (r) => window.location.assign(r.redirectUrl) });
   const disconnect = useMutation({ mutationFn: (id: string) => api.disconnectComposio(ws.id, id), onSettled: () => qc.invalidateQueries({ queryKey: ["composio", ws.id] }) });
+  useEffect(() => {
+    if (!returned || !status.data || status.dataUpdatedAt < returned.at) return;
+    const app = returned.slug.charAt(0).toUpperCase() + returned.slug.slice(1);
+    const ok = status.data.accounts.some((a) => a.toolkit.toLowerCase() === returned.slug.toLowerCase() && a.status === "ACTIVE");
+    setNotice(ok ? { ok: true, text: `${app} connected.` } : { ok: false, text: `${app} isn't connected. Try Connect again.` });
+    setReturned(null);
+  }, [returned, status.data, status.dataUpdatedAt]);
   const accounts = status.data?.accounts ?? [];
   const connected = new Set(accounts.filter((a) => a.status === "ACTIVE").map((a) => a.toolkit.toLowerCase()));
   const names = new Map((toolkits.data?.toolkits ?? []).map((t) => [t.slug.toLowerCase(), t.name]));
@@ -611,7 +617,7 @@ function IntegrationsCard() {
               <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Connected apps">
                 {accounts.map((a) => (
                   <li key={a.id} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="min-w-0 flex-1 truncate"><span className="font-semibold">{appName(a.toolkit)}</span>{a.alias ? <span className="text-ink-muted"> · {a.alias}</span> : null}</span>
+                    <span className="min-w-0 flex-1 truncate"><span className="font-semibold">{appName(a.toolkit)}</span>{a.alias ? <span className="text-ink-muted"> · {a.alias}</span> : <span className="font-mono text-xs text-ink-muted"> · {a.id}</span>}</span>
                     {a.status === "ACTIVE" ? <StatusPill role="ok">Connected</StatusPill>
                       : canManage ? <Button size="sm" variant="primary" disabled={connect.isPending} onClick={() => connect.mutate(a.toolkit)}>Reconnect</Button>
                       : <StatusPill role="warn">Needs reconnecting</StatusPill>}

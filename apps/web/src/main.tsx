@@ -241,12 +241,11 @@ const routes = [
     getParentRoute: () => root,
     path: "/settings",
     component: SettingsScreen,
-    validateSearch: (s: Record<string, unknown>): { calendar?: "connected" | "error"; reason?: string; integration?: string; status?: string } => ({
+    validateSearch: (s: Record<string, unknown>): { calendar?: "connected" | "error"; reason?: string; integration?: string } => ({
       calendar: s.calendar === "connected" || s.calendar === "error" ? s.calendar : undefined,
       reason: typeof s.reason === "string" && s.reason.trim() ? s.reason : undefined,
-      // Composio's hosted connect page sends the person back with the toolkit we named and its own status (ADR-063).
+      // Composio's hosted connect page sends the person back with the toolkit we named (ADR-063).
       integration: typeof s.integration === "string" && /^[a-z0-9_-]{1,80}$/i.test(s.integration) ? s.integration : undefined,
-      status: typeof s.status === "string" ? s.status.slice(0, 40) : undefined,
     }),
   }),
   // Any other address goes to Today ("$" is the router's catch-all; "*" only matched a literal "*"). The Agent place

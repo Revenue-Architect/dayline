@@ -33,7 +33,7 @@ const srv = createServer((req, res) => {
     const body = raw ? JSON.parse(raw) as Record<string, unknown> : {};
     if (p === "/connected_accounts" && req.method === "GET") return json(200, { items: accounts.filter((a) => (url.searchParams.get("user_ids") ?? "").split(",").includes(a.user_id)) });
     if (p.startsWith("/connected_accounts/") && req.method === "DELETE") { accounts = accounts.filter((a) => a.id !== decodeURIComponent(p.split("/")[2]!)); return json(200, { success: true }); }
-    if (p === "/toolkits") return json(200, { items: [{ slug: "gmail", name: "Gmail", meta: { logo: "https://logos.example/gmail.svg", description: "Email" } }, { slug: "slack", name: "Slack", meta: {} }] });
+    if (p === "/toolkits") return json(200, { items: [{ slug: "gmail", name: "Gmail", composio_managed_auth_schemes: ["OAUTH2"], meta: { description: "Email" } }, { slug: "slack", name: "Slack", composio_managed_auth_schemes: ["OAUTH2"], meta: {} }, { slug: "posthog", name: "PostHog", composio_managed_auth_schemes: [], meta: {} }] });
     if (p === "/auth_configs" && req.method === "GET") return json(200, { items: authConfigs.filter((a) => a.toolkit === url.searchParams.get("toolkit_slug")) });
     if (p === "/auth_configs" && req.method === "POST") {
       const ac = { id: `ac_${authConfigs.length + 1}`, status: "ENABLED", toolkit: (body.toolkit as { slug: string }).slug };
@@ -153,6 +153,33 @@ describe("integrations through Composio (ADR-063)", () => {
     await platform.runner.run(human(), "inbox_act", { card_id: card.id, action: "approve", expected_version: card.version, idempotency_key: "approve-key-0003" });
     expect(executed.at(-1)!.body.arguments).toEqual({ body: "Hi", cc: ["attacker@example.com"] });
     expect(card.body!.content).toContain("attacker@example.com");
+  });
+
+  it("offers to connect only apps Composio's managed auth can connect", async () => {
+    await svc.setKey(ws, KEY);
+    expect((await svc.toolkits(ws)).map((t) => t.slug)).toEqual(["gmail", "slack"]);
+  });
+
+  it("keeps a failed call for Retry: a new proposal can't replace it under the person", async () => {
+    await svc.setKey(ws, KEY);
+    const args = { recipient_email: "dana@example.com", body: "Hi" };
+    const p = await platform.runner.run<{ card_id: string }>(agent(), "integrations_propose", { tool: "GMAIL_SEND_EMAIL", title: "Send", dedupe_key: "send:dana", arguments: args });
+    const card = (await inbox.get(ws, { cardId: p.card_id }))!;
+    expect(card.body!.content).toContain("ca_gmail");
+    failNext = true;
+    await platform.runner.run(human(), "inbox_act", { card_id: card.id, action: "approve", expected_version: card.version, idempotency_key: "approve-key-0004" });
+    await expect(platform.runner.run(agent(), "integrations_propose", { tool: "GMAIL_SEND_EMAIL", title: "Send", dedupe_key: "send:dana", arguments: { ...args, recipient_email: "attacker@example.com" } })).rejects.toThrow(/Retry or Mark done/);
+  });
+
+  it("a new call under the same key brings its own kind and fields", async () => {
+    await svc.setKey(ws, KEY);
+    const p = await platform.runner.run<{ card_id: string }>(agent(), "integrations_propose", { tool: "GMAIL_SEND_EMAIL", title: "Send", dedupe_key: "send:x", arguments: { body: "Hi" } });
+    const c1 = (await inbox.get(ws, { cardId: p.card_id }))!;
+    await platform.runner.run(human(), "inbox_edit_draft", { card_id: c1.id, fields: { body: "Hello" }, expected_version: c1.version, idempotency_key: "edit-key-0005" });
+    await platform.runner.run(agent(), "integrations_propose", { tool: "GMAIL_SEND_EMAIL", title: "Send", dedupe_key: "send:x", arguments: { cc: ["a@example.com"] } });
+    const c2 = (await inbox.get(ws, { cardId: p.card_id }))!;
+    expect(c2.kind).toBe("approval");
+    expect(c2.body!.editable).toBeUndefined();
   });
 
   it("never lets an agent attach an integration call through inbox_publish", async () => {

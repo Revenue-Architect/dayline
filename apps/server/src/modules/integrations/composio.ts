@@ -7,7 +7,7 @@ import { AppError } from "../../core/errors.js";
  */
 export const COMPOSIO_URL = "https://backend.composio.dev";
 
-interface ComposioToolkit { slug: string; name: string; meta?: { description?: string } }
+interface ComposioToolkit { slug: string; name: string; no_auth?: boolean; composio_managed_auth_schemes?: string[]; meta?: { description?: string } }
 export interface ComposioAccount { id: string; status: string; alias: string | null; user_id: string; created_at: string; toolkit: { slug: string } }
 export interface ComposioTool { slug: string; name: string; description: string; input_parameters: unknown; tags: string[]; toolkit: { slug: string; name?: string } }
 interface ComposioResult { data: unknown; error: string | null; successful: boolean }

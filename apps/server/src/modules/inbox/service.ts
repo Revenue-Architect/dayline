@@ -109,20 +109,27 @@ export class InboxService {
     if (live?.on_approve?.integration && !input.on_approve?.integration) {
       throw new AppError("CONFLICT_STATE", "this card holds an integration call; call integrations_propose again to change it", { card_id: live.id });
     }
+    // An integration call that failed or may have run waits for the person's Retry or Mark done on that same call:
+    // a new call can't take its place under the open Retry (Codex review, 2026-12-03).
+    const integration = !!input.on_approve?.integration;
+    if (integration && live && (live.execution_outcome === "error" || live.execution_outcome === "unknown")) {
+      throw new AppError("CONFLICT_STATE", "the last attempt of this call failed or may have run; the person must Retry or Mark done before it can change", { card_id: live.id });
+    }
     if (live) {
       const keepEdits = await this.humanEditedSinceLastPublish(tx, live);
-      const body = keepEdits && live.body?.editable && input.body
+      // A new integration call brings its own fields: a person's values carry over only into fields it still has.
+      const body = keepEdits && live.body?.editable && input.body && (!integration || input.body.editable)
         ? { ...input.body, editable: keepValues(live.body.editable, input.body.editable) }
         : (input.body ?? live.body);
       const escalate = live.state === "snoozed" && input.priority === "urgent";
       const r = await tx.query<CardRow>(
         `update cards set title=$3, summary=$4, body=$5, priority=$6, due_at=$7, expires_at=coalesce($8, expires_at),
-           actions=$9, on_approve=$10, web_links=$12, version=version+1, updated_at=now(),
+           actions=$9, on_approve=$10, web_links=$12, kind=coalesce($13::card_kind, kind), version=version+1, updated_at=now(),
            state = case when $11 then 'open'::card_state else state end,
            snoozed_until = case when $11 then null else snoozed_until end
          where workspace_id=$1 and id=$2 and state in ('open','snoozed') returning *`,
         [scope.workspaceId, live.id, input.title, input.summary ?? null, body ? JSON.stringify(body) : null, input.priority,
-          input.due_at ?? null, input.expires_at ?? null, JSON.stringify(input.actions), input.on_approve ? JSON.stringify(input.on_approve) : null, escalate, webLinks],
+          input.due_at ?? null, input.expires_at ?? null, JSON.stringify(input.actions), input.on_approve ? JSON.stringify(input.on_approve) : null, escalate, webLinks, integration ? input.kind : null],
       );
       const row = r.rows[0]!;
       await this.replaceLinks(tx, scope, row.id, input.links);

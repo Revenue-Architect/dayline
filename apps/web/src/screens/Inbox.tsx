@@ -400,7 +400,7 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
             const on = (draft[f.name] ?? f.value) === o.value;
             return (
               <label key={o.value} className={cn("flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-3 py-2 text-sm", on ? "bg-panel-sunk font-semibold" : "hover:bg-panel-sunk/60")}>
-                <input type="radio" name={`f-${card.id}-${f.name}`} value={o.value} checked={on} disabled={!open} onChange={() => setDraft({ ...draft, [f.name]: o.value })} className="accent-[var(--dl-ink)]" />
+                <input type="radio" name={`f-${card.id}-${f.name}`} value={o.value} checked={on} disabled={!open || unknown} onChange={() => setDraft({ ...draft, [f.name]: o.value })} className="accent-[var(--dl-ink)]" />
                 <span className="min-w-0 flex-1">{o.label}</span>
                 {o.detail && <span className="text-[12.5px] font-normal text-ink-muted">{o.detail}</span>}
               </label>
@@ -409,12 +409,12 @@ function CardDetail({ card, drafts, onOpenChat }: { card: Card; drafts: DraftSto
         </fieldset>
       ) : (
         <Field key={f.name} label={f.label} htmlFor={`f-${f.name}`} className="mt-4">
-          <Textarea id={`f-${f.name}`} data-draft-field className="max-h-[60vh] min-h-24 pb-3 [field-sizing:content]" value={draft[f.name] ?? ""} onChange={(e) => setDraft({ ...draft, [f.name]: e.target.value })} disabled={!open} />
+          <Textarea id={`f-${f.name}`} data-draft-field className="max-h-[60vh] min-h-24 pb-3 [field-sizing:content]" value={draft[f.name] ?? ""} onChange={(e) => setDraft({ ...draft, [f.name]: e.target.value })} disabled={!open || unknown} />
         </Field>
       ))}
       {card.onApprove && open && (
         <div className="mt-4 rounded-control bg-panel-sunk px-3.5 py-3 text-[13px]">
-          <strong className="mb-1 block text-[12.5px] font-semibold text-ink-muted">{unknown ? "What the agent was asked to do" : "What the agent will do on Approve"}</strong>{card.onApprove.instruction}
+          <strong className="mb-1 block text-[12.5px] font-semibold text-ink-muted">{card.onApprove.integration ? (unknown ? "What Dayline was asked to run" : "What Dayline runs on Approve") : unknown ? "What the agent was asked to do" : "What the agent will do on Approve"}</strong>{card.onApprove.instruction}
         </div>
       )}
       {links.some((l) => l.web) && <div className="mt-3.5 flex flex-wrap gap-x-3 gap-y-1.5">{links.filter((l) => l.web).map((l) => (

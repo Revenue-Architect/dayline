@@ -290,7 +290,8 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
   const [handled, setHandled] = useState<Record<string, string>>({});
   // A card that left "needs you" without a tap here (handled in the Inbox, by the agent, expired) is done here too.
   const live = new Set([...cards.map((c) => c.id), ...(readingAt.current?.some((c) => reading.some((r) => r.id === c.id)) ? [READING] : [])]);
-  const outcome = (c: Card) => handled[c.id] ?? (live.has(c.id) ? null : "Handled");
+  // An approved call that came back failed needs the person again, whatever was tapped here.
+  const outcome = (c: Card) => (live.has(c.id) && c.state === "open" && c.executionOutcome === "error" ? null : handled[c.id] ?? (live.has(c.id) ? null : "Handled"));
   const [at, setAt] = useState(0);
   const cur = deck[Math.min(at, deck.length - 1)];
   const remaining = deck.filter((c) => !outcome(c));
@@ -573,7 +574,8 @@ function Sheet({ card, inside, values, onValue, busy, onClose, onAct }: {
           </ul>
         )}
         {(card.kind === "report" || card.kind === "briefing") && card.writtenAt && <p className="m-0 text-[12.5px] text-ink-muted">As of {whenText(card.writtenAt, ws.timezone)}</p>}
-        {!inside && !choice && !texts.length && (card.body?.content ? <div className="tw-read"><CardBody format={card.body.format} content={card.body.content} card={card} /></div> : (
+        {/* An integration call's body lists what it sends besides the fields: it is always shown before Approve (Codex review). */}
+        {!inside && !choice && (!texts.length || card.onApprove?.integration) && (card.body?.content ? <div className="tw-read"><CardBody format={card.body.format} content={card.body.content} card={card} /></div> : (
           <>
             {card.summary && <p className="m-0 text-sm text-ink-muted">{card.summary}</p>}
             {refsOf(card, "").some((l) => hrefOf(l.ref)) && (
@@ -585,7 +587,9 @@ function Sheet({ card, inside, values, onValue, busy, onClose, onAct }: {
             )}
           </>
         ))}
-        {card.onApprove && !stuck && <p className="tw-will"><strong>On approve, your agent will</strong> {card.onApprove.instruction[0]!.toLowerCase() + card.onApprove.instruction.slice(1)}</p>}
+        {card.onApprove && !stuck && (card.onApprove.integration
+          ? <p className="tw-will"><strong>On approve,</strong> {card.onApprove.instruction}</p>
+          : <p className="tw-will"><strong>On approve, your agent will</strong> {card.onApprove.instruction[0]!.toLowerCase() + card.onApprove.instruction.slice(1)}</p>)}
         {differs(card, values) && texts.length > 0 && <p className="tw-will">Your edits are saved when you {decision ? "approve" : "mark it done"}.</p>}
       </div>
       <div className="tw-sheet-foot">

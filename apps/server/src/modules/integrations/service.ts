@@ -36,10 +36,11 @@ export class IntegrationsService {
     return (await q.query<{ id: string }>("select id from secrets where workspace_id=$1 and kind=$2 order by created_at desc limit 1", [ws, KEY_KIND])).rows[0] ?? null;
   }
 
-  private async client(ws: string): Promise<Composio> {
-    const row = await this.keyRow(this.db, ws);
+  /** `q`: the caller's transaction, when there is one, so a proposal never waits on a second pooled connection. */
+  private async client(ws: string, q: Db | Tx = this.db): Promise<Composio> {
+    const row = await this.keyRow(q, ws);
     if (!row) throw new AppError("INTEGRATION_UNAVAILABLE", "No Composio API key yet: the owner adds it in Settings → Integrations.");
-    const { api_key } = await this.secrets.get<{ api_key: string }>(this.db, ws, row.id);
+    const { api_key } = await this.secrets.get<{ api_key: string }>(q, ws, row.id);
     return new Composio(api_key, this.base);
   }
 
@@ -71,7 +72,8 @@ export class IntegrationsService {
 
   async toolkits(ws: string, search?: string): Promise<IntegrationToolkit[]> {
     const r = await (await this.client(ws)).toolkits(search?.trim() || undefined);
-    return r.items.map((t) => ({ slug: t.slug, name: t.name, description: t.meta?.description ?? null }));
+    // Only what Composio's managed auth (or no auth) can connect: Dayline never asks the owner for an app's own keys.
+    return r.items.filter((t) => t.no_auth || (t.composio_managed_auth_schemes?.length ?? 0) > 0).map((t) => ({ slug: t.slug, name: t.name, description: t.meta?.description ?? null }));
   }
 
   /** Composio's hosted page signs the person in; it sends them back to Settings. No OAuth app to register. */
@@ -121,8 +123,8 @@ export class IntegrationsService {
    * What an approval card for a tool call holds (ADR-063): its string arguments as editable fields the person can
    * change, the rest listed in the body and fixed in the call. The instruction says what Dayline will run.
    */
-  async proposal(ws: string, input: { tool: string; arguments: Record<string, unknown>; account_id?: string; title: string; summary?: string; dedupe_key?: string }) {
-    const c = await this.client(ws);
+  async proposal(q: Db | Tx, ws: string, input: { tool: string; arguments: Record<string, unknown>; account_id?: string; title: string; summary?: string; dedupe_key?: string }) {
+    const c = await this.client(ws, q);
     const { tool, account } = await this.target(ws, c, input.tool, input.account_id);
     const props = ((tool.input_parameters as { properties?: Record<string, { title?: string; type?: string }> } | null)?.properties) ?? {};
     const fields: z.input<typeof EditableField>[] = [];
@@ -134,7 +136,8 @@ export class IntegrationsService {
     }
     const app = tool.toolkit.name ?? tool.toolkit.slug;
     const integration: IntegrationCall = { provider: "composio", toolkit: tool.toolkit.slug, tool: tool.slug, tool_name: tool.name, account_id: account.id, arguments: fixed };
-    const content = `**Runs:** ${tool.name} in ${app}${account.alias ? ` (${account.alias})` : ""}.` + (Object.keys(fixed).length ? `\n\n**Also sends**\n\n${fenced(fixed)}` : "");
+    // Which account acts is said by its own id, with the person's label when it has one (two Gmail accounts look alike).
+    const content = `**Runs:** ${tool.name} in ${app}, account ${account.alias ? `“${account.alias}” ` : ""}\`${account.id}\`.` + (Object.keys(fixed).length ? `\n\n**Also sends**\n\n${fenced(fixed)}` : "");
     const key = input.dedupe_key ?? `integration:${tool.slug.toLowerCase()}:${createHash("sha256").update(canonicalJson({ account: account.id, args: input.arguments })).digest("hex").slice(0, 16)}`;
     // The card's own rules (content size, fields) apply as to any card: a call that can't be shown in full is refused.
     const body = CardBody.safeParse({ format: "markdown", content, ...(fields.length ? { editable: { fields } } : {}) });

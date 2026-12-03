@@ -38,7 +38,7 @@ export function integrationsModule(svc: () => IntegrationsService | null, inbox:
         tool: { description: "Propose a tool call that changes something in a connected app (send an email, post a message, create an issue). It becomes an approval card with these exact arguments; the person can edit text fields, and Dayline runs it once they approve. Don't run it any other way." },
         handler: async ({ tx, scope }, input) => {
           if (scope.principal?.actorType === "external_client") throw new AppError("FORBIDDEN", "secondary agents cannot propose integration calls");
-          const card = await of().proposal(scope.workspaceId, input);
+          const card = await of().proposal(tx, scope.workspaceId, input);
           const w = await inbox.publish(tx, scope, card);
           return { result: { ok: true as const, card_id: w.result.card_id, status: w.result.suppressed ? "already_decided" as const : "awaiting_approval" as const }, changes: w.changes.map((c) => ({ ...c, module: "inbox" })), afterCommit: w.afterCommit };
         },
