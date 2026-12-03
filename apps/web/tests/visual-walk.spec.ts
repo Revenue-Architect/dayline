@@ -68,6 +68,7 @@ test("walk: Settings agent, pairing form and system health", async ({ page }) =>
   await shot(page, "09-settings-pair-form");
   await page.getByRole("button", { name: "Enter the details instead" }).click();
   await shot(page, "10-settings-pair-manual");
+  await page.getByText("Advanced", { exact: true }).click();
   await page.getByText("System health", { exact: true }).scrollIntoViewIfNeeded();
   await shot(page, "11-settings-system-health");
 });
@@ -80,6 +81,7 @@ test("walk: Settings Calendar card (setup and connected)", async ({ page }) => {
   await page.goto("/settings");
   const cal = page.locator("[data-slot='card-title']").filter({ hasText: /^Calendar$/ }).locator("xpath=ancestor::*[@data-slot='card'][1]");
   await cal.scrollIntoViewIfNeeded();
+  await cal.getByRole("button", { name: "Connect Google Calendar" }).click();
   await shot(page, "12-settings-calendar-setup");
 
   await stubApi(page, [], {

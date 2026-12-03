@@ -58,7 +58,7 @@ export function AgentPanel({ tab: want, item, onTab, onItem, onClose }: {
           <SegmentedTabs label="Agent" idPrefix="agent-tab" panelId="agent-panel" value={tab} items={tabs} onChange={onTab} className="flex w-full [&>[role=tab]]:flex-1 [&>[role=tab]]:px-0" />
         </div>
       )}
-      <div className="drawer-body agent-page" id="agent-panel" role="tabpanel" aria-labelledby={`agent-tab-${tab}`}>
+      <div className="drawer-body agent-page" id="agent-panel" {...(rt.data?.configured && tabs.length > 1 ? { role: "tabpanel", "aria-labelledby": `agent-tab-${tab}` } : { role: "region", "aria-label": "Agent" })}>
         {rt.isLoading ? <Rows /> : !rt.data?.configured ? (
           <ConnectAgent />
         ) : tab === "skills" ? <Skills open={item} setOpen={onItem} /> : tab === "memory" ? <Memory open={item} setOpen={onItem} /> : tab === "activity" ? <Activity open={item} setOpen={onItem} /> : (

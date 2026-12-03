@@ -112,10 +112,11 @@ export function TodayScreen() {
   const problem = health.error || (health.data && !health.data.ok) ? "Dayline server unreachable"
     : health.data?.ok && !live && offlineLong ? "Reconnecting…"
     : runtime.data?.health?.state === "down" ? "Your agent isn't reachable" : null;
+  const isAdmin = ws.role === "owner" || ws.role === "admin";
   const taskErr = !!(tasks.error || dueQ.error || remindQ.error);
-  const loadingAny = needs.isLoading || ready.isLoading || (on("tasks") && (tasks.isLoading || dueQ.isLoading || remindQ.isLoading)) || (hasCalendar && agenda.isLoading);
+  const loadingAny = needs.isLoading || ready.isLoading || (on("tasks") && (tasks.isLoading || dueQ.isLoading || remindQ.isLoading)) || (calendarOn && integrations.isLoading) || (hasCalendar && agenda.isLoading);
   // One calm line when the day is empty, instead of an empty heading per section.
-  const quiet = !loadingAny && !deckOn && !taskErr && !needs.error && !ready.error && todayTasks.length === 0 && reminderTasks.length === 0
+  const quiet = !loadingAny && !deckOn && !problem && !taskErr && !needs.error && !ready.error && !integrations.error && todayTasks.length === 0 && reminderTasks.length === 0
     && (!isToday || (top.length === 0 && readyCards.length === 0)) && events.length === 0 && unavailable.length === 0 && !agenda.error;
   return (
     <>
@@ -228,7 +229,7 @@ export function TodayScreen() {
           {quiet && <EmptyState>{isToday ? "You're clear." : "Nothing on this day."}</EmptyState>}
           {/* Only a problem is worth a line: the server down, live updates gone a while, or the agent unreachable. */}
           <div className="flex items-center gap-2 text-[13px] text-ink-muted empty:hidden" aria-live="polite">
-            {problem && <><StatusDot state="bad" />{problem}</>}
+            {problem && <><StatusDot state="bad" />{problem === "Your agent isn't reachable" && isAdmin ? <Link to="/settings" className="text-current underline underline-offset-2">{problem}</Link> : problem}</>}
           </div>
         </div>
       </div>

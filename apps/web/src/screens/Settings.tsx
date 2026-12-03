@@ -260,8 +260,8 @@ function PairForm({ onDone }: { onDone: () => void }) {
           <Field label="Certificate SHA-256 (https only)" htmlFor="pair-fp"><Input id="pair-fp" className="font-mono" placeholder="AB:CD:…" value={fp} onChange={(e) => setFp(e.target.value)} autoComplete="off" /></Field>
         </>
       ) : (
-        <Field label="Pairing link" htmlFor="pair-link">
-          <Input id="pair-link" placeholder="From /mesh pair in Talon: https://…/pair?grant=…" value={link} onChange={(e) => setLink(e.target.value)} autoComplete="off" />
+        <Field label="Pairing link from /mesh pair" htmlFor="pair-link">
+          <Input id="pair-link" placeholder="https://…/pair?grant=…" value={link} onChange={(e) => setLink(e.target.value)} autoComplete="off" />
         </Field>
       )}
       {pair.error && <Alert variant="error">{(pair.error as Error).message}</Alert>}
@@ -270,6 +270,30 @@ function PairForm({ onDone }: { onDone: () => void }) {
         <Button type="button" variant="ghost" onClick={() => setManual((m) => !m)}>{manual ? "Use a pairing link" : "Enter the details instead"}</Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * After pairing, the other half: Talon over there needs Dayline's address and a token to post cards back. The step is
+ * right here instead of under Advanced → Agent connections.
+ */
+function PairedNext() {
+  const { ws } = useSession();
+  const qc = useQueryClient();
+  const create = useMutation({
+    mutationFn: () => api.createToken(ws.id, { label: "talon", actor_type: "runtime" }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["tokens", ws.id] }),
+  });
+  return (
+    <div className="flex flex-col gap-3">
+      {create.data ? (
+        <>
+          <CopyRow label="MCP URL for Talon" value={create.data.mcp_url} />
+          <CopyRow label="Authorization header" value={`Bearer ${create.data.token}`} secret />
+        </>
+      ) : <div><Button variant="primary" disabled={create.isPending} onClick={() => create.mutate()}>{create.isPending ? "Creating…" : "Let Talon post to your Inbox"}</Button></div>}
+      {create.error && <Alert variant="error">{(create.error as Error).message}</Alert>}
+    </div>
   );
 }
 
@@ -322,7 +346,7 @@ function AgentCard() {
             <StartsOnItsOwn />
           </>
         )}
-        {paired && <Alert>Paired. So your agent can reach Dayline from that machine, create a token for "My agent" under Agent connections and add it to Talon there.</Alert>}
+        {paired && <PairedNext />}
         {(test.error || local.error) && <Alert variant="error">{((test.error ?? local.error) as Error).message}</Alert>}
         {pairing || (r && !r.configured && !r.canConnectLocal) ? <PairForm onDone={() => { setPairing(false); setPaired(true); }} /> : null}
         <div className="flex flex-wrap gap-2">
@@ -443,6 +467,7 @@ function CalendarCard() {
 
   const integrations = useQuery({ queryKey: ["integrations", ws.id], queryFn: () => api.integrations(ws.id) });
   const [editingClient, setEditingClient] = useState(false);
+  const [setting, setSetting] = useState(false);
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const canManage = ws.role === "owner" || ws.role === "admin";
@@ -483,15 +508,17 @@ function CalendarCard() {
         ) : !client ? (
           <p className="m-0 text-sm text-ink-muted">Checking…</p>
         ) : showForm ? (
-          canManage ? (
+          canManage ? !client.configured && !setting ? (
+            <div><Button variant="primary" onClick={() => setSetting(true)}>Connect Google Calendar</Button></div>
+          ) : (
             <>
-              <CopyRow label="Redirect URI for the client" value={client.redirectUri} />
+              <CopyRow label="Authorized redirect URI" value={client.redirectUri} />
               <form
                 className="flex flex-col gap-3"
                 aria-label="Google Cloud OAuth client"
                 onSubmit={(e) => { e.preventDefault(); if (canSave) saveClient.mutate(); }}
               >
-                <Field label="Client ID" htmlFor="gcal-client-id" hint={<a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" className="underline underline-offset-2">Create a client in Google Cloud</a>}>
+                <Field label="Client ID" htmlFor="gcal-client-id" hint={<a href="https://github.com/Revenue-Architect/dayline/blob/main/docs/ops/google-calendar.md" target="_blank" rel="noreferrer" className="underline underline-offset-2">How to create the client</a>}>
                   <Input id="gcal-client-id" placeholder="….apps.googleusercontent.com" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" />
                 </Field>
                 <Field label="Client secret" htmlFor="gcal-client-secret">
@@ -562,6 +589,7 @@ function IntegrationsCard() {
   const canManage = ws.role === "owner" || ws.role === "admin";
   const status = useQuery({ queryKey: ["composio", ws.id], queryFn: () => api.composio(ws.id) });
   const [key, setKey] = useState("");
+  const [adding, setAdding] = useState(false);
   const [q, setQ] = useState("");
   const [term, setTerm] = useState("");
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 250); return () => clearTimeout(t); }, [q]);
@@ -596,10 +624,12 @@ function IntegrationsCard() {
         {!status.data ? (
           <p className="m-0 text-sm text-ink-muted">Checking…</p>
         ) : !configured ? (
-          canManage ? (
+          canManage ? !adding ? (
+            <div><Button variant="primary" onClick={() => setAdding(true)}>Connect apps</Button></div>
+          ) : (
             <form className="flex flex-col gap-3" aria-label="Composio API key" onSubmit={(e) => { e.preventDefault(); if (key.trim()) saveKey.mutate(); }}>
               <Field label="Composio API key" htmlFor="composio-key" hint={<a href="https://platform.composio.dev" target="_blank" rel="noreferrer" className="underline underline-offset-2">Get a key from Composio</a>}>
-                <Input id="composio-key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
+                <Input id="composio-key" type="password" autoComplete="off" autoFocus value={key} onChange={(e) => setKey(e.target.value)} />
               </Field>
               <div><Button type="submit" variant="primary" disabled={!key.trim() || saveKey.isPending}>{saveKey.isPending ? "Checking…" : "Save key"}</Button></div>
             </form>

@@ -738,7 +738,7 @@ test.describe("desktop", () => {
   await agent.getByRole("button", { name: "Pair a Talon elsewhere" }).click();
   await agent.getByLabel("Pairing link").fill("https://laptop.example.ts.net:19880/pair?grant=abc");
   await agent.getByRole("button", { name: "Pair", exact: true }).click();
-  await expect(agent).toContainText("Paired. So your agent can reach Dayline");
+  await expect(agent.getByRole("button", { name: "Let Talon post to your Inbox" })).toBeVisible();
   expect(calls.filter((c) => c.path.endsWith("/runtime/connect")).map((c) => c.body)).toEqual([{ mode: "pair", link: "https://laptop.example.ts.net:19880/pair?grant=abc" }]);
   });
 
@@ -1001,8 +1001,9 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
     await page.goto("/settings");
     const cal = page.locator("[data-slot='card-title']").filter({ hasText: /^Calendar$/ }).locator("xpath=ancestor::*[@data-slot='card'][1]");
     await expect(cal).toBeVisible();
+    await cal.getByRole("button", { name: "Connect Google Calendar" }).click(); // the form waits until asked for
     await expect(cal).toContainText("http://127.0.0.1:5173/api/oauth/google/callback");
-    await expect(cal.getByRole("button", { name: "Copy redirect uri" })).toBeVisible();
+    await expect(cal.getByRole("button", { name: "Copy authorized redirect uri" })).toBeVisible();
     await expect(cal.getByLabel("Client secret")).toHaveAttribute("type", "password");
 
     await cal.getByLabel("Client ID").fill("1234567890.apps.googleusercontent.com");

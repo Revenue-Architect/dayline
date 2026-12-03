@@ -94,7 +94,7 @@ function factsOf(card: Card, tz: string): { icon: ReactNode; text: string }[] {
     if (card.dueAt) out.push({ icon: <Clock size={13} aria-hidden />, text: `${Date.parse(card.dueAt) < Date.now() ? "Started" : "Starts"} ${fmtDay(card.dueAt, tz, { weekday: "short" })} ${clock(card.dueAt, tz)}` });
   }
   const to = card.body?.editable?.recipients ?? [];
-  if (to.length) out.push({ icon: <Users size={13} aria-hidden />, text: to.length === 1 ? `To ${to[0]}` : `${to.length} people` });
+  if (to.length) out.push({ icon: <Users size={13} aria-hidden />, text: to.length <= 3 ? `To ${to.join(", ")}` : `To ${to.slice(0, 2).join(", ")} and ${to.length - 2} more` });
   if (s === "letter") {
     const f = textFieldsOf(card)[0];
     const words = f ? f.value.trim().split(/\s+/).filter(Boolean).length : 0;
@@ -253,7 +253,7 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
         })}
       </Indicator.Root>
 
-      <div id="tw-stage" className="tw-caption" role="tabpanel" aria-labelledby={allDone ? "tw-title" : `tw-step-${cur.id}`} onPointerDown={(e) => { swipe.current = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY }; }}
+      <div id="tw-stage" className="tw-caption" role={allDone ? undefined : "tabpanel"} aria-labelledby={allDone ? undefined : `tw-step-${cur.id}`} onPointerDown={(e) => { swipe.current = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY }; }}
         onPointerUp={(e) => { const s = swipe.current; swipe.current = null; if (!s) return; const dx = e.clientX - s.x; if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - s.y)) go(at + (dx < 0 ? 1 : -1)); }}>
         <span className="sr-only" role="status">{announce}</span>
         {allDone ? (
@@ -383,6 +383,13 @@ function Sheet({ card, inside, values, onValue, busy, onClose, onAct }: {
             <ChoiceField field={c} picked={values[c.name] ?? c.value} first={k === 0} onPick={(v) => onValue(c.name, v)} />
           </div>
         ))}
+        {choice && shapeOf(card) === "clash" && (
+          <ul className="tw-rows">
+            {refsOf(card, "calendar:event:").flatMap((l) => { const href = hrefOf(l.ref); return href ? [{ l, href }] : []; }).map(({ l, href }) => (
+              <li key={l.ref}><a href={href} className="tw-row" onClick={(e) => { e.preventDefault(); router.history.push(href); }}><span className="tw-row-icon"><CalendarDays size={15} aria-hidden /></span><span className="min-w-0"><b>{(l.meta?.title as string | undefined) ?? l.ref}</b></span></a></li>
+            ))}
+          </ul>
+        )}
         {texts.map((f) => (
           <label key={f.name} className="tw-field">
             <span>{f.label}</span>
