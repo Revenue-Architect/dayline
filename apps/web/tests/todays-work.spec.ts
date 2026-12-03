@@ -1,5 +1,5 @@
 // Today's work (docs/plans/2026-11-30-todays-work-deck-brainstorm.md): the cards that need you, one at a time, each
-// shown by its own words and facts, one action that grows into a sheet over a blurred page, then the next, then "All done".
+// drawn from its own facts, one action that grows into a sheet over a blurred page, then the next, then "All done".
 import { expect, test, type Page } from "@playwright/test";
 import type { Card } from "@dayline/contracts";
 import { card, stubApi, type Call } from "./stub-api";
@@ -35,11 +35,11 @@ test("one decision at a time: pick a time in the sheet, the page blurs behind it
   await page.goto("/");
   const tw = page.locator("section.tw");
   await expect(tw.getByRole("heading", { name: "Today's work" })).toBeVisible();
-  await expect(tw.locator(".tw-cap-title")).toHaveText("Pick a time with Maya");
+  await expect(tw.getByText("Start with a time to pick")).toBeVisible();
   await expect(tw.getByText("1 of 4", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Needs you" })).toHaveCount(0); // the list is behind "See all as a list"
-  await tw.getByRole("button", { name: "Pick a time" }).click();
-  const sheet = page.getByRole("dialog", { name: "Pick a time" });
+  await tw.getByRole("button", { name: "Pick a time with Maya" }).click();
+  const sheet = page.getByRole("dialog", { name: "Pick a time with Maya" });
   await expect(sheet).toBeVisible();
   await expect.poll(() => tw.locator(".tw-head").evaluate((e) => getComputedStyle(e).filter)).toContain("blur");
   expect(await page.locator("#main-nav").evaluate((e) => getComputedStyle(e).filter)).toBe("none");
@@ -52,20 +52,20 @@ test("one decision at a time: pick a time in the sheet, the page blurs behind it
   await expect.poll(() => tw.locator(".tw-head").evaluate((e) => getComputedStyle(e).filter)).toBe("none");
 });
 
-test("the clash is a step, a draft can be edited before sending, and the reading folder settles every card in it", async ({ page }) => {
+test("the clash is drawn from the two events, a draft can be edited before sending, and the reading folder settles every card in it", async ({ page }) => {
   const calls = await deck(page);
   await page.goto("/");
   const tw = page.locator("section.tw");
   await tw.getByRole("tab", { name: /Thursday has a clash/ }).click();
-  await expect(tw.locator(".tw-cap-title")).toHaveText("Thursday has a clash");
+  await expect(tw.locator(".tw-slot-wrap.is-current .tw-ev")).toHaveCount(2);
   await page.keyboard.press("ArrowRight");
-  await expect(tw.locator(".tw-cap-title")).toHaveText("Reply to Priya about the quote");
+  await expect(tw.getByText("Then a draft to send")).toBeVisible();
   await tw.getByRole("button", { name: "Review the draft" }).click();
   const sheet = page.getByRole("dialog", { name: "Review the draft" });
   await sheet.getByRole("textbox").fill("Hi Priya, it's $4,200.");
   await sheet.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(() => acts(calls)).toEqual([["inbox_edit_draft", "c3", { body: "Hi Priya, it's $4,200." }], ["inbox_act", "c3", "approve"]]);
-  await expect(tw.locator(".tw-cap-title")).toHaveText("2 things to read");
+  await expect(tw.getByText("Last, 2 things to read")).toBeVisible();
   await tw.getByRole("button", { name: "Read it" }).click();
   const read = page.getByRole("dialog", { name: "Read it" });
   await expect(read.getByRole("link", { name: /Acme prep/ })).toBeVisible();
@@ -105,24 +105,10 @@ test("the last one done shows the end and when the agent looks again; the list i
   await expect(tw.getByText("Nothing else needs you")).toBeVisible();
   await expect(tw.getByText("Your agent checks in when you ask.")).toBeVisible();
   await tw.getByRole("button", { name: "See all as a list" }).click();
-  await expect(page.locator("section.tw")).toHaveCount(0);
-  await expect(page.getByText("You're clear.")).toBeVisible();
-  await page.reload();
-  await expect(page.getByText("You're clear.")).toBeVisible();
-  await expect(page.locator("section.tw")).toHaveCount(0);
-});
-
-test("the list is one tap away, remembered, and One at a time brings the deck back", async ({ page }) => {
-  await stubApi(page, [{ ...CARDS[2]! }], { agent: true });
-  await page.goto("/");
-  await page.locator("section.tw").getByRole("button", { name: "See all as a list" }).click();
   await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Reply to Priya/ })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
   await expect(page.locator("section.tw")).toHaveCount(0);
-  await page.getByRole("button", { name: "One at a time" }).click();
-  await expect(page.locator("section.tw")).toBeVisible();
 });
 
 test("the Inbox shows a pick-one field as its options, and approving sends the pick (Fable QA: it was a text box)", async ({ page }) => {
@@ -184,8 +170,8 @@ test("a day plan shows a choice for each task, and approving sends every pick", 
       { name: "t2", label: "Call the printer", type: "choice", value: "3:00 PM", options: opts("3:00 PM", "4:00 PM") }] } },
     onApprove: { session: "new", instruction: "Plan the tasks at the picked times.", payload_fields: ["t1", "t2"] } })], { agent: true });
   await page.goto("/");
-  await page.locator("section.tw").getByRole("button", { name: "Choose" }).click();
-  const sheet = page.getByRole("dialog", { name: "Choose" });
+  await page.locator("section.tw").getByRole("button", { name: "Plan your afternoon" }).click();
+  const sheet = page.getByRole("dialog", { name: "Plan your afternoon" });
   await expect(sheet.getByRole("radiogroup")).toHaveCount(2);
   await sheet.getByRole("radiogroup", { name: "Call the printer" }).getByRole("radio", { name: "4:00 PM" }).click();
   await sheet.getByRole("button", { name: "Plan it" }).click();

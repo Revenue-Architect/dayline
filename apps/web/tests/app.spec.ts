@@ -308,6 +308,17 @@ test("Today shows a row of numbers that need a look only when there are some, ea
   await expect(page.getByRole("region", { name: "Needs a look" })).toHaveCount(0);
 });
 
+test("the date jump beside the week opens another day, and Back to today returns", async ({ page }) => {
+  await stubApi(page, []);
+  await page.goto("/");
+  const week = page.getByRole("navigation", { name: "Choose a day" });
+  await expect(week.getByRole("button", { name: "Back to today" })).toHaveCount(0);
+  await week.getByLabel("Go to date").fill("2031-03-12"); // a Wednesday
+  await expect(page.getByRole("heading", { name: "Wednesday", level: 1 })).toBeVisible();
+  await week.getByRole("button", { name: "Back to today" }).click();
+  await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
+});
+
 test("OpenUI's own components render: charts, a form whose button runs a Dayline operation, remote images held back, and a Query never writes", async ({ page }) => {
   const program = [
     "root = Stack([h, line, pie, form, img, bad])",
@@ -776,7 +787,7 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
     const nav = page.getByRole("navigation", { name: "Main" });
     await expect(nav.getByRole("link", { name: "Tasks" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Notes" })).toHaveCount(0);
-    await expect(page.getByText("You're clear.")).toBeVisible(); // an empty day is one line, not a heading per section
+    await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible(); // Today's Tasks section
   });
 
   test("A on an unknown outcome asks for the check and retries, never approves again", async ({ page }) => {
@@ -1180,7 +1191,7 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
     await expect(agenda).not.toContainText("Nothing on your calendar today.");
   });
 
-  test("Today shows no empty Agenda when connected with no events, and Calendar hides everywhere when module is off", async ({ page }) => {
+  test("Today Agenda shows calm empty line when connected with no events, and hides everywhere when module is off", async ({ page }) => {
     await stubApi(page, [], {
       calendar: {
         client: { configured: true, clientId: "1234567890.apps.googleusercontent.com" },
@@ -1190,9 +1201,7 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
       },
     });
     await page.goto("/");
-    // Nothing on: no Agenda heading, one calm line for the day.
-    await expect(page.getByText("You're clear.")).toBeVisible();
-    await expect(page.locator("section[aria-labelledby='agenda']")).toHaveCount(0);
+    await expect(page.locator("section[aria-labelledby='agenda']")).toContainText("Nothing on your calendar today.");
 
     // Module off: neither Settings Calendar card nor Today Agenda appears.
     const calls = await stubApi(page, [], {
@@ -1208,7 +1217,7 @@ test("works on a plain http page, where randomUUID and the Clipboard API don't e
     await expect(page.locator("[data-slot='card-title']").filter({ hasText: /^Calendar$/ })).toHaveCount(0);
 
     await page.goto("/");
-    await expect(page.getByText("You're clear.")).toBeVisible();
+    await expect(page.getByText("Nothing waiting on you today.")).toBeVisible();
     await expect(page.locator("section[aria-labelledby='agenda']")).toHaveCount(0);
     expect(calls.some((c) => c.path.endsWith("/ops/calendar_list_events"))).toBe(false);
   });

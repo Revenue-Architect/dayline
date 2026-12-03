@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { EventProgress, useNow } from "../components/EventProgress";
 import { Link, Navigate, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import type { CalendarListResult, Card, Task } from "@dayline/contracts";
 import { Alert, Badge, EmptyState, SectionTitle, StatusDot, listCardClass } from "@dayline/ui";
 import { useModules } from "../lib/modules";
@@ -16,9 +16,9 @@ import { NewMenu } from "../components/NewMenu";
 import { TodayStats } from "../components/TodayStats";
 import { ViewBody, useViews } from "../components/ViewBody";
 import { TodaysWork } from "../components/TodaysWork";
-import { ConnectAgent } from "../components/ConnectAgent";
 import { PREF, readPref, writePref } from "../lib/prefs";
 import { useReadyNew } from "../lib/agent-run";
+import { ConnectAgent } from "../components/ConnectAgent";
 
 export function TodayScreen() {
   const { ws, live } = useSession();
@@ -113,11 +113,6 @@ export function TodayScreen() {
     : health.data?.ok && !live && offlineLong ? "Reconnecting…"
     : runtime.data?.health?.state === "down" ? "Your agent isn't reachable" : null;
   const isAdmin = ws.role === "owner" || ws.role === "admin";
-  const taskErr = !!(tasks.error || dueQ.error || remindQ.error);
-  const loadingAny = needs.isLoading || ready.isLoading || (on("tasks") && (tasks.isLoading || dueQ.isLoading || remindQ.isLoading)) || (calendarOn && integrations.isLoading) || (hasCalendar && agenda.isLoading);
-  // One calm line when the day is empty, instead of an empty heading per section.
-  const quiet = !loadingAny && !deckOn && !problem && !taskErr && !needs.error && !ready.error && !integrations.error && todayTasks.length === 0 && reminderTasks.length === 0
-    && (!isToday || (top.length === 0 && readyCards.length === 0)) && events.length === 0 && unavailable.length === 0 && !agenda.error;
   return (
     <>
       <header className="page-head">
@@ -128,10 +123,10 @@ export function TodayScreen() {
         <div className="flex flex-col gap-[22px]">
           <WeekStrip day={day} today={today} tz={ws.timezone} onPick={goDay} hasCalendar={hasCalendar} />
           {isToday && <ConnectAgent />}
-          {isToday && <DaySummary meetings={hasCalendar ? events.filter((e) => !e.allDay && Date.parse(e.end) > Date.now()).length : null} ready={!needs.isLoading} overdue={dated.filter((t) => isOverdue(t.dueAt!, !!t.dueAllDay, ws.timezone)).length} fresh={fresh} />}
+          {isToday && <DaySummary meetings={hasCalendar ? events.filter((e) => !e.allDay && Date.parse(e.end) > Date.now()).length : null} decisions={needs.data?.cards.length ?? null} overdue={dated.filter((t) => isOverdue(t.dueAt!, !!t.dueAllDay, ws.timezone)).length} fresh={fresh} />}
           {deckOn && <TodaysWork cards={needCards} reading={readyAll} onList={() => showList(true)} hasAgenda={hasCalendar && events.length > 0} />}
           {isToday && <TodayStats />}
-          {hasCalendar && (events.length > 0 || unavailable.length > 0 || !!agenda.error) && (
+          {hasCalendar && (
             <section aria-labelledby="agenda">
               <SectionTitle id="agenda">Agenda</SectionTitle>
               {agenda.error && <Alert variant="error" className="mb-2">Couldn't load your agenda. It will try again.</Alert>}
@@ -148,7 +143,9 @@ export function TodayScreen() {
                   ))}
                 </div>
               )}
-              {agenda.isLoading || events.length === 0 ? null : (
+              {agenda.isLoading ? null : events.length === 0 ? (
+                unavailable.length === 0 && !agenda.error ? <EmptyState>Nothing on your calendar {isToday ? "today" : "this day"}.</EmptyState> : null
+              ) : (
                 <div className="flex flex-col">
                   {events.map((ev) => {
                     const linked = cardsByEventRef.get(ev.ref) ?? [];
@@ -184,14 +181,14 @@ export function TodayScreen() {
             </section>
           )}
           {isToday && on("views") && <PinnedViews />}
-          {isToday && asList && top.length === 0 && readyAll.length > 0 && <button type="button" className="tw-link self-end" onClick={() => showList(false)}>One at a time</button>}
-          {isToday && !deckOn && (top.length > 0 || !!needs.error) && <section aria-labelledby="needs">
+          {/* Empty, it says nothing the day's line above hasn't: it stays only for someone who chose the list. */}
+          {isToday && !deckOn && (asList || needs.isLoading || !!needs.error || top.length > 0) && <section aria-labelledby="needs">
             <div className="flex items-baseline justify-between gap-3">
               <SectionTitle id="needs">Needs you</SectionTitle>
               {asList && (needCards.length > 0 || readyAll.length > 0) && <button type="button" className="tw-link" onClick={() => showList(false)}>One at a time</button>}
             </div>
             {needs.error && <Alert variant="error">Couldn't load the Inbox. It will try again.</Alert>}
-            {top.length > 0 && (
+            {needs.isLoading ? null : top.length === 0 ? <EmptyState>You're clear.</EmptyState> : (
               <div className="flex flex-col gap-2">
                 {top.map((c) => (
                   <Link key={c.id} to="/inbox" search={{ view: "needs_me", card: c.id }} className={listCardClass()}>
@@ -207,11 +204,11 @@ export function TodayScreen() {
               <div className="flex flex-col gap-2">{reminderTasks.map((t) => <TaskRow key={t.id} task={t} />)}</div>
             </section>
           )}
-          {on("tasks") && (todayTasks.length > 0 || taskErr) && (
+          {on("tasks") && (
             <section aria-labelledby="today-tasks">
               <SectionTitle id="today-tasks">Tasks</SectionTitle>
-              {taskErr && <Alert variant="error">Couldn't load tasks. They will try again.</Alert>}
-              {todayTasks.length > 0 && <div className="flex flex-col gap-2">{todayTasks.map((t) => <TaskRow key={t.id} task={t} />)}</div>}
+              {(tasks.error || dueQ.error || remindQ.error) && <Alert variant="error">Couldn't load tasks. They will try again.</Alert>}
+              {tasks.isLoading || dueQ.isLoading || remindQ.isLoading ? null : todayTasks.length === 0 && !(tasks.error || dueQ.error || remindQ.error) ? <EmptyState>Nothing due {isToday ? "today" : "this day"}.</EmptyState> : <div className="flex flex-col gap-2">{todayTasks.map((t) => <TaskRow key={t.id} task={t} />)}</div>}
             </section>
           )}
           {isToday && !deckOn && readyCards.length > 0 && (
@@ -226,7 +223,6 @@ export function TodayScreen() {
               </div>
             </section>
           )}
-          {quiet && <EmptyState>{isToday ? "You're clear." : "Nothing on this day."}</EmptyState>}
           {/* Only a problem is worth a line: the server down, live updates gone a while, or the agent unreachable. */}
           <div className="flex items-center gap-2 text-[13px] text-ink-muted empty:hidden" aria-live="polite">
             {problem && <><StatusDot state="bad" />{problem === "Your agent isn't reachable" && isAdmin ? <Link to="/settings" className="text-current underline underline-offset-2">{problem}</Link> : problem}</>}
@@ -238,24 +234,25 @@ export function TodayScreen() {
 }
 
 /**
- * The day in one line, with tinted counts (meetings left, overdue tasks, new results), so the page
+ * The day in one line, with tinted counts (meetings left, decisions waiting, overdue tasks), so the page
  * answers "what's on" before any scanning. Only counts that are known and non-zero are named.
  */
-function DaySummary({ meetings, ready, overdue, fresh }: { meetings: number | null; ready: boolean; overdue: number; fresh: number }) {
+function DaySummary({ meetings, decisions, overdue, fresh }: { meetings: number | null; decisions: number | null; overdue: number; fresh: number }) {
   const chip = (n: number, one: string, many: string, tone: string) => (
     <span className={"inline-flex items-center rounded-full py-px text-[13px] font-semibold tabular-nums " + tone}>{n} {n === 1 ? one : many}</span>
   );
   // The neutral count is plain bold text: a fill the same as the box only showed as a stray gap before its comma.
   const parts = [
     meetings ? chip(meetings, "meeting left", "meetings left", "text-ink") : null,
+    decisions ? chip(decisions, "decision waiting", "decisions waiting", "px-2 bg-brand-wash text-brand-strong") : null,
     overdue ? chip(overdue, "overdue task", "overdue tasks", "px-2 bg-warn-wash text-warn") : null,
     // Results that came since this device last looked at Ready (ADR-060).
     fresh ? <Link to="/inbox" search={{ view: "ready", card: undefined }} className="rounded-full no-underline hover:underline">{chip(fresh, "new from your agent", "new from your agent", "px-2 bg-ok-wash text-ok-ink")}</Link> : null,
   ].filter(Boolean);
-  if (!ready || parts.length === 0) return null;
+  if (decisions === null) return null;
   return (
     <p className="m-0 rounded-[14px] bg-panel-sunk/60 px-3 py-2.5 text-[14px] leading-7 text-ink-muted" aria-live="polite">
-      {parts.map((p, i) => <span key={i}>{i > 0 && (i === parts.length - 1 ? " and " : ", ")}{p}</span>)}
+      {parts.length === 0 ? "Nothing waiting on you today." : <>Today: {parts.map((p, i) => <span key={i}>{i > 0 && (i === parts.length - 1 ? " and " : ", ")}{p}</span>)}</>}
     </p>
   );
 }
@@ -311,6 +308,7 @@ function WeekStrip({ day, today, tz, onPick, hasCalendar }: { day: string; today
     for (const d of days) if (d >= first && d <= last) busy.add(d);
   }
   for (const t of weekTasks.data?.tasks ?? []) if (t.dueAt && Date.parse(t.dueAt) < Date.parse(to)) busy.add(dateOf(t.dueAt));
+  const jump = useRef<HTMLInputElement>(null);
   const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, { ...o, timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`));
   return (
     <nav aria-label="Choose a day" className="flex flex-col gap-2">
@@ -330,8 +328,14 @@ function WeekStrip({ day, today, tz, onPick, hasCalendar }: { day: string; today
           })}
         </div>
         <button type="button" aria-label="Next week" onClick={() => onPick(addDays(day, 7))} className="week-nav dl-hit"><ChevronRight size={16} aria-hidden /></button>
+        <label className="week-nav week-jump dl-hit" title="Go to date">
+          <CalendarDays size={16} aria-hidden />
+          <span className="sr-only">Go to date</span>
+          <input ref={jump} type="date" value={day} onClick={() => { try { jump.current?.showPicker(); } catch { /* the field opens its own picker */ } }}
+            onChange={(e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onPick(e.target.value); }} />
+        </label>
       </div>
-      {day !== today && <div className="flex items-center gap-2"><button type="button" onClick={() => onPick(today)} className="week-today">Today</button></div>}
+      {day !== today && <button type="button" onClick={() => onPick(today)} className="week-today">Back to today</button>}
     </nav>
   );
 }

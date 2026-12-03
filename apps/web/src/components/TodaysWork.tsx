@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { AlarmClock, CalendarDays, CalendarX2, Check, Clock, Files, PenLine, Receipt, Users, X } from "lucide-react";
-import type { Card } from "@dayline/contracts";
+import { AlarmClock, CalendarDays, CalendarX2, Check, Clock, Files, Mail, PenLine, Receipt, Users, X } from "lucide-react";
+import type { Card, ChoiceOption } from "@dayline/contracts";
 import { Alert, Button, Indicator, Textarea, cn, toast, useMorphCard } from "@dayline/ui";
 import { api, type AgentStatus } from "../lib/api";
 import { useSession } from "../lib/session";
-import { relative, inHours, whenText } from "../lib/time";
+import { dateText, relative, inHours, whenText } from "../lib/time";
+import { money } from "./Widgets";
 import { differs, fieldValues, isDecision, keepPicks, uncertain, submit, type Act, type Values } from "../lib/card-actions";
 import { draftForAgent } from "../lib/ask";
 import { CardIcon, kindLabel } from "./CardIcon";
@@ -52,16 +53,34 @@ function shapeOf(c: Card): Shape {
   return "tile";
 }
 
-/** The step's name in the strip. */
-const STEP: Record<Shape, string> = { slots: "Time", choice: "Choice", clash: "Clash", letter: "Draft", invoice: "Invoice", folder: "Read", tile: "" };
+/** The step's name in the strip, and the noun the header sentence uses. */
+const STEP: Record<Shape, { chip: string; noun: (c: Card) => string }> = {
+  slots: { chip: "Time", noun: () => "a time to pick" },
+  choice: { chip: "Choice", noun: () => "a choice to make" },
+  clash: { chip: "Clash", noun: (c) => c.title },
+  letter: { chip: "Draft", noun: () => "a draft to send" },
+  invoice: { chip: "Invoice", noun: () => "an invoice" },
+  folder: { chip: "Read", noun: (c) => (c.links.length > 1 ? `${c.links.length} things to read` : "something to read") },
+  tile: { chip: "", noun: (c) => ({ approval: "an approval", followup: "a follow-up", commitment: "a commitment", alert: c.title, briefing: "something to read", report: "something to read", draft: "a draft" } as Record<Card["kind"], string>)[c.kind] },
+};
+/** A sentence that is already one (a clash, an alert's title) is not prefixed. */
+const sentenceLike = (s: Shape, c: Card) => s === "clash" || (s === "tile" && c.kind === "alert");
+
+function headerLine(c: Card, i: number, n: number) {
+  const s = shapeOf(c);
+  const noun = STEP[s].noun(c);
+  // "Thursday has a clash" is already a sentence, as in the reference: no "Then", and a name keeps its capital.
+  if (sentenceLike(s, c)) return noun;
+  const overdue = c.dueAt && Date.parse(c.dueAt) < Date.now() ? ", overdue" : "";
+  return `${i === 0 ? "Start with" : i === n - 1 && n > 1 ? "Last," : "Then"} ${noun}${overdue}`;
+}
 
 /** The one button's words: what tapping it leads to. */
 function actionLabel(c: Card) {
   const s = shapeOf(c);
   if (uncertain(c)) return "Check it in the Inbox";
   if (c.state === "executing") return "Your agent is on it";
-  if (s === "slots") return "Pick a time";
-  if (s === "choice") return "Choose";
+  if (s === "slots" || s === "choice") return c.title;
   if (s === "clash") return choiceOf(c) ? "Fix the clash" : "See the clash";
   if (s === "letter") return "Review the draft";
   if (s === "invoice") return "Review the invoice";
@@ -80,8 +99,139 @@ function SwapText({ text, className }: { text: string; className?: string }) {
   return <span key={text} className={cn("tw-swap", className)}>{text}</span>;
 }
 
+// ------------------------------------------------------------------------------------------------ objects
+
 const fmtDay = (iso: string, tz: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, { ...o, timeZone: tz }).format(new Date(iso));
 const clock = (iso: string, tz: string) => fmtDay(iso, tz, { hour: "numeric", minute: "2-digit" });
+
+/** A desk calendar with up to three slots; the picked one fills ink. */
+function SlotsObject({ options, picked, tz }: { options: ChoiceOption[]; picked: string; tz: string }) {
+  const shown = options.filter((o) => o.at).slice(0, 3);
+  return (
+    <div className="tw-obj tw-desk" aria-hidden>
+      <span className="tw-rings"><i /><i /></span>
+      <div className="tw-desk-head"><span>{fmtDay(shown[0]!.at!, tz, { month: "short" })}</span><span>{options[0]?.detail ?? `${options.length} times`}</span></div>
+      <div className="tw-desk-days">
+        {shown.map((o) => (
+          <div key={o.value} className="tw-desk-day">
+            <span className="tw-desk-wd">{fmtDay(o.at!, tz, { weekday: "short" })}</span>
+            <span className="tw-desk-num">{fmtDay(o.at!, tz, { day: "numeric" })}</span>
+            <span className={cn("tw-slot", picked === o.value && "is-picked")}>{clock(o.at!, tz)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ChoiceObject({ options, picked }: { options: ChoiceOption[]; picked: string }) {
+  return (
+    <div className="tw-obj tw-choices" aria-hidden>
+      {options.slice(0, 4).map((o) => <span key={o.value} className={cn("tw-choice", picked === o.value && "is-picked")}>{o.label}</span>)}
+    </div>
+  );
+}
+
+/** The day around two overlapping events; a picked new time moves the later one there. */
+function ClashObject({ card, tz, moveTo }: { card: Card; tz: string; moveTo: string | null }) {
+  const { ws } = useSession();
+  const refs = refsOf(card, "calendar:event:").slice(0, 2).map((l) => l.ref);
+  const [anchor] = useState(() => card.dueAt ?? choiceOf(card)?.options?.find((o) => o.at)?.at ?? new Date().toISOString());
+  const from = new Date(Date.parse(anchor) - 12 * 3_600_000).toISOString();
+  const to = new Date(Date.parse(anchor) + 36 * 3_600_000).toISOString();
+  const q = useQuery({ queryKey: ["calendar", ws.id, "clash", from, to], queryFn: () => api.op(ws.id, "calendar_list_events", { from, to }), staleTime: 60_000 });
+  const evs = refs.map((r) => q.data?.events.find((e) => e.ref === r)).filter((e): e is NonNullable<typeof e> => !!e);
+  if (evs.length < 2) {
+    return <div className="tw-obj tw-tile" aria-hidden><CalendarX2 size={30} strokeWidth={1.6} /><span>{refsOf(card, "calendar:event:").map((l) => (l.meta?.title as string | undefined) ?? "").filter(Boolean).join(" · ") || "Two events overlap"}</span></div>;
+  }
+  const dur1 = Date.parse(evs[1]!.end) - Date.parse(evs[1]!.start);
+  const starts = [...evs.map((e) => Date.parse(e.start)), ...(moveTo ? [Date.parse(moveTo)] : [])];
+  const ends = [...evs.map((e) => Date.parse(e.end)), ...(moveTo ? [Date.parse(moveTo) + dur1] : [])];
+  const hour0 = new Date(Math.min(...starts)); hour0.setMinutes(0, 0, 0);
+  const t0 = hour0.getTime() - 3_600_000;
+  // Four hours around the clash, more when the new time is later the same day; a move to another day shows its own label.
+  const rows = Math.min(8, Math.max(4, Math.ceil((Math.max(...ends) - t0) / 3_600_000)));
+  const at = (ms: number) => Math.max(0, Math.min(rows, (ms - t0) / 3_600_000)) * 100 / rows;
+  const blocks = evs.map((e, i) => {
+    const dur = Date.parse(e.end) - Date.parse(e.start);
+    const s = i === 1 && moveTo ? Date.parse(moveTo) : Date.parse(e.start);
+    const moved = i === 1 && !!moveTo && Math.abs(Date.parse(moveTo) - Date.parse(e.start)) > 60_000;
+    return { e, top: at(s), height: Math.max(9, at(s + dur) - at(s)), moved, when: moved && moveTo ? moveTo : e.start };
+  });
+  return (
+    <div className="tw-obj tw-day" aria-hidden>
+      <div className="tw-day-head">{fmtDay(evs[0]!.start, tz, { weekday: "long" })}</div>
+      <div className="tw-day-grid">
+        {Array.from({ length: rows }, (_, i) => <span key={i} className="tw-hour" style={{ top: `${(i * 100) / rows}%` }}>{fmtDay(new Date(t0 + i * 3_600_000).toISOString(), tz, { hour: "numeric" })}</span>)}
+        {blocks.map((b, i) => (
+          <span key={b.e.id} className={cn("tw-ev", i === 0 ? "tw-ev-a" : "tw-ev-b", b.moved && "is-moved")} style={{ top: `${b.top}%`, height: `${b.height}%` }}>
+            <b>{b.e.title}</b><small>{b.moved && fmtDay(b.when, tz, { weekday: "short" }) !== fmtDay(b.e.start, tz, { weekday: "short" }) ? `${fmtDay(b.when, tz, { weekday: "short" })} ` : ""}{clock(b.when, tz)}</small>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A letter: who it is to and how it starts. */
+function LetterObject({ card, values }: { card: Card; values: Values }) {
+  const field = textFieldsOf(card)[0];
+  const to = card.body?.editable?.recipients?.join(", ");
+  const text = field ? (values[field.name] ?? field.value) : (card.body?.content ?? card.summary ?? "");
+  return (
+    <div className="tw-obj tw-letter" aria-hidden>
+      <div className="tw-letter-to"><Mail size={13} />{to ? `To ${to}` : (card.body?.editable?.channel ?? "Draft")}</div>
+      <div className="tw-letter-subject">{card.title}</div>
+      <p className="tw-letter-text">{text.replace(/^\s*\*\*(?:To|Subject):[\s\S]*?\n---+\n/, "").replace(/^\s*---+\s*$/gm, "").replace(/[#*_>`|]/g, "").replace(/\s+/g, " ").slice(0, 220)}</p>
+    </div>
+  );
+}
+
+function InvoiceObject({ card }: { card: Card }) {
+  const { ws } = useSession();
+  const ref = refsOf(card, "finance:invoice:")[0]!.ref;
+  const q = useQuery({ queryKey: ["context", ws.id, ref], queryFn: () => api.op(ws.id, "workspace_get_context", { ref }), staleTime: 60_000 });
+  const inv = q.data?.found ? (q.data.record as { number?: string; billTo?: string | null; total?: { amount: string }; currency?: string; dueDate?: string | null; status?: string; overdue?: boolean }) : null;
+  return (
+    <div className="tw-obj tw-invoice" aria-hidden>
+      <div className="tw-invoice-head"><Receipt size={13} />{inv?.number ? `Invoice ${inv.number}` : "Invoice"}</div>
+      <div className="tw-invoice-who">{inv?.billTo ?? (q.isLoading ? "…" : "")}</div>
+      <div className="tw-invoice-total">{inv?.total ? money(inv.total.amount, inv.currency) : "—"}</div>
+      {inv?.overdue ? <StatusPill role="danger">Overdue</StatusPill> : <div className="tw-invoice-due">{inv?.dueDate ? `Due ${dateText(inv.dueDate)}` : inv?.status ?? ""}</div>}
+    </div>
+  );
+}
+
+/** A folder with one sheet per thing to read. */
+function FolderObject({ card }: { card: Card }) {
+  const names = card.links.map((l) => ("url" in l ? l.title : (l.meta?.title as string | undefined)) || "").filter(Boolean).slice(0, 3);
+  const sheets = names.length ? names : [kindLabel[card.kind]];
+  return (
+    <div className="tw-obj tw-folder" aria-hidden>
+      <div className="tw-folder-back" />
+      <div className="tw-papers">{sheets.map((s, i) => { const k = i - (sheets.length - 1) / 2; return <span key={i} className="tw-paper" style={{ ["--i" as string]: k, ["--d" as string]: Math.abs(k) }}><b>{s.slice(0, 18)}</b><i /><i /><i /></span>; })}</div>
+      <div className="tw-folder-front" />
+    </div>
+  );
+}
+
+function TileObject({ card }: { card: Card }) {
+  return <div className="tw-obj tw-tile" aria-hidden><span className="tw-tile-icon"><CardIcon kind={card.kind} /></span><span>{kindLabel[card.kind]}</span></div>;
+}
+
+function CardObject({ card, values, tz, done }: { card: Card; values: Values; tz: string; done: boolean }) {
+  const s = shapeOf(card);
+  const choice = choiceOf(card);
+  const picked = choice ? (values[choice.name] ?? choice.value) : "";
+  if (s === "slots") return <SlotsObject options={choice!.options!} picked={picked} tz={tz} />;
+  if (s === "choice") return <ChoiceObject options={choice!.options!} picked={picked} />;
+  const chose = !!choice && (picked !== choice.value || done);
+  if (s === "clash") return <ClashObject card={card} tz={tz} moveTo={chose ? (choice?.options?.find((o) => o.value === picked)?.at ?? null) : null} />;
+  if (s === "letter") return <LetterObject card={card} values={values} />;
+  if (s === "invoice") return <InvoiceObject card={card} />;
+  if (s === "folder") return <FolderObject card={card} />;
+  return <TileObject card={card} />;
+}
 
 /** Up to three facts under the caption, each from the card itself. */
 function factsOf(card: Card, tz: string): { icon: ReactNode; text: string }[] {
@@ -223,7 +373,7 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
     go(to);
     if (t.getAttribute("role") === "tab") document.getElementById(`tw-step-${deck[to]!.id}`)?.focus();
   };
-  // A swipe across the card's words moves between steps (touch only: a mouse drag there selects text).
+  // A swipe across the stage moves between steps (phones).
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
   if (!ids || !deck.length || !cur) return null;
@@ -234,7 +384,10 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
   return (
     <section className="tw" aria-labelledby="tw-title" onKeyDown={onKey}>
       <div className="tw-head">
-        <h2 id="tw-title" className="tw-title min-w-0"><SwapText text={allDone ? "All done" : "Today's work"} /></h2>
+        <div className="min-w-0">
+          <h2 id="tw-title" className="tw-title"><SwapText text={allDone ? "All done" : "Today's work"} /></h2>
+          <p className="tw-sub"><SwapText text={allDone ? `${deck.length} ${deck.length === 1 ? "thing" : "things"} handled` : headerLine(cur, at, n)} /></p>
+        </div>
         {!allDone && <span className="tw-count">{at + 1} of {n}</span>}
       </div>
 
@@ -246,15 +399,33 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
             <Indicator.Item key={c.id} id={`tw-step-${c.id}`} value={c.id} role="tab" aria-selected={active} aria-label={`${i + 1}: ${c.title}${outcome(c) ? ` (${outcome(c)})` : ""}`}
               aria-controls="tw-stage" tabIndex={active || (allDone && i === 0) ? 0 : -1} className={cn("tw-step dl-hit", active && "is-active", outcome(c) && "is-done")}>
               {stepIcon(c)}
-              <span className="tw-step-label" aria-hidden={!active}><span>{STEP[shapeOf(c)] || kindLabel[c.kind]}</span></span>
+              <span className="tw-step-label" aria-hidden={!active}><span>{STEP[shapeOf(c)].chip || kindLabel[c.kind]}</span></span>
               {outcome(c) && <span className="tw-step-check" aria-hidden><Check size={9} strokeWidth={3} /></span>}
             </Indicator.Item>
           );
         })}
       </Indicator.Root>
 
-      <div id="tw-stage" className="tw-caption" role={allDone ? undefined : "tabpanel"} aria-labelledby={allDone ? undefined : `tw-step-${cur.id}`} onPointerDown={(e) => { swipe.current = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY }; }}
+      <div id="tw-stage" className="tw-stage" role="tabpanel" aria-labelledby={allDone ? "tw-title" : `tw-step-${cur.id}`} onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}
         onPointerUp={(e) => { const s = swipe.current; swipe.current = null; if (!s) return; const dx = e.clientX - s.x; if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - s.y)) go(at + (dx < 0 ? 1 : -1)); }}>
+        {allDone ? (
+          <div className="tw-slot-wrap is-current"><div className="tw-obj tw-tile tw-alldone" aria-hidden><Check size={30} strokeWidth={2.2} /></div></div>
+        ) : deck.map((c, i) => {
+          const off = i - at;
+          if (Math.abs(off) > 1) return null;
+          // A tap on a peeking neighbour goes to it; the step tabs are the keyboard and screen-reader path to the same.
+          return (
+            // unslop-anything-ignore clickable-div
+            <div key={c.id} className={cn("tw-slot-wrap", off === 0 && "is-current")} style={{ ["--off" as string]: off }}
+              onClick={off !== 0 ? () => go(i) : undefined} aria-hidden={off !== 0}>
+              <CardObject card={c} values={valuesOf(c)} tz={tz} done={!!outcome(c)} />
+              {outcome(c) && <span className="tw-done-badge"><StatusPill role="ok">{outcome(c)}</StatusPill></span>}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="tw-caption">
         <span className="sr-only" role="status">{announce}</span>
         {allDone ? (
           <>
@@ -263,7 +434,6 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
           </>
         ) : (
           <>
-            {outcome(cur) && <span className="tw-done-badge"><StatusPill role="ok">{outcome(cur)}</StatusPill></span>}
             <p className="tw-cap-title"><SwapText text={cur.title} /></p>
             {cur.summary && <p className="tw-cap-sub"><SwapText text={cur.summary} /></p>}
             <ul className="tw-facts">{factsOf(cur, tz).map((f, i) => <li key={i}>{f.icon}<SwapText text={f.text} /></li>)}</ul>
@@ -383,13 +553,6 @@ function Sheet({ card, inside, values, onValue, busy, onClose, onAct }: {
             <ChoiceField field={c} picked={values[c.name] ?? c.value} first={k === 0} onPick={(v) => onValue(c.name, v)} />
           </div>
         ))}
-        {choice && shapeOf(card) === "clash" && (
-          <ul className="tw-rows">
-            {refsOf(card, "calendar:event:").flatMap((l) => { const href = hrefOf(l.ref); return href ? [{ l, href }] : []; }).map(({ l, href }) => (
-              <li key={l.ref}><a href={href} className="tw-row" onClick={(e) => { e.preventDefault(); router.history.push(href); }}><span className="tw-row-icon"><CalendarDays size={15} aria-hidden /></span><span className="min-w-0"><b>{(l.meta?.title as string | undefined) ?? l.ref}</b></span></a></li>
-            ))}
-          </ul>
-        )}
         {texts.map((f) => (
           <label key={f.name} className="tw-field">
             <span>{f.label}</span>
