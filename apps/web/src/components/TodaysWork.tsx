@@ -176,11 +176,11 @@ function ClashObject({ card, tz, moveTo }: { card: Card; tz: string; moveTo: str
 /** A letter: who it is to and how it starts. */
 function LetterObject({ card, values }: { card: Card; values: Values }) {
   const field = textFieldsOf(card)[0];
-  const to = card.body?.editable?.recipients?.join(", ");
+  const to = recipientsText(card.body?.editable?.recipients ?? []);
   const text = field ? (values[field.name] ?? field.value) : (card.body?.content ?? card.summary ?? "");
   return (
     <div className="tw-obj tw-letter" aria-hidden>
-      <div className="tw-letter-to"><Mail size={13} />{to ? `To ${to}` : (card.body?.editable?.channel ?? "Draft")}</div>
+      <div className="tw-letter-to"><Mail size={13} />{to ? to : (card.body?.editable?.channel ?? "Draft")}</div>
       <div className="tw-letter-subject">{card.title}</div>
       <p className="tw-letter-text">{text.replace(/^\s*\*\*(?:To|Subject):[\s\S]*?\n---+\n/, "").replace(/^\s*---+\s*$/gm, "").replace(/[#*_>`|]/g, "").replace(/\s+/g, " ").slice(0, 220)}</p>
     </div>
@@ -233,6 +233,12 @@ function CardObject({ card, values, tz, done }: { card: Card; values: Values; tz
   return <TileObject card={card} />;
 }
 
+/** Who a draft goes to, short enough for a phone: names up to three, addresses up to two. */
+function recipientsText(to: string[]) {
+  if (!to.length) return "";
+  return to.length <= (to.some((r) => r.includes("@")) ? 2 : 3) ? `To ${to.join(", ")}` : `To ${to[0]} and ${to.length - 1} more`;
+}
+
 /** Up to three facts under the caption, each from the card itself. */
 function factsOf(card: Card, tz: string): { icon: ReactNode; text: string }[] {
   const s = shapeOf(card);
@@ -243,8 +249,8 @@ function factsOf(card: Card, tz: string): { icon: ReactNode; text: string }[] {
   if (s === "clash") {
     if (card.dueAt) out.push({ icon: <Clock size={13} aria-hidden />, text: `${Date.parse(card.dueAt) < Date.now() ? "Started" : "Starts"} ${fmtDay(card.dueAt, tz, { weekday: "short" })} ${clock(card.dueAt, tz)}` });
   }
-  const to = card.body?.editable?.recipients ?? [];
-  if (to.length) out.push({ icon: <Users size={13} aria-hidden />, text: to.length <= (to.some((r) => r.includes("@")) ? 2 : 3) ? `To ${to.join(", ")}` : `To ${to[0]} and ${to.length - 1} more` });
+  const to = recipientsText(card.body?.editable?.recipients ?? []);
+  if (to) out.push({ icon: <Users size={13} aria-hidden />, text: to });
   if (s === "letter") {
     const f = textFieldsOf(card)[0];
     const words = f ? f.value.trim().split(/\s+/).filter(Boolean).length : 0;
@@ -553,6 +559,14 @@ function Sheet({ card, inside, values, onValue, busy, onClose, onAct }: {
             <ChoiceField field={c} picked={values[c.name] ?? c.value} first={k === 0} onPick={(v) => onValue(c.name, v)} />
           </div>
         ))}
+        {/* A clash with a new time to pick still names its meetings, so they can be checked before approving. */}
+        {choice && shapeOf(card) === "clash" && (
+          <ul className="tw-rows">
+            {refsOf(card, "calendar:event:").flatMap((l) => { const href = hrefOf(l.ref); return href ? [{ l, href }] : []; }).map(({ l, href }) => (
+              <li key={l.ref}><a href={href} className="tw-row" onClick={(e) => { e.preventDefault(); router.history.push(href); }}><span className="tw-row-icon"><CalendarDays size={15} aria-hidden /></span><span className="min-w-0"><b>{(l.meta?.title as string | undefined) ?? l.ref}</b></span></a></li>
+            ))}
+          </ul>
+        )}
         {texts.map((f) => (
           <label key={f.name} className="tw-field">
             <span>{f.label}</span>

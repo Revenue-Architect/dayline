@@ -313,7 +313,8 @@ test("the date jump beside the week opens another day, and Back to today returns
   await page.goto("/");
   const week = page.getByRole("navigation", { name: "Choose a day" });
   await expect(week.getByRole("button", { name: "Back to today" })).toHaveCount(0);
-  await week.getByRole("button", { name: "Go to date" }).click(); // opens the native picker
+  await week.getByRole("button", { name: "Go to date" }).focus();
+  await page.keyboard.press("Enter"); // the keyboard opens the native picker; a tap lands on the field itself
   await week.locator("input[type=date]").fill("2031-03-12"); // a Wednesday
   await expect(page.getByRole("heading", { name: "Wednesday", level: 1 })).toBeVisible();
   await week.getByRole("button", { name: "Back to today" }).click();

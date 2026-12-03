@@ -186,3 +186,16 @@ test("in the Inbox a clash with new times is approved, not just marked done (Cod
   await page.getByRole("button", { name: /^Move it/ }).click();
   await expect.poll(() => acts(calls)).toEqual([["inbox_act", "c1", "approve"]]);
 });
+
+test("a clash with new times still names its two meetings in the sheet, so they can be checked before approving", async ({ page }) => {
+  await stubApi(page, [card({ id: "c1", kind: "alert", title: "Thursday has a clash", actions: [{ id: "a", label: "Move it", kind: "approve" }], dueAt: day(3, 15),
+    links: [{ ref: "calendar:event:g:review", kind: "clash", meta: { title: "Design review" } }, { ref: "calendar:event:g:dentist", kind: "clash", meta: { title: "Dentist" } }],
+    body: { format: "markdown", content: "", editable: { fields: [{ name: "time", label: "New time", type: "choice", value: "tue", options: slots }] } },
+    onApprove: { session: "new", instruction: "Move the review to the picked time.", payload_fields: ["time"] } })], { agent: true });
+  await page.goto("/");
+  await page.locator("section.tw").getByRole("button", { name: "Fix the clash" }).click();
+  const sheet = page.getByRole("dialog", { name: "Fix the clash" });
+  await expect(sheet.getByRole("radiogroup")).toBeVisible();
+  await expect(sheet.getByRole("link", { name: "Design review" })).toBeVisible();
+  await expect(sheet.getByRole("link", { name: "Dentist" })).toBeVisible();
+});

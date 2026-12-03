@@ -123,7 +123,7 @@ export function TodayScreen() {
         <div className="flex flex-col gap-[22px]">
           <WeekStrip day={day} today={today} tz={ws.timezone} onPick={goDay} hasCalendar={hasCalendar} />
           {isToday && problem !== "Dayline server unreachable" && <ConnectAgent />}
-          {isToday && <DaySummary meetings={hasCalendar ? events.filter((e) => !e.allDay && Date.parse(e.end) > Date.now()).length : null} decisions={needs.data?.cards.length ?? null} overdue={dated.filter((t) => isOverdue(t.dueAt!, !!t.dueAllDay, ws.timezone)).length} fresh={fresh} />}
+          {isToday && !(on("tasks") && (dueQ.isLoading || tasks.isLoading)) && !(hasCalendar && agenda.isLoading) && !(calendarOn && integrations.isLoading) && <DaySummary meetings={hasCalendar ? events.filter((e) => !e.allDay && Date.parse(e.end) > Date.now()).length : null} decisions={needs.data?.cards.length ?? null} overdue={dated.filter((t) => isOverdue(t.dueAt!, !!t.dueAllDay, ws.timezone)).length} fresh={fresh} />}
           {deckOn && <TodaysWork cards={needCards} reading={readyAll} onList={() => showList(true)} hasAgenda={hasCalendar && events.length > 0} />}
           {isToday && <TodayStats />}
           {hasCalendar && (
@@ -328,9 +328,10 @@ function WeekStrip({ day, today, tz, onPick, hasCalendar }: { day: string; today
           })}
         </div>
         <button type="button" aria-label="Next week" onClick={() => onPick(addDays(day, 7))} className="week-nav dl-hit"><ChevronRight size={16} aria-hidden /></button>
-        <span className="relative">
-        <button type="button" aria-label="Go to date" className="week-nav dl-hit" onClick={() => { const f = jump.current; if (!f) return; try { f.showPicker(); } catch { f.focus(); } }}><CalendarDays size={16} aria-hidden /></button>
-        <input ref={jump} type="date" value={day} tabIndex={-1} aria-hidden className="week-jump-field" onChange={(e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onPick(e.target.value); }} />
+        {/* The icon is the button for the keyboard; a tap lands on the native field laid over it, so every phone opens its own picker. */}
+        <span className="week-jump">
+          <button type="button" aria-label="Go to date" className="week-nav dl-hit" onClick={() => { try { jump.current?.showPicker(); } catch { /* the field is tapped directly where pickers can't be opened by script */ } }}><CalendarDays size={16} aria-hidden /></button>
+          <input ref={jump} type="date" value={day} tabIndex={-1} aria-hidden onChange={(e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onPick(e.target.value); }} />
         </span>
       </div>
       {day !== today && <button type="button" onClick={() => onPick(today)} className="week-today">Back to today</button>}
