@@ -188,10 +188,10 @@ test("in the Inbox a clash with new times is approved, not just marked done (Cod
 });
 
 test("a clash with new times names its meetings in the sheet, and a move to another day leaves the grid and is named under it", async ({ page }) => {
-  const times = [{ value: "same", label: "Thu 5 PM", at: day(3, 17) }, { value: "next", label: "Fri 10:00", at: day(4, 10) }];
+  const times = [{ value: "keep", label: "Keep it", at: day(3, 15) }, { value: "same", label: "Same day, 5 PM", at: day(3, 17) }, { value: "next", label: "Fri 10:00", at: day(4, 10) }];
   await stubApi(page, [card({ id: "c1", kind: "alert", title: "Thursday has a clash", actions: [{ id: "a", label: "Move it", kind: "approve" }], dueAt: day(3, 15),
     links: [{ ref: "calendar:event:g:review", kind: "clash", meta: { title: "Design review" } }, { ref: "calendar:event:g:dentist", kind: "clash", meta: { title: "Dentist" } }],
-    body: { format: "markdown", content: "", editable: { fields: [{ name: "time", label: "New time", type: "choice", value: "same", options: times }] } },
+    body: { format: "markdown", content: "", editable: { fields: [{ name: "time", label: "New time", type: "choice", value: "keep", options: times }] } },
     onApprove: { session: "new", instruction: "Move the dentist to the picked time.", payload_fields: ["time"] } })],
   { agent: true, calendar: { events: EVENTS as never, accounts: [{ id: "acc1", provider: "google", email: "me@x", status: "ok", lastError: null, calendars: ["c"] }] } });
   await page.goto("/");
@@ -202,8 +202,12 @@ test("a clash with new times names its meetings in the sheet, and a move to anot
   const sheet = page.getByRole("dialog", { name: "Fix the clash" });
   await expect(sheet.getByRole("link", { name: "Design review" })).toBeVisible();
   await expect(sheet.getByRole("link", { name: "Dentist" })).toBeVisible();
+  // A move the same day slides the block on the grid and keeps its new time.
+  await sheet.getByRole("radio", { name: /Same day/ }).click();
+  await expect(tw.locator(".tw-slot-wrap.is-current .tw-ev.is-moved small")).toBeVisible();
+  await expect(tw.locator(".tw-slot-wrap.is-current [role=img]")).toHaveAttribute("aria-label", /overlaps Dentist at .*\. Dentist moves to \d/);
   await sheet.getByRole("radio", { name: /Fri 10:00/ }).click();
   await expect(tw.locator(".tw-slot-wrap.is-current .tw-day-away")).toContainText("Dentist");
   await expect(tw.locator(".tw-slot-wrap.is-current .tw-ev.is-gone")).toHaveCount(1);
-  await expect(tw.locator(".tw-slot-wrap.is-current [role=img]")).toHaveAttribute("aria-label", /Dentist moves to \w+ at \d/); // the page behind the sheet is inert
+  await expect(tw.locator(".tw-slot-wrap.is-current [role=img]")).toHaveAttribute("aria-label", /Dentist moves to \w+, \w+ \d+ at \d/); // the page behind the sheet is inert
 });

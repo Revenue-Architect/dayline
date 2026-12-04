@@ -69,7 +69,8 @@
 .tw-ev-b.is-gone { background: transparent; box-shadow: none; outline: 1.5px dashed var(--dl-line-strong, var(--dl-line)); outline-offset: -1.5px; color: var(--dl-ink-faint); }
 .tw-ev-b.is-gone small { color: inherit; }
 .tw-day-away { display: flex; align-items: baseline; gap: 6px; margin: 8px 0 0 34px; padding: 4px 8px; border-radius: 8px; background: color-mix(in oklab, var(--dl-mod-projects) 26%, var(--dl-card)); box-shadow: var(--dl-shadow-card); font-size: 10.5px; color: var(--dl-ink-muted); font-variant-numeric: tabular-nums; animation: tw-pop 260ms var(--dl-ease) both; }
-.tw-day-away b { font-size: 11.5px; font-weight: 650; color: var(--dl-ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tw-day-away span { flex: none; white-space: nowrap; }
+.tw-day-away b { min-width: 0; font-size: 11.5px; font-weight: 650; color: var(--dl-ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .tw-letter { padding: 14px 16px 16px; }
 .tw-letter-to { display: flex; align-items: center; gap: 6px; color: var(--dl-ink-muted); font-size: 11.5px; }
@@ -161,4 +162,7 @@
 .tw-day:has(.tw-day-away) .tw-day-grid { height: 100px; }
 /* A short block keeps its name; the grid already shows its time. */
 .tw-ev { container-type: size; }
-@container (max-height: 36px) { .tw-ev small { display: none; } }
+@container (max-height: 36px) { .tw-ev:not(.is-moved) small { display: none; } }
+/* A moved block keeps its new time, on one line beside the name. */
+.tw-ev-b.is-moved { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; }
+.tw-ev-b.is-moved small { flex: none; }

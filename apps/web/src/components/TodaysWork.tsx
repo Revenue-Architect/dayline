@@ -148,7 +148,7 @@ function ClashObject({ card, tz, moveTo }: { card: Card; tz: string; moveTo: str
   const dur1 = Date.parse(evs[1]!.end) - Date.parse(evs[1]!.start);
   const ymd = (iso: string) => fmtDay(iso, tz, { year: "numeric", month: "numeric", day: "numeric" });
   // A move within the clash's own day and hours shows on the grid; any other leaves its old place and is named under it.
-  const span0 = Math.min(...evs.map((e) => Date.parse(e.start)));
+  const span0 = new Date(Math.min(...evs.map((e) => Date.parse(e.start)))).setMinutes(0, 0, 0); // the grid's first hour, as below
   const inGrid = !!moveTo && ymd(moveTo) === ymd(evs[1]!.start) && Date.parse(moveTo) >= span0 - 3_600_000 && Date.parse(moveTo) + dur1 <= span0 + 7 * 3_600_000;
   const away = !!moveTo && !inGrid && Math.abs(Date.parse(moveTo) - Date.parse(evs[1]!.start)) > 60_000 ? moveTo : null;
   const gridMove = inGrid ? moveTo : null;
@@ -166,17 +166,17 @@ function ClashObject({ card, tz, moveTo }: { card: Card; tz: string; moveTo: str
     return { e, top: at(s), height: Math.max(9, at(s + dur) - at(s)), moved, gone: i === 1 && !!away, when: moved && gridMove ? gridMove : e.start };
   });
   return (
-    <div className="tw-obj tw-day" role="img" aria-label={`${fmtDay(evs[0]!.start, tz, { weekday: "long" })}: ${blocks.map((b) => `${b.e.title} at ${clock(b.when, tz)}`).join(" overlaps ")}${away ? `. ${evs[1]!.title} moves to ${fmtDay(away, tz, { weekday: "long" })} at ${clock(away, tz)}` : ""}`}>
+    <div className="tw-obj tw-day" role="img" aria-label={`${fmtDay(evs[0]!.start, tz, { weekday: "long" })}: ${evs[0]!.title} at ${clock(evs[0]!.start, tz)} overlaps ${evs[1]!.title} at ${clock(evs[1]!.start, tz)}${away ? `. ${evs[1]!.title} moves to ${fmtDay(away, tz, { weekday: "long", month: "long", day: "numeric" })} at ${clock(away, tz)}` : blocks[1]!.moved ? `. ${evs[1]!.title} moves to ${clock(blocks[1]!.when, tz)}` : ""}`}>
       <div className="tw-day-head" aria-hidden>{fmtDay(evs[0]!.start, tz, { weekday: "long" })}</div>
       <div className="tw-day-grid" aria-hidden>
         {Array.from({ length: rows }, (_, i) => <span key={i} className="tw-hour" style={{ top: `${(i * 100) / rows}%` }}>{fmtDay(new Date(t0 + i * 3_600_000).toISOString(), tz, { hour: "numeric" })}</span>)}
         {blocks.map((b, i) => (
           <span key={b.e.id} className={cn("tw-ev", i === 0 ? "tw-ev-a" : "tw-ev-b", b.moved && "is-moved", b.gone && "is-gone")} style={{ top: `${b.top}%`, height: `${b.height}%` }}>
-            <b>{b.e.title}</b><small>{b.moved && fmtDay(b.when, tz, { weekday: "short" }) !== fmtDay(b.e.start, tz, { weekday: "short" }) ? `${fmtDay(b.when, tz, { weekday: "short" })} ` : ""}{clock(b.when, tz)}</small>
+            <b>{b.e.title}</b><small>{clock(b.when, tz)}</small>
           </span>
         ))}
       </div>
-      {away && <div className="tw-day-away" aria-hidden><b>{evs[1]!.title}</b> {fmtDay(away, tz, { weekday: "short", month: "short", day: "numeric" })}, {clock(away, tz)}</div>}
+      {away && <div className="tw-day-away" aria-hidden><b>{evs[1]!.title}</b><span>{fmtDay(away, tz, { weekday: "short", month: "short", day: "numeric" })}, {clock(away, tz)}</span></div>}
     </div>
   );
 }
