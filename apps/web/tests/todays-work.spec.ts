@@ -187,15 +187,23 @@ test("in the Inbox a clash with new times is approved, not just marked done (Cod
   await expect.poll(() => acts(calls)).toEqual([["inbox_act", "c1", "approve"]]);
 });
 
-test("a clash with new times still names its two meetings in the sheet, so they can be checked before approving", async ({ page }) => {
+test("a clash with new times names its meetings in the sheet, and a move to another day leaves the grid and is named under it", async ({ page }) => {
+  const times = [{ value: "same", label: "Thu 5 PM", at: day(3, 17) }, { value: "next", label: "Fri 10:00", at: day(4, 10) }];
   await stubApi(page, [card({ id: "c1", kind: "alert", title: "Thursday has a clash", actions: [{ id: "a", label: "Move it", kind: "approve" }], dueAt: day(3, 15),
     links: [{ ref: "calendar:event:g:review", kind: "clash", meta: { title: "Design review" } }, { ref: "calendar:event:g:dentist", kind: "clash", meta: { title: "Dentist" } }],
-    body: { format: "markdown", content: "", editable: { fields: [{ name: "time", label: "New time", type: "choice", value: "tue", options: slots }] } },
-    onApprove: { session: "new", instruction: "Move the review to the picked time.", payload_fields: ["time"] } })], { agent: true });
+    body: { format: "markdown", content: "", editable: { fields: [{ name: "time", label: "New time", type: "choice", value: "same", options: times }] } },
+    onApprove: { session: "new", instruction: "Move the dentist to the picked time.", payload_fields: ["time"] } })],
+  { agent: true, calendar: { events: EVENTS as never, accounts: [{ id: "acc1", provider: "google", email: "me@x", status: "ok", lastError: null, calendars: ["c"] }] } });
   await page.goto("/");
-  await page.locator("section.tw").getByRole("button", { name: "Fix the clash" }).click();
+  const tw = page.locator("section.tw");
+  // The drawing is described inside the step's panel.
+  await expect(tw.getByRole("tabpanel").getByRole("img", { name: /Design review at .* overlaps Dentist at/ })).toBeVisible();
+  await tw.getByRole("button", { name: "Fix the clash" }).click();
   const sheet = page.getByRole("dialog", { name: "Fix the clash" });
-  await expect(sheet.getByRole("radiogroup")).toBeVisible();
   await expect(sheet.getByRole("link", { name: "Design review" })).toBeVisible();
   await expect(sheet.getByRole("link", { name: "Dentist" })).toBeVisible();
+  await sheet.getByRole("radio", { name: /Fri 10:00/ }).click();
+  await expect(tw.locator(".tw-slot-wrap.is-current .tw-day-away")).toContainText("Dentist");
+  await expect(tw.locator(".tw-slot-wrap.is-current .tw-ev.is-gone")).toHaveCount(1);
+  await expect(tw.locator(".tw-slot-wrap.is-current [role=img]")).toHaveAttribute("aria-label", /Dentist moves to \w+ at \d/); // the page behind the sheet is inert
 });

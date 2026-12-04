@@ -108,7 +108,7 @@ const clock = (iso: string, tz: string) => fmtDay(iso, tz, { hour: "numeric", mi
 function SlotsObject({ options, picked, tz }: { options: ChoiceOption[]; picked: string; tz: string }) {
   const shown = options.filter((o) => o.at).slice(0, 3);
   return (
-    <div className="tw-obj tw-desk" aria-hidden>
+    <div className="tw-obj tw-desk" role="img" aria-label={`Times: ${shown.map((o) => `${fmtDay(o.at!, tz, { weekday: "long", month: "long", day: "numeric" })} at ${clock(o.at!, tz)}${picked === o.value ? ", picked" : ""}`).join("; ")}`}>
       <span className="tw-rings"><i /><i /></span>
       <div className="tw-desk-head"><span>{fmtDay(shown[0]!.at!, tz, { month: "short" })}</span><span>{options[0]?.detail ?? `${options.length} times`}</span></div>
       <div className="tw-desk-days">
@@ -126,7 +126,7 @@ function SlotsObject({ options, picked, tz }: { options: ChoiceOption[]; picked:
 
 function ChoiceObject({ options, picked }: { options: ChoiceOption[]; picked: string }) {
   return (
-    <div className="tw-obj tw-choices" aria-hidden>
+    <div className="tw-obj tw-choices" role="img" aria-label={`Options: ${options.slice(0, 4).map((o) => `${o.label}${picked === o.value ? ", picked" : ""}`).join("; ")}`}>
       {options.slice(0, 4).map((o) => <span key={o.value} className={cn("tw-choice", picked === o.value && "is-picked")}>{o.label}</span>)}
     </div>
   );
@@ -142,11 +142,18 @@ function ClashObject({ card, tz, moveTo }: { card: Card; tz: string; moveTo: str
   const q = useQuery({ queryKey: ["calendar", ws.id, "clash", from, to], queryFn: () => api.op(ws.id, "calendar_list_events", { from, to }), staleTime: 60_000 });
   const evs = refs.map((r) => q.data?.events.find((e) => e.ref === r)).filter((e): e is NonNullable<typeof e> => !!e);
   if (evs.length < 2) {
-    return <div className="tw-obj tw-tile" aria-hidden><CalendarX2 size={30} strokeWidth={1.6} /><span>{refsOf(card, "calendar:event:").map((l) => (l.meta?.title as string | undefined) ?? "").filter(Boolean).join(" · ") || "Two events overlap"}</span></div>;
+    const names = refsOf(card, "calendar:event:").map((l) => (l.meta?.title as string | undefined) ?? "").filter(Boolean).join(" · ") || "Two events overlap";
+    return <div className="tw-obj tw-tile" role="img" aria-label={`Clash: ${names}`}><CalendarX2 size={30} strokeWidth={1.6} aria-hidden /><span aria-hidden>{names}</span></div>;
   }
   const dur1 = Date.parse(evs[1]!.end) - Date.parse(evs[1]!.start);
-  const starts = [...evs.map((e) => Date.parse(e.start)), ...(moveTo ? [Date.parse(moveTo)] : [])];
-  const ends = [...evs.map((e) => Date.parse(e.end)), ...(moveTo ? [Date.parse(moveTo) + dur1] : [])];
+  const ymd = (iso: string) => fmtDay(iso, tz, { year: "numeric", month: "numeric", day: "numeric" });
+  // A move within the clash's own day and hours shows on the grid; any other leaves its old place and is named under it.
+  const span0 = Math.min(...evs.map((e) => Date.parse(e.start)));
+  const inGrid = !!moveTo && ymd(moveTo) === ymd(evs[1]!.start) && Date.parse(moveTo) >= span0 - 3_600_000 && Date.parse(moveTo) + dur1 <= span0 + 7 * 3_600_000;
+  const away = !!moveTo && !inGrid && Math.abs(Date.parse(moveTo) - Date.parse(evs[1]!.start)) > 60_000 ? moveTo : null;
+  const gridMove = inGrid ? moveTo : null;
+  const starts = [...evs.map((e) => Date.parse(e.start)), ...(gridMove ? [Date.parse(gridMove)] : [])];
+  const ends = [...evs.map((e) => Date.parse(e.end)), ...(gridMove ? [Date.parse(gridMove) + dur1] : [])];
   const hour0 = new Date(Math.min(...starts)); hour0.setMinutes(0, 0, 0);
   const t0 = hour0.getTime() - 3_600_000;
   // Four hours around the clash, more when the new time is later the same day; a move to another day shows its own label.
@@ -154,21 +161,22 @@ function ClashObject({ card, tz, moveTo }: { card: Card; tz: string; moveTo: str
   const at = (ms: number) => Math.max(0, Math.min(rows, (ms - t0) / 3_600_000)) * 100 / rows;
   const blocks = evs.map((e, i) => {
     const dur = Date.parse(e.end) - Date.parse(e.start);
-    const s = i === 1 && moveTo ? Date.parse(moveTo) : Date.parse(e.start);
-    const moved = i === 1 && !!moveTo && Math.abs(Date.parse(moveTo) - Date.parse(e.start)) > 60_000;
-    return { e, top: at(s), height: Math.max(9, at(s + dur) - at(s)), moved, when: moved && moveTo ? moveTo : e.start };
+    const s = i === 1 && gridMove ? Date.parse(gridMove) : Date.parse(e.start);
+    const moved = i === 1 && !!gridMove && Math.abs(Date.parse(gridMove) - Date.parse(e.start)) > 60_000;
+    return { e, top: at(s), height: Math.max(9, at(s + dur) - at(s)), moved, gone: i === 1 && !!away, when: moved && gridMove ? gridMove : e.start };
   });
   return (
-    <div className="tw-obj tw-day" aria-hidden>
-      <div className="tw-day-head">{fmtDay(evs[0]!.start, tz, { weekday: "long" })}</div>
-      <div className="tw-day-grid">
+    <div className="tw-obj tw-day" role="img" aria-label={`${fmtDay(evs[0]!.start, tz, { weekday: "long" })}: ${blocks.map((b) => `${b.e.title} at ${clock(b.when, tz)}`).join(" overlaps ")}${away ? `. ${evs[1]!.title} moves to ${fmtDay(away, tz, { weekday: "long" })} at ${clock(away, tz)}` : ""}`}>
+      <div className="tw-day-head" aria-hidden>{fmtDay(evs[0]!.start, tz, { weekday: "long" })}</div>
+      <div className="tw-day-grid" aria-hidden>
         {Array.from({ length: rows }, (_, i) => <span key={i} className="tw-hour" style={{ top: `${(i * 100) / rows}%` }}>{fmtDay(new Date(t0 + i * 3_600_000).toISOString(), tz, { hour: "numeric" })}</span>)}
         {blocks.map((b, i) => (
-          <span key={b.e.id} className={cn("tw-ev", i === 0 ? "tw-ev-a" : "tw-ev-b", b.moved && "is-moved")} style={{ top: `${b.top}%`, height: `${b.height}%` }}>
+          <span key={b.e.id} className={cn("tw-ev", i === 0 ? "tw-ev-a" : "tw-ev-b", b.moved && "is-moved", b.gone && "is-gone")} style={{ top: `${b.top}%`, height: `${b.height}%` }}>
             <b>{b.e.title}</b><small>{b.moved && fmtDay(b.when, tz, { weekday: "short" }) !== fmtDay(b.e.start, tz, { weekday: "short" }) ? `${fmtDay(b.when, tz, { weekday: "short" })} ` : ""}{clock(b.when, tz)}</small>
           </span>
         ))}
       </div>
+      {away && <div className="tw-day-away" aria-hidden><b>{evs[1]!.title}</b> {fmtDay(away, tz, { weekday: "short", month: "short", day: "numeric" })}, {clock(away, tz)}</div>}
     </div>
   );
 }
@@ -178,11 +186,13 @@ function LetterObject({ card, values }: { card: Card; values: Values }) {
   const field = textFieldsOf(card)[0];
   const to = recipientsText(card.body?.editable?.recipients ?? []);
   const text = field ? (values[field.name] ?? field.value) : (card.body?.content ?? card.summary ?? "");
+  const head = to ? to : (card.body?.editable?.channel ?? "Draft");
+  const start = text.replace(/^\s*\*\*(?:To|Subject):[\s\S]*?\n---+\n/, "").replace(/^\s*---+\s*$/gm, "").replace(/[#*_>`|]/g, "").replace(/\s+/g, " ").slice(0, 220);
   return (
-    <div className="tw-obj tw-letter" aria-hidden>
-      <div className="tw-letter-to"><Mail size={13} />{to ? to : (card.body?.editable?.channel ?? "Draft")}</div>
-      <div className="tw-letter-subject">{card.title}</div>
-      <p className="tw-letter-text">{text.replace(/^\s*\*\*(?:To|Subject):[\s\S]*?\n---+\n/, "").replace(/^\s*---+\s*$/gm, "").replace(/[#*_>`|]/g, "").replace(/\s+/g, " ").slice(0, 220)}</p>
+    <div className="tw-obj tw-letter" role="img" aria-label={`Draft. ${head}. ${start}`}>
+      <div className="tw-letter-to" aria-hidden><Mail size={13} />{head}</div>
+      <div className="tw-letter-subject" aria-hidden>{card.title}</div>
+      <p className="tw-letter-text" aria-hidden>{start}</p>
     </div>
   );
 }
@@ -193,7 +203,7 @@ function InvoiceObject({ card }: { card: Card }) {
   const q = useQuery({ queryKey: ["context", ws.id, ref], queryFn: () => api.op(ws.id, "workspace_get_context", { ref }), staleTime: 60_000 });
   const inv = q.data?.found ? (q.data.record as { number?: string; billTo?: string | null; total?: { amount: string }; currency?: string; dueDate?: string | null; status?: string; overdue?: boolean }) : null;
   return (
-    <div className="tw-obj tw-invoice" aria-hidden>
+    <div className="tw-obj tw-invoice" role="img" aria-label={[inv?.number ? `Invoice ${inv.number}` : "Invoice", inv?.billTo, inv?.total ? money(inv.total.amount, inv.currency) : null, inv?.overdue ? "Overdue" : inv?.dueDate ? `Due ${dateText(inv.dueDate)}` : inv?.status].filter(Boolean).join(", ")}>
       <div className="tw-invoice-head"><Receipt size={13} />{inv?.number ? `Invoice ${inv.number}` : "Invoice"}</div>
       <div className="tw-invoice-who">{inv?.billTo ?? (q.isLoading ? "…" : "")}</div>
       <div className="tw-invoice-total">{inv?.total ? money(inv.total.amount, inv.currency) : "—"}</div>
@@ -207,7 +217,7 @@ function FolderObject({ card }: { card: Card }) {
   const names = card.links.map((l) => ("url" in l ? l.title : (l.meta?.title as string | undefined)) || "").filter(Boolean).slice(0, 3);
   const sheets = names.length ? names : [kindLabel[card.kind]];
   return (
-    <div className="tw-obj tw-folder" aria-hidden>
+    <div className="tw-obj tw-folder" role="img" aria-label={`To read: ${sheets.join("; ")}`}>
       <div className="tw-folder-back" />
       <div className="tw-papers">{sheets.map((s, i) => { const k = i - (sheets.length - 1) / 2; return <span key={i} className="tw-paper" style={{ ["--i" as string]: k, ["--d" as string]: Math.abs(k) }}><b>{s.slice(0, 18)}</b><i /><i /><i /></span>; })}</div>
       <div className="tw-folder-front" />
@@ -216,7 +226,7 @@ function FolderObject({ card }: { card: Card }) {
 }
 
 function TileObject({ card }: { card: Card }) {
-  return <div className="tw-obj tw-tile" aria-hidden><span className="tw-tile-icon"><CardIcon kind={card.kind} /></span><span>{kindLabel[card.kind]}</span></div>;
+  return <div className="tw-obj tw-tile" role="img" aria-label={kindLabel[card.kind]}><span className="tw-tile-icon" aria-hidden><CardIcon kind={card.kind} /></span><span aria-hidden>{kindLabel[card.kind]}</span></div>;
 }
 
 function CardObject({ card, values, tz, done }: { card: Card; values: Values; tz: string; done: boolean }) {
@@ -412,10 +422,12 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
         })}
       </Indicator.Root>
 
-      <div id="tw-stage" className="tw-stage" role="tabpanel" aria-labelledby={allDone ? "tw-title" : `tw-step-${cur.id}`} onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}
+      {/* The panel holds the drawing (described for screen readers) and its caption and facts. */}
+      <div id="tw-stage" className="tw-panel" role="tabpanel" tabIndex={0} aria-labelledby={allDone ? "tw-title" : `tw-step-${cur.id}`}>
+      <div className="tw-stage" onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}
         onPointerUp={(e) => { const s = swipe.current; swipe.current = null; if (!s) return; const dx = e.clientX - s.x; if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - s.y)) go(at + (dx < 0 ? 1 : -1)); }}>
         {allDone ? (
-          <div className="tw-slot-wrap is-current"><div className="tw-obj tw-tile tw-alldone" aria-hidden><Check size={30} strokeWidth={2.2} /></div></div>
+          <div className="tw-slot-wrap is-current"><div className="tw-obj tw-tile tw-alldone" role="img" aria-label="All done"><Check size={30} strokeWidth={2.2} aria-hidden /></div></div>
         ) : deck.map((c, i) => {
           const off = i - at;
           if (Math.abs(off) > 1) return null;
@@ -445,6 +457,7 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
             <ul className="tw-facts">{factsOf(cur, tz).map((f, i) => <li key={i}>{f.icon}<SwapText text={f.text} /></li>)}</ul>
           </>
         )}
+      </div>
       </div>
 
       <div className="tw-act">
