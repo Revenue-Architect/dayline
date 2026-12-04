@@ -5,7 +5,10 @@ import { expect, test } from "@playwright/test";
 import { stubApi } from "./stub-api";
 
 const long = "Prepare the quarterly review deck for the Northwind account with the renewal numbers and the support response times";
-const at = (h: number, m = 0) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.toISOString(); };
+// Hours on the workspace's own today (America/Toronto in the stub): in the hours after UTC midnight the runner's date is a day ahead.
+const TZ = "America/Toronto";
+const wall = (ms: number) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(ms).map((x) => [x.type, x.value])); return Date.UTC(+p.year!, +p.month! - 1, +p.day!, +p.hour!, +p.minute!); };
+const at = (h: number, m = 0) => { const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date()); const guess = Date.parse(`${ymd}T00:00:00Z`) + (h * 60 + m) * 60_000; return new Date(guess - (wall(guess) - guess)).toISOString(); };
 const calendar = (events: { id: string; title: string; start: string; end: string }[]) => ({
   client: { configured: true }, accounts: [{ id: "acc1", provider: "google" as const, email: "o@test.local", status: "ok" as const, lastError: null, calendars: ["primary"] }],
   events: events.map((e) => ({ ...e, id: `google:acc1:primary:${e.id}`, ref: `calendar:event:google:acc1:primary:${e.id}`, provider: "google" as const, calendarId: "primary", allDay: false, attendees: [], organizer: null, location: null, url: null, meetUrl: null })),
