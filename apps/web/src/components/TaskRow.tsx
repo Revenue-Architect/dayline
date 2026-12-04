@@ -20,36 +20,112 @@ import { linkedOf } from "../lib/context";
 const priorityVariant = (p: 1 | 2 | 3) => (p === 1 ? "brand" : p === 2 ? "warn" : "neutral");
 
 /**
- * Scroll the row up, at once and before the flight, by as much as its card would overflow the scroll area (and the
- * phone bar over it), never past the row's own top. Nothing moves after the card lands (founder, 2026-11-30); a card
- * opened low was left below the fold (persona QA, 2026-11-30), so inline cards make room too.
+ * A scroll that rides a flight: `delta` px spread over the scene's height going from `h0` to `h1`, so the page moves
+ * exactly with the card's edge (the morph's progress runs on another spring and, on a fold, before the shape moves:
+ * Fable review). Applied as increments, so two rows riding one scroller (one folding, the next opening) add up.
  */
-function makeRoom(row: HTMLElement | null, card: HTMLElement | null) {
-  if (!row || !card) return;
+type Room = { sc: HTMLElement; delta: number; to: "row" | "card"; h0: number; h1: number; applied: number };
+const riding = new Set<Room>();
+/**
+ * While a scroll rides a flight the browser doesn't anchor the scroller as well: it kept a row below a folding card in
+ * place by scrolling, which this scroll then did a second time (frame trace, 2026-12-04).
+ */
+function unride(r: Room) {
+  riding.delete(r);
+  if (![...riding].some((o) => o.sc === r.sc)) r.sc.style.overflowAnchor = "";
+}
+function ride(r: Room, h: number) {
+  const k = r.h1 === r.h0 ? 1 : Math.min(1, Math.max(0, (h - r.h0) / (r.h1 - r.h0)));
+  // What the scroller took: one it couldn't take yet (no room below yet) is taken on a later frame.
+  const before = r.sc.scrollTop;
+  r.sc.scrollTop = before + r.delta * k - r.applied;
+  r.applied += r.sc.scrollTop - before;
+}
+/** Scenes folding now, with the height each will rest at: a row opening below one makes room for where it will be. */
+const folding = new Map<HTMLElement, number>();
+
+/** The area the row scrolls in: the nearest that scrolls, else (a page too short to scroll yet) the nearest scroll area. */
+function scrollerOf(row: HTMLElement) {
   const scrolls = (el: HTMLElement) => /(auto|scroll)/.test(getComputedStyle(el).overflowY);
   let scroller: HTMLElement | null = row.parentElement;
   while (scroller && !(scrolls(scroller) && scroller.scrollHeight > scroller.clientHeight)) scroller = scroller.parentElement;
-  // A page too short to scroll yet still has a scroll area: the nearest one.
   if (!scroller) { scroller = row.parentElement; while (scroller && !scrolls(scroller)) scroller = scroller.parentElement; }
-  const area = scroller ? scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+  return scroller;
+}
+
+/**
+ * How far to scroll the row up so its card doesn't overflow the scroll area (and the phone bar over it), never past
+ * the row's own top. The scroll rides the card's own spring (TaskRow onProgress), so the row glides up as it grows: one
+ * movement, not a snap of the page before the flight (founder, 2026-12-04: "a weird drop") and nothing after it lands
+ * (founder, 2026-11-30). A card opened low was left below the fold (persona QA, 2026-11-30), so inline cards make room too.
+ */
+function makeRoom(row: HTMLElement | null, card: HTMLElement | null, scene: HTMLElement | null): Room | null {
+  if (!row || !card || !scene) return null;
+  const sc = scrollerOf(row) ?? (document.scrollingElement as HTMLElement | null);
+  if (!sc) return null;
+  const area = sc === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : sc.getBoundingClientRect();
   const bar = document.getElementById("main-nav")?.getBoundingClientRect();
   const floor = Math.min(area.bottom, bar && bar.top > window.innerHeight / 2 ? bar.top : Infinity);
-  const top = row.getBoundingClientRect().top;
-  const shortfall = top + card.offsetTop + card.offsetHeight - (floor - 16);
-  const delta = Math.min(shortfall, top - area.top - 8);
-  if (delta <= 0) return;
-  const sc = scroller ?? (document.scrollingElement as HTMLElement | null);
-  if (!sc) return;
-  // Near the end of a list there is nothing below to scroll onto until the card has grown: lend the missing room as
-  // padding under the content (out of sight), taken back once the card rests in it (spaceBack).
-  const room = sc.scrollHeight - sc.clientHeight - sc.scrollTop;
-  if (delta > room) { const pad = parseFloat(getComputedStyle(sc).paddingBottom); sc.dataset.lentRoom = String(pad); sc.style.paddingBottom = `${pad + delta - room}px`; }
-  sc.scrollBy({ top: delta, behavior: "instant" });
+  // Worked out on the page as it will be once the flight lands: a card folding as this one opens (a press on the next
+  // row) gives its height back, above this row or below it (Fable review).
+  let shrink = 0, above = 0;
+  for (const [s, end] of folding) {
+    if (!s.isConnected || !sc.contains(s)) continue;
+    shrink += s.offsetHeight - end;
+    if (s.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) above += s.offsetHeight - end;
+  }
+  // This open's scroll is then the page's only one: the fold's own stops where it is.
+  for (const r of riding) if (r.sc === sc && r.to === "row") { r.delta = r.applied; unride(r); }
+  const grow = card.offsetTop + card.offsetHeight - scene.offsetHeight;
+  const maxEnd = inFlow(sc) - shrink + grow - sc.clientHeight;
+  const now = Math.min(sc.scrollTop, Math.max(0, maxEnd));
+  // In the page's own coordinates: where the row's top will be, and the scroll that shows the card whole (or, if it is
+  // taller than the screen, from the row's top), never past the row's own top.
+  const rowY = row.getBoundingClientRect().top - area.top + sc.scrollTop - above;
+  const fit = rowY + card.offsetTop + card.offsetHeight - (floor - 16 - area.top);
+  const target = Math.max(0, Math.min(rowY - 8, Math.max(now, fit)));
+  const delta = target - sc.scrollTop;
+  // Near the end of a list there is nothing below to scroll onto until the card has grown (or while the other card
+  // folds first): lend the missing room as padding under the content (out of sight), so the browser never pulls the
+  // page mid-flight, taken back once the card rests in it (spaceBack).
+  const least = inFlow(sc) - shrink - sc.clientHeight, need = Math.max(sc.scrollTop, target) - least;
+  if (shrink && need > 0 || delta > 0 && target > maxEnd) {
+    const pad = parseFloat(getComputedStyle(sc).paddingBottom);
+    sc.dataset.lentRoom ??= String(pad);
+    sc.style.paddingBottom = `${pad + Math.max(need, target - maxEnd)}px`;
+  }
+  if (Math.abs(delta) < 1) return null;
+  return { sc, delta, to: "card", h0: scene.offsetHeight, h1: card.offsetTop + card.offsetHeight, applied: 0 };
+}
+
+/** The height of what is laid out in the scroller, without the overflow of cards over it (a hidden one included). */
+function inFlow(sc: HTMLElement) {
+  if (sc === document.scrollingElement) return sc.scrollHeight;
+  const top = sc.getBoundingClientRect().top - sc.scrollTop;
+  let bottom = 0;
+  for (const c of sc.children) bottom = Math.max(bottom, c.getBoundingClientRect().bottom - top);
+  return bottom + parseFloat(getComputedStyle(sc).paddingBottom);
+}
+
+/**
+ * A fold near the end of the page: the content gets shorter by what the card gave back, so the browser would pull the
+ * page down at once when the card goes, after the fold (frame trace, 2026-12-04: a 79 px drop at its end). The page
+ * comes down with the fold instead, on its spring, to where it will rest.
+ */
+function foldRoom(scene: HTMLElement, row: HTMLElement): Room | null {
+  const sc = scrollerOf(scene) ?? (document.scrollingElement as HTMLElement | null);
+  if (!sc) return null;
+  const shrink = scene.offsetHeight - row.offsetHeight;
+  // Room lent to an open that is turning back goes too.
+  const lent = sc.dataset.lentRoom ? parseFloat(sc.style.paddingBottom) - Number(sc.dataset.lentRoom) : 0;
+  const end = Math.max(0, inFlow(sc) - shrink - lent - sc.clientHeight);
+  return shrink > 0 && sc.scrollTop > end ? { sc, delta: end - sc.scrollTop, to: "row", h0: scene.offsetHeight, h1: row.offsetHeight, applied: 0 } : null;
 }
 
 /** Take back the room makeRoom lent, as much of it as the grown card now fills, so nothing moves. */
 function spaceBack() {
   for (const el of document.querySelectorAll<HTMLElement>("[data-lent-room]")) {
+    if ([...riding].some((r) => r.sc === el)) continue; // another card is still moving in it
     const own = Number(el.dataset.lentRoom), lent = parseFloat(el.style.paddingBottom) - own;
     const spare = Math.min(lent, el.scrollHeight - el.clientHeight - el.scrollTop);
     if (spare >= lent) { el.style.paddingBottom = ""; delete el.dataset.lentRoom; } else if (spare > 0) el.style.paddingBottom = `${own + lent - spare}px`;
@@ -182,23 +258,54 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
   });
 
   const busy = save.isPending || cancelTask.isPending || deleteTask.isPending;
+  const ctxQuery = { queryKey: ["tasks", ws.id, "context", task.ref], queryFn: () => api.op(ws.id, "workspace_get_context", { ref: task.ref }) };
+  /** The card's form as the task is now, laid out hidden. */
+  const prepare = () => {
+    save.reset(); addSubtask.reset(); toggleSubtask.reset(); removeSubtask.reset(); cancelTask.reset(); deleteTask.reset();
+    setSubTitle(""); setRound((n) => n + 1); setBase(task.version); setShown(true);
+  };
+  // The press starts the work the card needs: its form mounts and what it links to loads between press and release,
+  // not in the frame the flight starts, which dropped its first frames (frame trace, 2026-12-04). The version it was
+  // prepared from, so a press long before the click (released elsewhere) doesn't open a stale form.
+  const warm = useRef<number | null>(null);
+  const warmUp = (e: React.PointerEvent) => {
+    if (e.button !== 0 || view !== "row" || warm.current !== null) return;
+    void qc.prefetchQuery(ctxQuery);
+    // A touch is often the start of a scroll: it doesn't mount a form in every row it passes.
+    if (e.pointerType !== "mouse") return;
+    prepare(); warm.current = task.version;
+    // Released without a click (dragged off): the hidden form goes again. The click, if any, comes first.
+    window.addEventListener("pointerup", () => requestAnimationFrame(coolDown), { once: true, capture: true });
+  };
+  const coolDown = () => { if (warm.current !== null && viewNow.current === "row") { warm.current = null; setShown(false); } };
+  // Selecting changes the URL, which renders the whole list again: done once the card has landed, not mid-flight.
+  const selectAtRest = useRef(false);
+  /** Opened, not yet landed. */
+  const launching = useRef(false);
   // A click selects the task (the URL and the Assistant follow); a link has already selected it.
   const openCard = (byLink = false) => {
     // Another card's unsaved edits: ask before this one opens and its selection hides them (Codex review). Only
     // where opening selects (Tasks): on Today, Notes or Projects nothing is folded, so nothing to ask (Fable review).
-    if (!byLink && onSelect && !hasDraft(`task:${task.id}`) && !confirmDiscard()) return;
-    save.reset(); addSubtask.reset(); toggleSubtask.reset(); removeSubtask.reset(); cancelTask.reset(); deleteTask.reset();
-    setSubTitle(""); setRound((n) => n + 1); setBase(task.version); setShown(true); if (!byLink) onSelect?.(); setOpening(true);
+    if (!byLink && onSelect && !hasDraft(`task:${task.id}`) && !confirmDiscard()) { coolDown(); return; }
+    if (warm.current !== task.version) prepare();
+    warm.current = null;
+    // With another card open, selecting is what folds it (one with unsaved edits stays until then): now, not after this
+    // one lands (Fable review).
+    if (!byLink && document.querySelector(".task-card:not([inert])")) onSelect?.(); else selectAtRest.current = !byLink;
+    launching.current = true;
+    setOpening(true);
   };
   // The card is laid out (hidden) first, so the page makes room for it before the flight: one movement, never a
   // scroll after the card has landed (founder, 2026-11-30: the title "jumps"; spec §1).
   const [opening, setOpening] = useState(false);
+  const room = useRef<Room | null>(null);
+  const setRoom = (r: Room | null) => { if (room.current) unride(room.current); room.current = r; if (r) { riding.add(r); r.sc.style.overflowAnchor = "none"; } };
   useLayoutEffect(() => {
     if (!opening) return;
     setOpening(false);
     // In a list too, inline: a card opened low would otherwise grow below the fold (persona QA, 2026-11-30). Not inside
     // a note or project box: there the box grows with the card, and scrolling first would take the note away.
-    if (!boxed) makeRoom(document.querySelector<HTMLElement>(`[data-task-row="${task.id}"]`), document.getElementById(cardId));
+    setRoom(boxed ? null : makeRoom(document.querySelector<HTMLElement>(`[data-task-row="${task.id}"]`), document.getElementById(cardId), sceneRef.current));
     setView("card");
   }, [opening]); // eslint-disable-line react-hooks/exhaustive-deps
   // A link to this task (search, a card's chip, the palette) opens it, growing from its row after a frame so
@@ -209,8 +316,10 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
     // Already open (picked again while editing): consume the arrival and keep the form as it is.
     // Its row comes into view first, so the card visibly grows from it (animation sweep, 2026-11-29).
     // Only for a closed card: an open one keeps the field being edited where it is.
-    if (!card.open) document.querySelector(`[data-task-row="${task.id}"]`)?.scrollIntoView({ block: "nearest", behavior: "instant" });
-    const f = requestAnimationFrame(() => { if (!card.open) openCard(true); onOpenedByLink?.(); });
+    // Nor for one already on its way open from a click (its URL can arrive before the card is open): that scroll
+    // jumped the page mid-flight (frame trace, 2026-12-04).
+    if (!card.open && !launching.current) document.querySelector(`[data-task-row="${task.id}"]`)?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    const f = requestAnimationFrame(() => { if (!card.open && !launching.current) openCard(true); onOpenedByLink?.(); });
     return () => cancelAnimationFrame(f);
   }, [openNow]); // eslint-disable-line react-hooks/exhaustive-deps
   // Another task was linked to while this one was open (a chip in its card): this one folds back first.
@@ -219,12 +328,28 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
     if (wasSelected.current && selected === false && view === "card") setView("row");
     wasSelected.current = selected;
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The card closed (Escape, Cancel, Save, a press outside): the parent drops ?task= (unslop follow-up, 2026-11-30).
+  // The card closed (Escape, Cancel, Save, a press outside): the parent drops ?task= (unslop follow-up, 2026-11-30),
+  // once the fold has landed (onRest), so the list doesn't render again under the fold. A row taken out of the list
+  // mid-fold (ticked into another section) still tells it.
+  const closing = useRef(false);
+  const foldingScene = useRef<HTMLElement | null>(null);
   const prevView = useRef(view);
-  useEffect(() => {
-    if (prevView.current === "card" && view === "row") onClosed?.();
+  useLayoutEffect(() => {
+    if (prevView.current === "card" && view === "row") {
+      closing.current = true;
+      // In a note or project box too: there the page gets shorter by as much.
+      const els = sceneEls();
+      if (els) { folding.set(els.scene, els.row.offsetHeight); foldingScene.current = els.scene; setRoom(foldRoom(els.scene, els.row)); }
+    }
     prevView.current = view;
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closedRef = useRef(onClosed);
+  closedRef.current = onClosed;
+  useEffect(() => () => {
+    if (room.current) unride(room.current);
+    if (foldingScene.current) folding.delete(foldingScene.current);
+    if (closing.current) closedRef.current?.();
+  }, []);
   // The form is in the page from opening until the card has folded back, so the fold carries it.
   const [shown, setShown] = useState(false);
   // Unsaved edits in the open card. A link elsewhere (another task in Search, a rail link, Back) asks before it
@@ -279,26 +404,36 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
     if (!inline || !els || flying.current) return;
     els.scene.style.height = `${viewNow.current === "card" ? els.card.offsetHeight + els.card.offsetTop : els.row.offsetHeight}px`;
   };
-  const card = useMorphCard({ rest: "row", value: view, onValueChange: setView, dismissible: !busy && !formDirty, scrollAtRest: false, keepFor: "[data-keeps-cards], #assistant-drawer, [aria-controls=\"assistant-drawer\"], .sheet-open", onRest: (at) => { flying.current = false; fitScene(); spaceBack(); if (at === "row") { setShown(false); setFormDirty(false); } },
+  const card = useMorphCard({ rest: "row", value: view, onValueChange: setView, dismissible: !busy && !formDirty, scrollAtRest: false, keepFor: "[data-keeps-cards], #assistant-drawer, [aria-controls=\"assistant-drawer\"], .sheet-open", onRest: (at) => {
+      flying.current = false;
+      launching.current = false;
+      const r = room.current;
+      setRoom(null);
+      if (r && at === r.to) ride(r, r.h1);
+      if (foldingScene.current) { folding.delete(foldingScene.current); foldingScene.current = null; }
+      fitScene(); spaceBack();
+      if (at === "card" && selectAtRest.current) onSelect?.();
+      selectAtRest.current = false;
+      if (at === "row") { setShown(false); setFormDirty(false); if (closing.current) { closing.current = false; onClosed?.(); } }
+    },
     // Inline, the list moves with the card on the card's own spring: the box's height is set each frame from how far
     // the flight is (a CSS transition ran ahead of the card and left a gap, then a jump; founder, 2026-11-30).
     onProgress: (p, to) => {
+      const r = room.current?.to === to ? room.current : null;
       const els = sceneEls();
-      if (!inline || !els) return;
+      if (!inline || !els) { if (r) ride(r, r.h0 + (r.h1 - r.h0) * p); return; }
       flying.current = true;
       // The flying shape's own bottom edge when it is there, so the rows below sit exactly under it.
       const shape = [...els.scene.children].find((e) => e.hasAttribute("data-fk-part") && (e as HTMLElement).style.width) as HTMLElement | undefined;
-      if (shape) { els.scene.style.height = `${Math.max(els.row.offsetHeight, shape.getBoundingClientRect().bottom - els.scene.getBoundingClientRect().top)}px`; return; }
       const rowH = els.row.offsetHeight, cardH = els.card.offsetHeight + els.card.offsetTop;
-      els.scene.style.height = `${Math.max(0, to === "card" ? rowH + (cardH - rowH) * p : cardH + (rowH - cardH) * p)}px`;
+      const h = shape ? Math.max(rowH, shape.getBoundingClientRect().bottom - els.scene.getBoundingClientRect().top)
+        : Math.max(0, to === "card" ? rowH + (cardH - rowH) * p : cardH + (rowH - cardH) * p);
+      els.scene.style.height = `${h}px`;
+      if (r) ride(r, h);
     } });
   // What the task is linked to (its project, deal, invoice, note), read once it opens. Linking happens from those
   // records' Link item, so no picker stacks inside this card (one-card morph).
-  const ctx = useQuery({
-    queryKey: ["tasks", ws.id, "context", task.ref],
-    enabled: view !== "row",
-    queryFn: () => api.op(ws.id, "workspace_get_context", { ref: task.ref }),
-  });
+  const ctx = useQuery({ ...ctxQuery, enabled: view !== "row" });
   const saveError = save.error instanceof ApiError && save.error.code === "CONFLICT_STATE"
     ? "This task changed while you were editing (maybe your agent). Close and open it again to see the latest."
     : save.error ? (save.error as Error).message : null;
@@ -358,7 +493,7 @@ export function TaskRow({ task, selected, onSelect, openNow, onOpenedByLink, onC
         {/* Title on its own line, details under it: stays readable in a narrow column (Notes beside the Assistant). */}
         <div className="min-w-0 flex-1">
           <button type="button" data-morph-return aria-haspopup="dialog" aria-expanded={card.open} aria-controls={card.open ? cardId : undefined} aria-current={selected || undefined}
-            onClick={() => openCard()}
+            data-opens-card onPointerDown={warmUp} onPointerCancel={coolDown} onClick={() => openCard()}
             className={cn("block w-full rounded-[6px] text-left font-medium [overflow-wrap:anywhere] hover:underline", closed && "text-ink-faint line-through")}>
             {/* The open card's Close sits where this room is, so the title wraps the same in both (spec §1). Inside the
                 button: a button is its own formatting context, so a float beside it would push it down instead. */}

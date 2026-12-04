@@ -4,9 +4,10 @@ import { stubApi, task } from "./stub-api";
 /**
  * Founder, 2026-11-30: opening a task, "the title seems to stutter or jump". It flew as two different texts
  * (14/500 wrapping in the row, 17/700 truncated in the card), travelled 37 px sideways, and the page scrolled
- * 150 px after the card landed (spec 2026-11-30 §1). Now the header is the row's own line and the page makes
- * room before the flight: on every frame each visible copy of the title is where the row's title is, the row
- * itself moves at most once (before the first frame), and nothing moves after the card lands.
+ * 150 px after the card landed (spec 2026-11-30 §1). Now the header is the row's own line: on every frame each visible
+ * copy of the title is where the row's title is, and nothing moves after the card lands. The room the card needs is
+ * made during the flight, on its spring: the row glides up in one movement, never a snap before the first frame
+ * (founder, 2026-12-04: "a weird drop").
  */
 test("an opening task keeps its title still on every frame, short or wrapping, and nothing moves once it lands", async ({ page }) => {
   const titles = ["Send Dana the migration timeline", "A much longer task title that keeps going so it wraps onto a second line in the row and in the card alike"];
@@ -38,13 +39,16 @@ test("an opening task keeps its title still on every frame, short or wrapping, a
       const piece = document.querySelector<HTMLElement>(".task-card:not([inert]) [data-fk-match=title]")!;
       const landed = piece.getBoundingClientRect().y;
       await new Promise((r) => setTimeout(r, 400));
-      return { frames, rowMoved: Math.max(...rowYs) - Math.min(...rowYs), drift: piece.getBoundingClientRect().y - landed };
+      const steps = rowYs.slice(1).map((y, i) => y - rowYs[i]!);
+      return { frames, rowMoved: rowYs[0]! - rowYs[rowYs.length - 1]!, steps, drift: piece.getBoundingClientRect().y - landed };
     }, title);
     const copies = trace.frames.flat();
     expect(copies.length, title).toBeGreaterThan(0);
     const off = trace.frames.flatMap((f, i) => f.map((c) => ({ i, ...c }))).filter((c) => Math.max(Math.abs(c.dx), Math.abs(c.dy), Math.abs(c.dw), Math.abs(c.dh)) > 1.5);
     expect(off, `${title}: ${JSON.stringify(off.slice(0, 4))}`).toHaveLength(0);
-    expect(trace.rowMoved, title).toBe(0);
+    // One glide up, if any: never down, never most of the way in one frame.
+    expect(trace.steps.filter((d) => d > 0.5), `${title}: ${trace.steps}`).toHaveLength(0);
+    if (trace.rowMoved > 0) expect(Math.max(...trace.steps.map((d) => -d)), `${title}: ${trace.steps}`).toBeLessThan(trace.rowMoved / 2);
     expect(trace.drift, title).toBe(0);
     await page.keyboard.press("Escape");
     await expect(page.locator(".task-card:not([inert])")).toHaveCount(0);
@@ -214,4 +218,45 @@ test("an open + New card blurs the page behind it, never the rail or the top bar
   expect(await blur(".topbar")).toBe("none");
   await page.keyboard.press("Escape");
   await expect.poll(() => blur(".page-body")).toBe("none");
+});
+
+// Founder, 2026-12-04: a task card "doesn't just smoothly expand, there's a weird drop in between". Its contents were
+// centred on the growing shape (they slid down inside it as it grew), and a fold near the end of the page dropped the
+// page 79 px once the card was gone. Now the contents ride the card's top edge, and the page comes down with the fold.
+test("a task card's contents stay on its top edge as it grows, and a fold at the end of the page lands without a drop", async ({ page }) => {
+  await stubApi(page, [], { tasks: Array.from({ length: 8 }, (_, i) => task({ id: `d${i}`, title: `Task ${i}`, notes: "Some notes." })) });
+  await page.goto("/tasks");
+  const title = "Task 6";
+  await expect(page.getByRole("button", { name: title, exact: true })).toBeVisible();
+  const open = await page.evaluate(async (title) => {
+    const btn = [...document.querySelectorAll<HTMLElement>("[data-task-row] button[aria-haspopup]")].find((b) => b.textContent === title)!;
+    const scene = btn.closest(".dl-morph-scene")!;
+    btn.click();
+    const gaps: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      await new Promise(requestAnimationFrame);
+      // The card itself (FluidKit flies it in place, clipped to the shape), not its copies inside the shape.
+      const card = scene.querySelector<HTMLElement>(":scope > .task-card")!;
+      const shape = [...scene.children].find((e) => e.hasAttribute("data-fk-part") && (e as HTMLElement).style.width) as HTMLElement | undefined;
+      const label = card.querySelector("label");
+      if (shape && label && Number(getComputedStyle(card).opacity) > 0.2) gaps.push(label.getBoundingClientRect().top - shape.getBoundingClientRect().top);
+    }
+    return gaps;
+  }, title);
+  expect(open.length).toBeGreaterThan(3);
+  // The first label keeps its distance from the card's top edge (the 1.06 scale-in moves it a few px at most).
+  expect(Math.max(...open) - Math.min(...open), String(open)).toBeLessThan(6);
+  // To the very end of the page, so the fold has to bring the page down.
+  await page.evaluate(() => { const s = document.querySelector<HTMLElement>(".page-body")!; s.scrollTop = s.scrollHeight; });
+  const rowYs = await page.evaluate(async (title) => {
+    const btn = [...document.querySelectorAll<HTMLElement>(".task-card:not([inert]) button")].find((b) => b.textContent === "Cancel")!;
+    const row = document.querySelector<HTMLElement>("[data-task-row=d6]")!;
+    btn.click();
+    const ys: number[] = [];
+    for (let i = 0; i < 60; i++) { await new Promise(requestAnimationFrame); ys.push(row.getBoundingClientRect().top); }
+    return ys;
+  }, title);
+  const steps = rowYs.slice(1).map((y, i) => Math.abs(y - rowYs[i]!));
+  const total = Math.abs(rowYs[rowYs.length - 1]! - rowYs[0]!);
+  if (total > 0) expect(Math.max(...steps), String(rowYs)).toBeLessThan(Math.max(20, total / 2));
 });

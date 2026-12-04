@@ -139,11 +139,25 @@ export function useMorphCard<V extends string>({ rest, value, onValueChange, onR
       if (keepFor && (t as Element).closest?.(keepFor)) return;
       // FluidKit's flying shape is the card mid-flight, a sibling of the states (Gemini QA round 2, 2).
       if (card.parentElement?.contains(t) && (t as Element).closest?.("[data-fk-part]")) return;
+      // A press on what opens another card folds this one on its click, not on the press: folding first moved the
+      // other row out from under the pointer, so the click missed it (Fable review, 2026-12-04).
+      const opener = (t as Element).closest?.("[data-opens-card]");
+      if (opener) {
+        // Only that opener's click folds this card: a press dragged off, or a touch that became a scroll, folds nothing.
+        disarm();
+        const onClick = (c: MouseEvent) => { disarm(); if (opener.contains(c.target as Node)) back(); };
+        const onCancel = () => disarm();
+        disarm = () => { document.removeEventListener("click", onClick, true); document.removeEventListener("pointercancel", onCancel, true); disarm = () => {}; };
+        document.addEventListener("click", onClick, true);
+        document.addEventListener("pointercancel", onCancel, true);
+        return;
+      }
       back();
     };
+    let disarm = () => {};
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown, true);
-    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown, true); };
+    return () => { disarm(); document.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown, true); };
   }, [open, value, keepFor]);
 
   return { state, props, moving: morph.moving, open };

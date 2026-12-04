@@ -163,7 +163,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@fluidkit/core@2.0.0': d2c4bfa83c54958c9b2b2ca4fcd2bdb2e9933d87b7bc6adf2022d958318a3fdf
+  '@fluidkit/core@2.0.0': ffa21c238432818a781dca9db863126cd9b96fc5e9fc7bea643c492e068b08da
   '@openuidev/lang-core@1.2.0': fb260eaa7e0c2e21b0435238ed0cf8a05716bf984d9afd7cbcb7fca65b6daa1c
 
 importers:
@@ -5283,11 +5283,11 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fluidkit/core@2.0.0(patch_hash=d2c4bfa83c54958c9b2b2ca4fcd2bdb2e9933d87b7bc6adf2022d958318a3fdf)': {}
+  '@fluidkit/core@2.0.0(patch_hash=ffa21c238432818a781dca9db863126cd9b96fc5e9fc7bea643c492e068b08da)': {}
 
   '@fluidkit/react@2.0.0(react@19.3.1)':
     dependencies:
-      '@fluidkit/core': 2.0.0(patch_hash=d2c4bfa83c54958c9b2b2ca4fcd2bdb2e9933d87b7bc6adf2022d958318a3fdf)
+      '@fluidkit/core': 2.0.0(patch_hash=ffa21c238432818a781dca9db863126cd9b96fc5e9fc7bea643c492e068b08da)
       react: 19.3.1
 
   '@fontsource-variable/hanken-grotesk@5.3.0': {}

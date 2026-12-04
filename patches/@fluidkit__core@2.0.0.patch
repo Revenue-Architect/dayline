@@ -24,7 +24,7 @@ index 6c842c0640c8a8c63155e9a3682a4b233979c5cb..bb16731ed18099c918fa80990a7109de
  		if (a.box.shape !== 1 || b.box.shape !== 1) shape.style.setProperty("corner-shape", `superellipse(${k})`);
  		else shape.style.removeProperty("corner-shape");
  		const aSmall = area(a.box) <= area(b.box);
-+		const edge = (lo1, len1, lo2, len2) => Math.abs(lo1 - lo2) <= 2 ? 0 : Math.abs(lo1 + len1 - (lo2 + len2)) <= 2 ? 1 : .5;
++		const edge = (lo1, len1, lo2, len2) => Math.abs(len2 - len1) < 1 ? .5 : clamp01((lo1 - lo2) / (len2 - len1));
 +		const ax = edge(a.box.x, a.box.width, b.box.x, b.box.width);
 +		const ay = edge(a.box.y, a.box.height, b.box.y, b.box.height);
  		const u = aSmall ? p : 1 - p;

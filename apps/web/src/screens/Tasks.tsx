@@ -43,9 +43,11 @@ export function TasksScreen() {
   const [linked, setLinked] = useState<string | null>(null);
   useEffect(() => {
     const byClick = clicked.current;
-    clicked.current = null;
-    if (!search.task) { setLinked(null); return; }
-    if (byClick === search.task) return;
+    if (!search.task) { clicked.current = null; setLinked(null); return; }
+    if (byClick === search.task) { clicked.current = null; return; }
+    // A click's own navigation not here yet (the entry can change a render before the search does): the task still in
+    // the URL is not an arrival. Taking it for one scrolled the card folding away into view mid-flight (frame trace).
+    if (byClick) return;
     setInTrash(false);
     setLinked(search.task);
   }, [search.task, entry]);
