@@ -58,6 +58,21 @@ describe("the web app, served by the API server", () => {
     expect(route.headers.get("content-security-policy")).toBeTruthy();
     expect((await app.request("/api/nope")).status).toBe(404);
   });
+
+  it("uses the current build for deep links and doesn't cache HTML as a missing script", async () => {
+    const updated = "<!doctype html><title>Dayline</title><script type=module src=/assets/new.js></script>";
+    writeFileSync(join(dist, "index.html"), updated);
+    for (const path of ["/", "/tasks", "/inbox?view=ready"]) {
+      const page = await app.request(path);
+      expect(await page.text()).toBe(updated);
+      expect(page.headers.get("cache-control")).toBe("no-cache");
+    }
+    for (const path of ["/assets/old.js", "/widget/assets/old.js"]) {
+      const missing = await app.request(path);
+      expect(missing.status).toBe(404);
+      expect(missing.headers.get("cache-control") ?? "").not.toContain("immutable");
+    }
+  });
 });
 
 describe("agent media", () => {

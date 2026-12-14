@@ -14,16 +14,17 @@ export const notesManifest: ModuleManifest = {
 export interface Note {
   id: string; ref: string; title: string; body: string; version: number; createdBy: string; createdAt: string; updatedAt: string; deletedAt: string | null;
 }
+export const NOTE_BODY_LIMIT = 100_000;
 export const NoteCreateInput = z.object({
   title: z.string().min(1).max(300),
-  body: z.string().max(100_000).default(""),
+  body: z.string().max(NOTE_BODY_LIMIT).default(""),
   idempotency_key: IdempotencyKey.optional(),
 });
 export const NoteUpdateInput = z.object({
   note_id: z.string().min(1).max(64),
   expected_version: ExpectedVersion,
   title: z.string().min(1).max(300).optional(),
-  body: z.string().max(100_000).optional(),
+  body: z.string().max(NOTE_BODY_LIMIT).optional(),
   idempotency_key: IdempotencyKey.optional(),
 });
 export const NoteListInput = z.object({

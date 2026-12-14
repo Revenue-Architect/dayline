@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { hrefOf } from "../genui/href";
 import { ArrowLeft, Bot, CalendarDays, FileText, FolderOpen, Inbox as InboxIcon, Link2, ListChecks, Pencil, RotateCcw, Trash2, Upload, X } from "lucide-react";
-import type { LinkedRecord, Note, Task } from "@dayline/contracts";
+import { NOTE_BODY_LIMIT, type LinkedRecord, type Note, type Task } from "@dayline/contracts";
 import {
   Alert, Button, EmptyState, Field, Input, MenuItem, MenuLabel, MorphPopover, SectionTitle, Separator, Textarea,
   buttonVariants, chipClass, cn, listCardClass,
@@ -26,6 +26,7 @@ import { LinkPicker, kindMeta } from "../components/LinkPicker";
 import { RecordActivityPanel, RecordAgentActions } from "../components/RecordAssist";
 
 interface ImportCandidate { name: string; title: string; body: string; size: number; key: string }
+interface ImportPreview { items: ImportCandidate[]; oversized: string[] }
 
 function titleFromMarkdown(text: string, filename: string): string {
   const clean = text.replace(/^\uFEFF/, "");
@@ -57,7 +58,7 @@ export function NotesScreen() {
   // A link that selects a note leaves Trash, so the note is in view (Codex QA Q5).
   useEffect(() => { if (search.note) setInTrash(false); }, [search.note]);
   const [importOpen, setImportOpen] = useState(false);
-  const [preview, setPreview] = useState<ImportCandidate[] | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [importReport, setImportReport] = useState<string | null>(null);
   const filesRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
@@ -78,8 +79,13 @@ export function NotesScreen() {
     e.target.value = "";
     const mdFiles = list.filter((f) => /\.md$/i.test(f.name));
     const items: ImportCandidate[] = [];
+    const oversized: string[] = [];
     for (const file of mdFiles) {
-      const text = (await file.text()).slice(0, 100_000);
+      const text = await file.text();
+      if (text.length > NOTE_BODY_LIMIT) {
+        oversized.push(file.webkitRelativePath || file.name);
+        continue;
+      }
       items.push({
         name: file.name,
         title: titleFromMarkdown(text, file.name),
@@ -89,11 +95,12 @@ export function NotesScreen() {
       });
     }
     setImportReport(null);
-    setPreview(items);
+    importNotes.reset();
+    setPreview({ items, oversized });
   };
 
   const importNotes = useMutation({
-    mutationFn: async (items: ImportCandidate[]) => {
+    mutationFn: async ({ items }: ImportPreview) => {
       const created: Note[] = [];
       for (const it of items) {
         const res = await api.op(ws.id, "notes_create", {
@@ -105,10 +112,11 @@ export function NotesScreen() {
       }
       return created;
     },
-    onSuccess: (created) => {
+    onSuccess: (created, { oversized }) => {
       setPreview(null);
       setImportOpen(false);
-      setImportReport(`Imported ${created.length} ${created.length === 1 ? "note" : "notes"}.`);
+      const skipped = oversized.length ? ` Skipped ${oversized.length} over the size limit.` : "";
+      setImportReport(`Imported ${created.length} ${created.length === 1 ? "note" : "notes"}.${skipped}`);
       qc.invalidateQueries({ queryKey: ["notes", ws.id] });
       if (created[0] && !search.note) void nav({ search: { note: created[0].id }, replace: true });
     },
@@ -162,15 +170,21 @@ export function NotesScreen() {
                   <Separator className="my-1.5" />
                   <div className="flex flex-col gap-2 px-2.5 pb-2 pt-0.5">
                     {importNotes.error && <Alert variant="error">{(importNotes.error as Error).message}</Alert>}
-                    {preview.length === 0 ? (
+                    {preview.oversized.length > 0 && (
+                      <Alert variant="warn" className="max-h-28 overflow-y-auto [overflow-wrap:anywhere]">
+                        Skipping {preview.oversized.join(", ")}. Split files longer than {NOTE_BODY_LIMIT.toLocaleString("en-US")} characters into smaller notes.
+                      </Alert>
+                    )}
+                    {!preview.items.length && !preview.oversized.length && (
                       <p className="m-0 py-1 text-xs text-ink-faint">No .md files found in selection.</p>
-                    ) : (
+                    )}
+                    {preview.items.length > 0 && (
                       <>
                         <div className="text-xs font-semibold text-ink-muted">
-                          Preview ({preview.length} {preview.length === 1 ? "file" : "files"})
+                          Preview ({preview.items.length} {preview.items.length === 1 ? "file" : "files"})
                         </div>
                         <ul className="m-0 flex max-h-48 list-none flex-col gap-1 overflow-y-auto p-0" aria-label="Markdown import preview">
-                          {preview.map((it) => (
+                          {preview.items.map((it) => (
                             <li key={it.key} className="flex items-center justify-between gap-2 rounded-[8px] bg-panel-sunk px-2 py-1.5 text-xs">
                               <div className="min-w-0 flex-1">
                                 <div className="truncate font-semibold text-ink">{it.title}</div>
@@ -185,7 +199,7 @@ export function NotesScreen() {
                             Clear
                           </Button>
                           <Button size="sm" variant="primary" data-variant="primary" disabled={importNotes.isPending} onClick={() => importNotes.mutate(preview)}>
-                            {importNotes.isPending ? "Importing…" : `Import ${preview.length} ${preview.length === 1 ? "note" : "notes"}`}
+                            {importNotes.isPending ? "Importing…" : `Import ${preview.items.length} ${preview.items.length === 1 ? "note" : "notes"}`}
                           </Button>
                         </div>
                       </>
@@ -210,7 +224,7 @@ export function NotesScreen() {
               <ArrowLeft size={16} aria-hidden />Back to notes
             </button>
             {(trashQ.error || restore.error) && <Alert variant="error">{((trashQ.error ?? restore.error) as Error).message}</Alert>}
-            {!trashQ.isLoading && trashed.length === 0 ? (
+            {trashQ.isSuccess && trashed.length === 0 ? (
               <EmptyState>Trash is empty.</EmptyState>
             ) : (
               <section aria-label="Deleted notes" className="flex flex-col gap-2">
@@ -234,7 +248,7 @@ export function NotesScreen() {
         ) : (
           <>
             {q.error && <Alert variant="error" className="mb-3.5">{(q.error as Error).message}</Alert>}
-            {!q.isLoading && notes.length === 0 ? (
+            {q.isSuccess && notes.length === 0 ? (
               <div className="flex flex-col items-start gap-3">
                 {missingNote ? <MissingNote id={search.note!} /> : <EmptyState>No notes yet.</EmptyState>}
                 <button

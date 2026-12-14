@@ -17,17 +17,16 @@ import { TodayStats } from "../components/TodayStats";
 import { ViewBody, useViews } from "../components/ViewBody";
 import { TodaysWork } from "../components/TodaysWork";
 import { PREF, readPref, writePref } from "../lib/prefs";
-import { useReadyNew } from "../lib/agent-run";
+import { useReadyInbox } from "../lib/agent-run";
 import { ConnectAgent } from "../components/ConnectAgent";
 
 export function TodayScreen() {
   const { ws, live } = useSession();
   const tick = useNow();
   const needs = useQuery({ queryKey: ["inbox", ws.id, "needs_me"], queryFn: () => api.inbox(ws.id, "needs_me") });
-  const ready = useQuery({ queryKey: ["inbox", ws.id, "ready"], queryFn: () => api.inbox(ws.id, "ready") });
+  const { ready, fresh } = useReadyInbox();
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 30_000 });
   const runtime = useQuery({ queryKey: ["runtime", ws.id], queryFn: () => api.runtime(ws.id), refetchInterval: 30_000 });
-  const fresh = useReadyNew();
   // Live updates connect a moment after the page opens: only a gap that lasts says "Reconnecting…".
   const [offlineLong, setOfflineLong] = useState(false);
   useEffect(() => { if (live) { setOfflineLong(false); return; } const t = setTimeout(() => setOfflineLong(true), 4000); return () => clearTimeout(t); }, [live]);
@@ -107,6 +106,16 @@ export function TodayScreen() {
   }
   const events = agenda.data?.events ?? [];
   const unavailable = agenda.data?.unavailable ?? [];
+  const inboxFailed = needs.isError || ready.isError;
+  const tasksFailed = tasks.isError || dueQ.isError || remindQ.isError;
+  const summaryReady = !loading && needs.isSuccess && ready.isSuccess
+    && (!on("tasks") || (tasks.isSuccess && dueQ.isSuccess && remindQ.isSuccess))
+    && (!calendarOn || integrations.isSuccess)
+    && (!hasCalendar || (agenda.isSuccess && !unavailable.length));
+  // A due task with a reminder appears in Reminders instead of Tasks. Count it only once.
+  const overdue = dated.filter((t) => isOverdue(t.dueAt!, !!t.dueAllDay, ws.timezone, tick)).length;
+  const due = dated.length - overdue;
+  const reminders = reminderTasks.filter((t) => !t.dueAt || Date.parse(t.dueAt) >= endMs).length;
   // Assistant mode (FR-SH-7): with every optional module off, Chat is home.
   if (!loading && !on("tasks") && !on("notes") && !on("calendar")) return <Navigate to="/chat" search={{ c: undefined }} replace />;
   const problem = health.error || (health.data && !health.data.ok) ? "Dayline server unreachable"
@@ -120,11 +129,14 @@ export function TodayScreen() {
         <div className="new"><NewMenu /></div>
       </header>
       <div className="page-body">
-        <div className="flex flex-col gap-[22px]">
+        <div className="flex flex-col gap-3.5 sm:gap-[22px]">
           <WeekStrip day={day} today={today} tz={ws.timezone} onPick={goDay} hasCalendar={hasCalendar} />
-          {isToday && problem !== "Dayline server unreachable" && <ConnectAgent />}
-          {isToday && !(on("tasks") && (dueQ.isLoading || tasks.isLoading)) && !(hasCalendar && agenda.isLoading) && !(calendarOn && integrations.isLoading) && <DaySummary meetings={hasCalendar ? events.filter((e) => !e.allDay && Date.parse(e.end) > Date.now()).length : null} decisions={needs.data?.cards.length ?? null} overdue={dated.filter((t) => isOverdue(t.dueAt!, !!t.dueAllDay, ws.timezone)).length} fresh={fresh} />}
+          {isToday && inboxFailed && <Alert variant="error">Couldn't load the Inbox. It will try again.</Alert>}
+          {calendarOn && integrations.isError && <Alert variant="error">Couldn't load your calendars.</Alert>}
+          {isToday && summaryReady && <DaySummary meetings={hasCalendar ? events.filter((e) => !e.allDay && Date.parse(e.end) > tick).length : null}
+            decisions={needCards.length} overdue={overdue} due={due} reminders={reminders} fresh={fresh} />}
           {deckOn && <TodaysWork cards={needCards} reading={readyAll} onList={() => showList(true)} hasAgenda={hasCalendar && events.length > 0} />}
+          {isToday && problem !== "Dayline server unreachable" && <ConnectAgent />}
           {isToday && <TodayStats />}
           {hasCalendar && (
             <section aria-labelledby="agenda">
@@ -182,13 +194,13 @@ export function TodayScreen() {
           )}
           {isToday && on("views") && <PinnedViews />}
           {/* Empty, it says nothing the day's line above hasn't: it stays only for someone who chose the list. */}
-          {isToday && !deckOn && (asList || needs.isLoading || !!needs.error || top.length > 0) && <section aria-labelledby="needs">
+          {isToday && !deckOn && (asList || needs.isLoading || top.length > 0) && <section aria-labelledby="needs">
             <div className="flex items-baseline justify-between gap-3">
               <SectionTitle id="needs">Needs you</SectionTitle>
               {asList && (needCards.length > 0 || readyAll.length > 0) && <button type="button" className="tw-link" onClick={() => showList(false)}>One at a time</button>}
             </div>
-            {needs.error && <Alert variant="error">Couldn't load the Inbox. It will try again.</Alert>}
-            {needs.isLoading ? null : top.length === 0 ? <EmptyState>You're clear.</EmptyState> : (
+            {needs.isSuccess && top.length === 0 && <EmptyState>You're clear.</EmptyState>}
+            {top.length > 0 && (
               <div className="flex flex-col gap-2">
                 {top.map((c) => (
                   <Link key={c.id} to="/inbox" search={{ view: "needs_me", card: c.id }} className={listCardClass()}>
@@ -204,11 +216,12 @@ export function TodayScreen() {
               <div className="flex flex-col gap-2">{reminderTasks.map((t) => <TaskRow key={t.id} task={t} />)}</div>
             </section>
           )}
-          {on("tasks") && (
+          {on("tasks") && (tasksFailed || todayTasks.length > 0 || !dated.length) && (
             <section aria-labelledby="today-tasks">
               <SectionTitle id="today-tasks">Tasks</SectionTitle>
-              {(tasks.error || dueQ.error || remindQ.error) && <Alert variant="error">Couldn't load tasks. They will try again.</Alert>}
-              {tasks.isLoading || dueQ.isLoading || remindQ.isLoading ? null : todayTasks.length === 0 && !(tasks.error || dueQ.error || remindQ.error) ? <EmptyState>Nothing due {isToday ? "today" : "this day"}.</EmptyState> : <div className="flex flex-col gap-2">{todayTasks.map((t) => <TaskRow key={t.id} task={t} />)}</div>}
+              {tasksFailed && <Alert variant="error">Couldn't load tasks. They will try again.</Alert>}
+              {tasks.isSuccess && dueQ.isSuccess && remindQ.isSuccess && !todayTasks.length && <EmptyState>Nothing due {isToday ? "today" : "this day"}.</EmptyState>}
+              {todayTasks.length > 0 && <div className="flex flex-col gap-2">{todayTasks.map((t) => <TaskRow key={t.id} task={t} />)}</div>}
             </section>
           )}
           {isToday && !deckOn && readyCards.length > 0 && (
@@ -237,7 +250,7 @@ export function TodayScreen() {
  * The day in one line, with tinted counts (meetings left, decisions waiting, overdue tasks), so the page
  * answers "what's on" before any scanning. Only counts that are known and non-zero are named.
  */
-function DaySummary({ meetings, decisions, overdue, fresh }: { meetings: number | null; decisions: number | null; overdue: number; fresh: number }) {
+function DaySummary({ meetings, decisions, overdue, due, reminders, fresh }: { meetings: number | null; decisions: number; overdue: number; due: number; reminders: number; fresh: number }) {
   const chip = (n: number, one: string, many: string, tone: string) => (
     <span className={"inline-flex items-center rounded-full py-px text-[13px] font-semibold tabular-nums " + tone}>{n} {n === 1 ? one : many}</span>
   );
@@ -246,10 +259,11 @@ function DaySummary({ meetings, decisions, overdue, fresh }: { meetings: number 
     meetings ? chip(meetings, "meeting left", "meetings left", "text-ink") : null,
     decisions ? chip(decisions, "decision waiting", "decisions waiting", "px-2 bg-brand-wash text-brand-strong") : null,
     overdue ? chip(overdue, "overdue task", "overdue tasks", "px-2 bg-warn-wash text-warn") : null,
+    due ? chip(due, "task due today", "tasks due today", "text-ink") : null,
+    reminders ? chip(reminders, "reminder", "reminders", "text-ink") : null,
     // Results that came since this device last looked at Ready (ADR-060).
     fresh ? <Link to="/inbox" search={{ view: "ready", card: undefined }} className="rounded-full no-underline hover:underline">{chip(fresh, "new from your agent", "new from your agent", "px-2 bg-ok-wash text-ok-ink")}</Link> : null,
   ].filter(Boolean);
-  if (decisions === null) return null;
   return (
     <p className="m-0 rounded-[14px] bg-panel-sunk/60 px-3 py-2.5 text-[14px] leading-7 text-ink-muted" aria-live="polite">
       {parts.length === 0 ? "Nothing waiting on you today." : <>Today: {parts.map((p, i) => <span key={i}>{i > 0 && (i === parts.length - 1 ? " and " : ", ")}{p}</span>)}</>}

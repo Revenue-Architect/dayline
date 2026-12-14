@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { NOTE_BODY_LIMIT } from "@dayline/contracts";
 import { BlockNoteEditor, BlockNoteSchema, createHeadingBlockSpec, defaultBlockSpecs, defaultInlineContentSpecs, defaultStyleSpecs, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from "@blocknote/core";
 import {
   DragHandleMenu, FormattingToolbar, FormattingToolbarController, RemoveBlockItem, SideMenu, SideMenuController, SuggestionMenuController,
@@ -27,8 +28,6 @@ const schema = BlockNoteSchema.create({
   styleSpecs: { bold: defaultStyleSpecs.bold, italic: defaultStyleSpecs.italic, strike: defaultStyleSpecs.strike, code: defaultStyleSpecs.code },
 });
 
-const BODY_LIMIT = 100_000;
-
 // A detached editor that only converts: the note is parsed before the visible editor exists, so its blocks are
 // the editor's starting document and not an edit (Ctrl Z can't undo opening the note; Codex review 2026-11-29).
 type Codec = BlockNoteEditor<typeof schema.blockSchema, typeof schema.inlineContentSchema, typeof schema.styleSchema>;
@@ -42,7 +41,7 @@ function openBlocks(source: string) {
     const c = getCodec();
     const blocks = c.tryParseMarkdownToBlocks(source);
     const out = c.blocksToMarkdownLossy(blocks);
-    if (out.length > BODY_LIMIT || !sameMarkdown(source, out)) return null;
+    if (out.length > NOTE_BODY_LIMIT || !sameMarkdown(source, out)) return null;
     // Markdown keeps no empty paragraph after a closing table, so add it back: the arrow keys can leave the table.
     return blocks.at(-1)?.type === "table" ? [...blocks, { type: "paragraph" as const }] : blocks;
   } catch {

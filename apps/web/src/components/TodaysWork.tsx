@@ -395,13 +395,16 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
   if (!ids || !deck.length || !cur) return null;
   const n = deck.length;
   const more = cards.filter((c) => !ids.includes(c.id)).length;
-  const announce = allDone ? `All done, ${Object.keys(handled).length} handled` : `${at + 1} of ${n}: ${cur.title}`;
+  // The folder shows at most eight items. A later report also waits outside this deck.
+  const moreToRead = reading.some((r) => !ids.includes(READING) || !readingAt.current?.some((item) => item.id === r.id));
+  const finish = more || moreToRead ? "More to review" : "All done";
+  const announce = allDone ? `${finish}, ${n} handled` : `${at + 1} of ${n}: ${cur.title}`;
 
   return (
     <section className="tw" aria-labelledby="tw-title" onKeyDown={onKey}>
       <div className="tw-head">
         <div className="min-w-0">
-          <h2 id="tw-title" className="tw-title"><SwapText text={allDone ? "All done" : "Today's work"} /></h2>
+          <h2 id="tw-title" className="tw-title"><SwapText text={allDone ? finish : "Today's work"} /></h2>
           <p className="tw-sub"><SwapText text={allDone ? `${deck.length} ${deck.length === 1 ? "thing" : "things"} handled` : headerLine(cur, at, n)} /></p>
         </div>
         {!allDone && <span className="tw-count">{at + 1} of {n}</span>}
@@ -427,7 +430,7 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
       <div className="tw-stage" onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}
         onPointerUp={(e) => { const s = swipe.current; swipe.current = null; if (!s) return; const dx = e.clientX - s.x; if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - s.y)) go(at + (dx < 0 ? 1 : -1)); }}>
         {allDone ? (
-          <div className="tw-slot-wrap is-current"><div className="tw-obj tw-tile tw-alldone" role="img" aria-label="All done"><Check size={30} strokeWidth={2.2} aria-hidden /></div></div>
+          <div className="tw-slot-wrap is-current"><div className="tw-obj tw-tile tw-alldone" role="img" aria-label={finish}><Check size={30} strokeWidth={2.2} aria-hidden /></div></div>
         ) : deck.map((c, i) => {
           const off = i - at;
           if (Math.abs(off) > 1) return null;
@@ -447,8 +450,8 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
         <span className="sr-only" role="status">{announce}</span>
         {allDone ? (
           <>
-            <p className="tw-cap-title"><SwapText text={more ? `${more} more ${more === 1 ? "needs" : "need"} you` : "Nothing else needs you"} /></p>
-            <p className="tw-cap-sub">{more ? "They came in after you started." : nextWakeLine(status.data, tz, !!rt.data?.configured)}</p>
+            <p className="tw-cap-title"><SwapText text={more ? `${more} more ${more === 1 ? "needs" : "need"} you` : moreToRead ? "There's more to read in your Inbox." : "Nothing else needs you"} /></p>
+            {!more && !moreToRead && <p className="tw-cap-sub">{nextWakeLine(status.data, tz, !!rt.data?.configured)}</p>}
           </>
         ) : (
           <>
@@ -463,6 +466,8 @@ export function TodaysWork({ cards, reading, onList, hasAgenda }: { cards: Card[
       <div className="tw-act">
         {allDone ? (more ? (
           <Button variant="primary" className="tw-main" onClick={dealAgain}>Take the next {Math.min(more, DECK_SIZE)}</Button>
+        ) : moreToRead ? (
+          <Button asChild variant="primary" className="tw-main"><Link to="/inbox" search={{ view: "ready", card: undefined }}>Open Ready</Link></Button>
         ) : hasAgenda ? (
           <Button variant="primary" className="tw-main" onClick={() => document.getElementById("agenda")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
             <CalendarDays size={15} aria-hidden />See today's agenda

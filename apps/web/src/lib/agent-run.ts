@@ -67,15 +67,15 @@ export function markReadySeen(ws: string, cards: Card[]) {
   for (const s of subs) s();
 }
 
-/** How many results wait that this device hasn't shown. The first visit starts from what is there. */
-export function useReadyNew(): number {
+/** Today and the new-results badge use the same snapshot. The first visit starts from what is there. */
+export function useReadyInbox() {
   const { ws } = useSession();
-  const q = useQuery({ queryKey: ["inbox", ws.id, "ready-new"], queryFn: async () => {
+  const ready = useQuery({ queryKey: ["inbox", ws.id, "ready"], queryFn: async () => {
     const r = await api.inbox(ws.id, "ready");
     if (readSeen(ws.id) === null) markReadySeen(ws.id, r.cards);
     return r;
   } });
   const seen = useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb); }, () => readSeen(ws.id));
-  if (seen === null) return 0;
-  return (q.data?.cards ?? []).filter((c) => (c.kind === "report" || c.kind === "briefing") && c.state === "open" && Date.parse(c.writtenAt ?? c.createdAt) > seen).length;
+  const fresh = seen === null ? 0 : (ready.data?.cards ?? []).filter((c) => (c.kind === "report" || c.kind === "briefing") && c.state === "open" && Date.parse(c.writtenAt ?? c.createdAt) > seen).length;
+  return { ready, fresh };
 }

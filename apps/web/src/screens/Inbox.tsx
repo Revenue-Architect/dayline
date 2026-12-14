@@ -10,7 +10,7 @@ import { useSession } from "../lib/session";
 import { useMedia } from "../lib/media";
 import { CardOutcome, CardRowContent } from "../components/CardRow";
 import { ConfirmButton } from "../components/ConfirmButton";
-import { markReadySeen, tookText, useReadyNew } from "../lib/agent-run";
+import { markReadySeen, tookText, useReadyInbox } from "../lib/agent-run";
 import { RecordActivityPanel, RecordAgentActions } from "../components/RecordAssist";
 import { CardIcon, kindLabel } from "../components/CardIcon";
 import { CardBody } from "../genui/Body";
@@ -77,7 +77,7 @@ export function InboxScreen() {
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   // Ready says how many results came since it was last shown here; showing the list clears it (ADR-060).
-  const readyNew = useReadyNew();
+  const { fresh: readyNew } = useReadyInbox();
   const tabs = views.map((v) => (v.value === "ready" && readyNew > 0 && view !== "ready" ? { ...v, badge: `${readyNew} new` } : v));
   // On a phone an open card covers the list, so a notification for one result doesn't clear the others.
   const listShown = !(phone && search.card);
@@ -180,7 +180,7 @@ export function InboxScreen() {
       </header>
       <div className="page-body outline-none" id="inbox-panel" ref={panel} tabIndex={-1} role="tabpanel" aria-labelledby={`inbox-view-${view}`}>
         {q.error && <Alert variant="error" className="mb-3.5">Couldn't load the Inbox. {(q.error as Error).message}</Alert>}
-        {!q.isLoading && cards.length === 0 && !selected ? (
+        {q.isSuccess && cards.length === 0 && !selected && !neverListed ? (
           <EmptyState action={kind ? <Button size="sm" variant="ghost" onClick={() => void nav({ search: { view, kind: undefined, card: undefined } })}>Show all kinds</Button> : undefined}>{kind ? "No matching cards." : view === "needs_me" ? "Nothing needs you right now." : view === "archive" ? "Nothing finished yet." : "No cards here yet."}</EmptyState>
         ) : (
           <div className="inbox">
@@ -212,6 +212,11 @@ export function InboxScreen() {
             </div>
             <div className={"detail-wrap" + (search.card ? "" : " hidden-mobile")}>
               {search.card && <button type="button" className="back-narrow mb-2 min-h-11 items-center gap-1.5 text-sm font-semibold text-ink-muted" onClick={() => nav({ search: { view, kind, card: undefined }, replace: true })}><ArrowLeft size={16} aria-hidden />Inbox</button>}
+              {neverListed && asked.isError && !selected && (
+                asked.error instanceof ApiError && asked.error.status === 404
+                  ? <EmptyState>This card is no longer available.</EmptyState>
+                  : <Alert variant="error">Couldn't load this card. {asked.error.message}</Alert>
+              )}
               {selected && <CardDetail key={selected.id} card={selected} drafts={drafts.current} onOpenChat={() => openInChat(selected.id)} />}
             </div>
           </div>

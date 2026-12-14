@@ -97,8 +97,10 @@ export function TasksScreen() {
       ...(v.q ? quickAddFields(v.q) : { title: v.title }),
       assignee: forAgent ? "agent" : "person", idempotency_key: newKey(),
     }),
-    onSuccess: (r) => {
-      setTitle(""); setKeptText(null); qc.invalidateQueries({ queryKey: ["tasks", ws.id] });
+    onSuccess: (r, submitted) => {
+      // The input stays editable while the first task is saving.
+      if (title.trim() === submitted.title) { setTitle(""); setKeptText(null); }
+      qc.invalidateQueries({ queryKey: ["tasks", ws.id] });
       createdToast(ws.id, "Task added", { kind: "task", id: r.task.id, version: r.task.version, forAgent: r.task.assignee === "agent" }, () => qc.invalidateQueries({ queryKey: ["tasks", ws.id] }));
     },
   });
@@ -149,7 +151,7 @@ export function TasksScreen() {
                 <ArrowLeft size={16} aria-hidden />Back to tasks
               </button>
               {(trashQ.error || restore.error) && <Alert variant="error">{((trashQ.error ?? restore.error) as Error).message}</Alert>}
-              {!trashQ.isLoading && trashed.length === 0 ? (
+              {trashQ.isSuccess && trashed.length === 0 ? (
                 <EmptyState>Trash is empty.</EmptyState>
               ) : (
                 <section aria-label="Deleted tasks" className="flex flex-col gap-2">
@@ -259,7 +261,7 @@ export function TasksScreen() {
               {(q.error || add.error) && <Alert variant="error">{((q.error ?? add.error) as Error).message}</Alert>}
               {linkedTask && <section aria-label="Opened task" className="flex flex-col gap-2">{row(linkedTask)}</section>}
               {missingTask && <EmptyState>This task isn't here any more. It may be in trash.</EmptyState>}
-              {!q.isLoading && open.length === 0 ? (
+              {q.isSuccess && open.length === 0 ? (
                 filtered ? (
                   <EmptyState>No matching open tasks.</EmptyState>
                 ) : (
