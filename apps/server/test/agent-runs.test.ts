@@ -76,8 +76,7 @@ describe("a task given to the agent", () => {
     await wait();
     waker.onTurn(ws, "chat-1", "started");
     waker.onTurn(ws, "chat-1", "ended", "error");
-    await wait(30);
-    expect((await stateOf(t.id))!.state).toBe("stopped");
+    await expect.poll(async () => (await stateOf(t.id))!.state, { timeout: 2000 }).toBe("stopped");
     await run(human(ws), "tasks_start_agent", { task_id: t.id });
     expect((await stateOf(t.id))!.state).toBe("waiting");
     await wait();
@@ -86,13 +85,13 @@ describe("a task given to the agent", () => {
   });
 
   it("pauses when the run ended and the agent left it open with a note, and stops when it never touched it", async () => {
-    const { ws, waker, run, give, stateOf } = await setup();
+    const { ws, waker, seen, run, give, stateOf } = await setup();
     const a = await give("Long research"); const b = await give("Forgotten");
     await wait();
     waker.onTurn(ws, "chat-1", "started");
     await run(agent(ws), "tasks_update", { task_id: a.id, expected_version: a.version, notes: "Got to part two." });
     waker.onTurn(ws, "chat-1", "ended", "ok");
-    await wait(40);
+    await expect.poll(() => seen.some((e) => e.state === "ended"), { timeout: 2000 }).toBe(true);
     expect((await stateOf(a.id))!.state).toBe("paused");
     expect((await stateOf(b.id))!.state).toBe("stopped");
   });
@@ -110,7 +109,7 @@ describe("a task given to the agent", () => {
     await wait();
     expect(rt.woken).toBe(1);
     waker.onTurn(ws, "chat-1", "started"); waker.onTurn(ws, "chat-1", "ended", "ok");
-    await wait(40);
+    await expect.poll(() => seen.some((e) => e.state === "ended"), { timeout: 2000 }).toBe(true);
     await waker.recover(ws); // the run covered it: nothing more to start
     await wait();
     expect(rt.woken).toBe(1);
@@ -125,21 +124,19 @@ describe("a task given to the agent", () => {
   });
 
   it("a start that never reached the agent is kept for when it is back; one that may have arrived is said, not sent twice", async () => {
-    const { ws, rt, waker, give, stateOf } = await setup();
+    const { ws, rt, waker, seen, give, stateOf } = await setup();
     const unreachable = (code: string | null) => new AppError("RUNTIME_UNAVAILABLE", "Talon is not reachable", { cause: "TypeError: fetch failed", code }, true);
     rt.fail = unreachable("ECONNREFUSED");
     const t = await give();
-    await wait();
+    await expect.poll(() => seen.some((e) => e.state === "offline"), { timeout: 2500 }).toBe(true);
     expect((await stateOf(t.id))!.state).toBe("waiting");
     rt.fail = null; // back before any health check saw it gone: nothing calls `recover`
-    await wait();
-    expect(rt.woken).toBe(1);
+    await expect.poll(() => rt.woken, { timeout: 2500 }).toBe(1);
     waker.onTurn(ws, "chat-1", "started"); waker.onTurn(ws, "chat-1", "ended", "ok");
-    await wait(40);
+    await expect.poll(() => seen.some((e) => e.state === "ended"), { timeout: 2500 }).toBe(true);
     rt.fail = unreachable("ECONNRESET"); // it may have arrived before the connection dropped
     const late = await give("Late");
-    await wait();
-    expect((await stateOf(late.id))!.state).toBe("stopped");
+    await expect.poll(async () => (await stateOf(late.id))!.state, { timeout: 2500 }).toBe("stopped");
   });
 
   it("a stream that came back while the start was being sent doesn't hold up the next handover", async () => {
@@ -235,14 +232,14 @@ describe("what a run made, and who hears about it", () => {
   });
 
   it("keeps what the agent linked to a note during its run", async () => {
-    const { ws, waker, run } = await setup();
+    const { ws, waker, seen, run } = await setup();
     await db.query("insert into workspace_modules(workspace_id,module_id,enabled,config) values ($1,'notes',true,'{\"wake\":true}')", [ws]);
     const note = (await run<{ note: { ref: string } }>(human(ws), "notes_create", { title: "Call", body: "Send the quote" })).note;
     await wait();
     waker.onTurn(ws, "chat-1", "started");
     const t = (await run<{ task: Task }>(agent(ws), "tasks_create", { title: "Send the quote", links: [{ ref: note.ref, kind: "source" }] })).task;
     waker.onTurn(ws, "chat-1", "ended", "ok");
-    await wait(40);
+    await expect.poll(() => seen.some((e) => e.state === "ended"), { timeout: 2000 }).toBe(true);
     const r = (await db.query<{ status: string; made: Record<string, string[]> }>("select status, made from agent_runs where workspace_id=$1", [ws])).rows;
     expect(r).toEqual([{ status: "ok", made: { [note.ref]: [t.ref] } }]);
   });
