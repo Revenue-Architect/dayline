@@ -99,5 +99,5 @@ test("new menu reshapes into a form, and a task opens into its card", async ({ p
   await page.goto("/tasks");
   await page.getByRole("heading", { name: "Tasks" }).waitFor();
   await capture(page, "task-open", () => page.getByRole("button", { name: "Send Dana the migration timeline" }).click(), { ms: 600 });
-  await capture(page, "task-close", () => page.getByRole("button", { name: "Cancel" }).click(), { ms: 500 });
+  await capture(page, "task-close", () => page.getByRole("button", { name: "Cancel", exact: true }).click(), { ms: 500 });
 });

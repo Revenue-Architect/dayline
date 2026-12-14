@@ -25,9 +25,9 @@ test("record New menu, task form and task card", async ({ browser }, info) => {
   const mark = async (label: string) => page.evaluate((l) => console.log("MARK", l, performance.now()), label);
   console.log('step new'); await page.getByRole("button", { name: "New" }).click(); await page.waitForTimeout(900);
   console.log('step task'); await page.getByRole("dialog", { name: "New" }).getByRole("button", { name: "Task", exact: true }).click(); await page.waitForTimeout(900);
-  await page.locator("[role=dialog]:not([inert]) button", { hasText: /^Cancel$/ }).click(); await page.waitForTimeout(900);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click(); await page.waitForTimeout(900);
   console.log('step row'); await page.getByRole("button", { name: "Send Dana the migration timeline", exact: true }).click(); await page.waitForTimeout(900);
-  await page.locator("[role=dialog]:not([inert]) button", { hasText: /^Cancel$/ }).click(); await page.waitForTimeout(900);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click(); await page.waitForTimeout(900);
   if (!phone) { await page.locator("button[aria-controls=assistant-drawer]:visible").click(); await page.waitForTimeout(900); await page.getByRole("button", { name: "Close assistant" }).click(); await page.waitForTimeout(900); }
   void mark;
   const v = page.video()!;
