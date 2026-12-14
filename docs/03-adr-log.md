@@ -898,3 +898,12 @@ ADR-031 to ADR-039, and every record marked "Revised 2026-11-27 (supplementary v
   - **No helper text where the control can speak.** Keyboard-hint badges, the kind filter menu, the rail's drag tooltip and explanatory paragraphs in Settings are gone. Shortcuts still work.
   - **Settings leads with what a person connects** (agent, apps, calendar, notifications). Apps and Google Calendar each start as one Connect button that opens its form. After pairing a remote Talon, the token it needs to post cards is one button in the same card. Tokens for other AI apps, MCP Apps and system health sit under Advanced, and the agent's connection facts under Details.
 - **Consequences:** a fresh install opens to Today, Inbox, Calendar, Tasks, Notes and Chat. An agent can't use a module that is off until the owner turns it on.
+
+### ADR-065: Check for changes before spending a model turn
+
+- **Status:** Proposed, 2026-12-14. See [Proactive work and low-cost checks](09-proactive-work.md).
+- **Context:** A reminder can come due without a write. Connected tools often support a cheap read, while a full heartbeat loads a model even on quiet days. Reading the change feed advances its cursor before the work is done.
+- **Decision:** Extend the existing server sweep to check due records and selected external sources. Persist actionable changes through delivery and completion. Reuse the workspace's wake path. Talon keeps judgment, skills, goals and recurring agent jobs (ADR-001, ADR-004). An assigned task remains the durable objective (ADR-038).
+- **Scope:** Extend ADR-015 with recoverable delivery for these checks. Keep ADR-060 handovers and existing module preferences. Extend ADR-042 with a separate data reader for compatible MCP servers. Widget rendering stays unchanged. Keep Composio and the existing card flow (ADR-063).
+- **Operations:** The Agent panel and chat share `watch_sources`, `watch_upsert`, `watch_list` and `watch_set_state`. The runtime reads pending checks with `workspace_pending` and records each outcome with `workspace_finish`. These operations leave the existing change cursor alone.
+- **Consequences:** Checks can incur provider calls even when the model stays idle. Show coverage, freshness and usage. Existing installs retain their settings. People can turn off these checks independently of Talon's heartbeat.

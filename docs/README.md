@@ -6,5 +6,6 @@
 4. `04a-adapter-mapping-talon-hermes.md`: a source-level map of the runtime endpoints (read its errata first).
 5. `08-ui-system.md`: UI primitives, the design system `@dayline/ui` and design-engineering rules.
 6. `ops/`: backups and connecting Google Calendar.
+7. [Proactive work and low-cost checks](09-proactive-work.md) (proposed). What Dayline watches, when Talon works, and how to test follow-through and cost.
 
 Requirement ids such as FR-IN-5, milestone names such as M3d, and paths under `docs/plans/`, `docs/reviews/` and `research/` refer to working notes that are not published.
