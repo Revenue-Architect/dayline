@@ -20,6 +20,15 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
+          "watch_work_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "watch_revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "dedupe_key": {
             "type": "string",
             "minLength": 1,
@@ -1682,6 +1691,15 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
+          "watch_work_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "watch_revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "tool": {
             "type": "string",
             "minLength": 1,
@@ -4258,6 +4276,310 @@
             "maximum": 200
           }
         }
+      }
+    },
+    {
+      "name": "watch_sources",
+      "description": "List available watch sources (local, digest, MCP servers, Composio accounts), supported questions, required arguments, and timing modes.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        }
+      }
+    },
+    {
+      "name": "watch_list",
+      "description": "List active, paused, and stopped watches with latest evidence, last check, next check, errors, and costs.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+              "active",
+              "paused",
+              "stopped",
+              "all"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        }
+      }
+    },
+    {
+      "name": "watch_upsert",
+      "description": "Create or update a watch responsibility. Matches repeated requests by id or watch_key (derived from task, source, account/server, subject, condition).",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "watch_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "local",
+              "mcp",
+              "composio",
+              "digest"
+            ]
+          },
+          "config": {
+            "type": "object",
+            "properties": {
+              "serverId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "accountId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "tool": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "resourceUri": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "subject": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "condition": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "delivery": {
+                "description": "Use webhook after configuring a provider callback. Auto uses scheduled reads.",
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "webhook"
+                ]
+              },
+              "mode": {
+                "default": "continuous",
+                "type": "string",
+                "enum": [
+                  "deadline",
+                  "continuous"
+                ]
+              },
+              "deadline": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "intervalMinutes": {
+                "default": 15,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10080
+              },
+              "aliases": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "fields": {
+                "maxItems": 30,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "arguments": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
+              "timezone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            },
+            "required": [
+              "subject",
+              "condition"
+            ]
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "title",
+          "source",
+          "config"
+        ]
+      }
+    },
+    {
+      "name": "watch_set_state",
+      "description": "Pause, resume, stop, or retry attention work on a watch. Requires expected_revision.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "pause",
+              "resume",
+              "stop",
+              "retry"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "expected_revision",
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "workspace_pending",
+      "description": "Return currently running watch_work items with evidence, IDs, revisions, and linked task_id so the agent can act and call workspace_finish.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 20,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "workspace_finish",
+      "description": "Record the outcome of a running watch_work item. Validates both work and watch revisions and running state.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "work_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "done",
+              "waiting",
+              "superseded",
+              "no_action"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "result_refs": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "next_check_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "work_id",
+          "expected_revision",
+          "outcome"
+        ]
       }
     }
   ]

@@ -97,6 +97,8 @@ export type CardOnApprove = z.infer<typeof CardOnApprove>;
 
 /** MCP `inbox_publish` input (spec §5.1). */
 export const InboxPublishInput = z.object({
+  watch_work_id: z.string().min(1).optional(),
+  watch_revision: z.number().int().positive().optional(),
   dedupe_key: DedupeKey,
   kind: CardKind,
   title: z.string().min(1).max(80),

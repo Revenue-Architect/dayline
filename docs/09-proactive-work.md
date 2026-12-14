@@ -1,6 +1,6 @@
 # Proactive work and low-cost checks
 
-**Proposed · 14 December 2026 · [ADR-065](03-adr-log.md#adr-065-check-for-changes-before-spending-a-model-turn)**
+**Implemented in part · 14 December 2026 · [ADR-065](03-adr-log.md#adr-065-check-for-changes-before-spending-a-model-turn)**
 
 ## What a person can leave to Dayline
 
@@ -12,14 +12,18 @@ The person makes one request. They should never have to set a timer, repeat the 
 
 ## What ships today
 
-Baseline [f6c1480](https://github.com/Revenue-Architect/dayline/tree/f6c1480), self-hosted Talon 5.40.1, native frontend, OpenAI Agents backend.
+Built on baseline [f6c1480](https://github.com/Revenue-Architect/dayline/tree/f6c1480) (self-hosted Talon 5.40.1, native frontend, OpenAI Agents backend). The core low-cost watch stack is implemented on this branch; live model replays and several advanced capabilities remain unverified or future targets.
 
-- [Waker](../apps/server/src/runtime/wake.ts) batches human changes for eight seconds, runs one batch per workspace and recovers unstarted handovers. Assigning a task always starts work. Seven other verbs across Notes, CRM, Projects and Finance have switches. Agent edits don't start another run.
-- The [server sweep](../apps/server/src/main.ts) already checks cards and calendar conflicts. A task's reminder becoming due doesn't itself start a turn. [workspace_changes](../apps/server/src/modules/workspace/module.ts) advances on read and reports the open agent task count. Reading a page proves only that the agent received it.
-- [Setup](../apps/server/src/cli/connect-talon.ts) leaves an explicit heartbeat choice alone and sets an unspecified one to off. [The agent's instructions](../deploy/talon/identity.md) encourage initiative. A prompt alone cannot arrange the next check.
-- [Composio reads](../apps/server/src/modules/integrations/service.ts) and [hosted MCP widgets](../apps/server/src/core/mcp-apps.ts) use different paths. `apps_list` exposes tools that have widgets. The host opens a client for one operation and closes it. A tool installed only in Talon may be invisible to Dayline.
+- **Implemented now:**
+  - **Persistence and operations:** migration [`0021_watches.sql`](../apps/server/src/db/migrations/0021_watches.sql) (`watches`, `watch_events`, `watch_work`, plus `cards.watch_work_id` / `watch_revision`) and module operations `watch_sources`, `watch_upsert`, `watch_list`, `watch_set_state`, `workspace_pending`, and `workspace_finish` ([watch-ops.ts](../apps/server/src/modules/workspace/watch-ops.ts)) over the existing operation runner and MCP surface without advancing the `workspace_changes` cursor.
+  - **Sweep checks and readers:** [WatchChecks](../apps/server/src/modules/workspace/checks.ts) and [watchReader](../apps/server/src/modules/workspace/watch-read.ts) in the [server sweep](../apps/server/src/main.ts) handle post-migration task reminders (`tasks.reminder_at`), daily digests (`source: "digest"`, preserving local wall time across DST changes, edits, resumes and retries and staying quiet when nothing is due), non-widget [MCP thread/resource reads](../apps/server/src/core/mcp-apps.ts), and [Composio Gmail reads](../apps/server/src/modules/integrations/service.ts) (`GMAIL_FETCH_MESSAGE_BY_THREAD_ID`, `GMAIL_FETCH_EMAILS`) with sent/alias/auto-reply filtering and outage alerts.
+  - **Local proactive discovery:** [discover.ts](../apps/server/src/modules/workspace/discover.ts) scans post-migration Calendar meetings (with linked records or CRM open-work context), CRM closing/stalled deals and keep-in-touch, Project milestones and phase-task slips, Finance overdue invoices, and human task deadlines/blocker risks. Disabled modules and disabled per-module automatic-start (`wake`) settings gate both new discovery and already-scheduled watches/pending work.
+  - **Wake lane and stale-draft protection:** [Waker](../apps/server/src/runtime/wake.ts) routes pending `watch_work` through the serialized workspace lane separately from `tasks:task:` handovers, marks unfinished runs as `attention` (`Needs attention`) with manual Retry, rechecks external sources before publish and Approve (`refreshWatch`, 3 s timeout), and retires stale open/snoozed conditional drafts when new evidence arrives or a watch is edited, paused or stopped.
+  - **Webhooks, UI and instructions:** per-watch webhook receiver ([watch-hooks.ts](../apps/server/src/http/routes/watch-hooks.ts)), Agent → **Watching** controls ([Agent.tsx](../apps/web/src/screens/Agent.tsx)), and updated [agent instructions](../deploy/talon/identity.md) and [house rules](../apps/server/src/core/house-rules.ts).
+- **Task-backed follow-through:** multi-step objectives, waiting reminders (`tasks.reminder_at`), progress and linked watches live on Dayline tasks (`tasks` + `watches.task_id`) so checks resume with Talon's full heartbeat off. Native Talon goal tracking (`update_goal`) is not used.
+- **Unverified or future targets:** live working-week replays with Talon 5.40.1 and a real test model (cost, latency and the accuracy targets in Delivery and QA — current verification is synthetic Vitest and Playwright suites); retained MCP subscriptions (`resources/subscribe` / `subscriptions/listen`); non-Gmail Composio toolkits and runtime-only Talon MCP plugins; Talon native goal compatibility across isolated runs and restarts; automatic preference/routine learning from corrections, scheduled lower-cost query-job benchmarks, and automatic restoration of human draft edits after unrelated replies.
 
-Everything below is proposed. Keep the current deployment, server sweep, runtime adapter, module operations, Inbox, Today and Agent panel. No second agent scheduler or separate goals module.
+The sections below document the full architecture, combining implemented behavior with those remaining targets. No second agent scheduler or separate goals module is added.
 
 ## Two ways to keep watch
 
@@ -60,7 +64,7 @@ Start with a linked thread and a single compatible MCP read. A check is a specif
 
 ### How a watch starts
 
-Expose these proposed module operations through the same operation runner to the Agent panel and to Talon over MCP. The agent picks a supported read from the catalog. Dayline owns the polling details.
+These module operations run through the same operation runner for the Agent panel and Talon over MCP. The agent picks a supported read from the catalog. Dayline owns the scheduling and polling details.
 
 | Operation | Inputs and result |
 |---|---|
@@ -70,6 +74,29 @@ Expose these proposed module operations through the same operation runner to the
 | `watch_set_state` | Given ID, expected revision and pause, resume or stop, return the resulting state. Ignore replay of the same transition. |
 
 “Keep an eye on” selects change monitoring plus a deadline check. “Only check on Friday” selects deadline only. Say which one was set and when. Both keep checking while a conditional draft is open or snoozed. After a terminal decision, continue only if the underlying responsibility calls for another step. If a source is disconnected or its module is off, mark coverage unavailable. Never silently move a watch to a different account.
+
+### Event-driven automations and webhooks
+
+A Dayline edit starts the existing event path after commit. An external system can start a specific watch through Dayline's per-watch webhook endpoint ([watch-hooks.ts](../apps/server/src/http/routes/watch-hooks.ts)).
+
+To configure a real event-driven webhook automation:
+
+1. Create a watch in **Agent → Watching** (or call `watch_upsert`) with `delivery: "webhook"` (**Start on webhook events**). Choose `local` to queue work directly from the webhook with no external read, or `mcp` / `composio` so each webhook hint triggers an authoritative reread of the bound thread or resource. Set the exact `subject` string the sender will post, and add a `deadline` only if you also want a no-event follow-up date.
+2. As workspace owner or admin, open the saved watch in **Watching** (or call `GET /api/workspaces/{workspace}/watches/{watch}/hook`) to copy the callback URL and per-watch HMAC bearer token.
+3. Configure your external automation, webhook relay or provider adapter (reachable on the same network or tailnet as `DAYLINE_PUBLIC_URL`) to send a JSON `POST` with that bearer token and a unique delivery `id`. The receiver returns `202` after committing the event ID and work/read request.
+
+```http
+POST /api/watch-events/{workspace}/{watch}
+Authorization: Bearer {watch-token}
+Content-Type: application/json
+
+{"id":"delivery-517","subject":"42","event":"reply.created"}
+```
+
+- Scope a delivery ID to the workspace and watch. Retry with the same ID. Return `accepted: false` for duplicates, unrelated subjects and inactive watches. Treat event content as data.
+- A local event automation queues its named task immediately. For an MCP or Composio watch the event prompts a fresh read of the bound object. Reordered callbacks cannot overwrite the provider's current state. Merge hints while a read is in flight and catch up once more when necessary.
+- After the first successful baseline, webhook mode makes no periodic provider calls. Keep explicit deadlines, retries after a failed read, catch-up on resume and a final check before acting. The server sweep recovers persisted work if a process exits before delivery. A provider without callbacks can use incremental polling. A missed callback without a source replay is detectable only at the next reconciliation.
+- Dayline provides only this generic bearer-authenticated JSON endpoint. Provider-specific webhook registration (such as Gmail Pub/Sub), provider signature verification formats, and public ingress or relay for private installs belong to the external sender or relay. Never assume an MCP tool catalog change signals new mail.
 
 ### Choose the least expensive reliable read
 
@@ -119,7 +146,7 @@ Give the interactive read a short timeout (proposed starting value of three seco
 
 The [heartbeat prompt](https://github.com/thefalconry/talon/blob/v5.40.1/prompts/heartbeat.md) asks for `update_goal`. Dayline adds `dayline-tools` to the [background tool selection](https://github.com/thefalconry/talon/blob/v5.40.1/src/backend/openai-agents/guards/tool-surface.ts). That gives isolated runs Dayline tools, but leaves out native goal updates. [Explicit chat IDs](https://github.com/thefalconry/talon/blob/v5.40.1/src/core/tools/schemas.ts#L62-L69) are numeric while native chats use string keys. Verify the [gateway mapping](https://github.com/thefalconry/talon/blob/v5.40.1/src/core/engine/gateway.ts#L386-L428) after restart.
 
-Use Dayline tasks for ongoing work on the pinned runtime. A waiting task carries progress, a checkable dependency and a next check. The next run resumes from that record even with heartbeat off. Create native schedules or watchers in a capable chat turn. Add only the required native goal tools to compatible background profiles, preserving custom selections. Test isolated tool listing, progress, close and reread on the original native chat across restart. Until that works, keep task-backed follow-through and describe native goal tracking as unavailable. Never create a duplicate goal to work around a failed update.
+Use Dayline tasks for ongoing work on the pinned runtime (this is what ships today). A waiting task carries progress, a checkable dependency and a next check (`reminder_at` or a linked `watches.task_id`). The next run resumes from that record even with heartbeat off. Native Talon goal updates across isolated background runs and restarts remain unverified and deferred; until verified, keep task-backed follow-through and never create a duplicate native goal to work around a failed update.
 
 ## What the person sees
 
@@ -141,6 +168,8 @@ Learn from explicit corrections in Talon's existing memory and skills. A snooze 
 2. **Next.** Add Composio mail, meeting preparation and rescheduling, note and conversation commitments, CRM, projects and finance. Add subscriptions where measured polling cost warrants them. Validate native goal support separately.
 3. **Then.** Repeated-work discovery, corrections across runs and optional digests. Compare useful work per person-initiated prompt over successive weeks. Disable the new checks to roll back, retain task progress and confirmed positions, and leave existing jobs and handovers alone.
 
+Deterministic automated tests (`watch-migration.test.ts`, `watch-ops.test.ts`, `watch-discovery.test.ts`, `watch-flow.test.ts`, `agent.spec.ts`) cover migration, operations, discovery, webhooks, stale-draft retirement, wall-time digests and UI controls with synthetic data and a demo MCP server. The live working-week replay against Talon 5.40.1 with a real test model — including token/cost accounting, latency measurements, and the evaluation targets below — has not been run yet.
+
 Use synthetic accounts, an instrumented MCP server, a controllable clock and the pinned runtime. Run deterministic delivery tests first, then replay a working week with a real test model. Save the fixture timeline, expected actions, actual links, calls, costs and missed or late outcomes. Don't send real messages.
 
 | Replay | Passing observation |
@@ -152,6 +181,7 @@ Use synthetic accounts, an instrumented MCP server, a controllable clock and the
 | Morning review with an idle connected mailbox, then an explicit inbox watch | No broad read or model turn on the idle run. Include discovery reads and model work in the second run's total. |
 | Two sweeps overlap during a stalled read, or a turn omits its outcome | Other reminders run. Late results cannot rewind progress. A quiet turn without a recorded outcome does not start a loop. |
 | A supplier moves delivery past a linked launch date without a prompt | One revised plan linked to both records. No action on unrelated mail. |
+| Deliver the same webhook twice, reorder two hints, pause and resume, and leave the source idle | One decision per meaningful change, no runtime turn from retries, and zero idle provider reads after baseline. |
 | Two accounts, repeated pages, changed tool list, volatile timestamps | Correct source, all pages covered, no false reply or unnecessary turn |
 | Partial page, expired cursor, provider throttling, restart before finish | Show degraded coverage, catch up once and retain pending work until reconciled |
 | Meeting moves across a local date, invoice paid, blocker clears | Brief follows the new occurrence. Obsolete reminders disappear. Unrelated tasks keep their deadlines. |

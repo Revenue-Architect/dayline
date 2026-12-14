@@ -36,10 +36,11 @@ export function integrationsModule(svc: () => IntegrationsService | null, inbox:
       defineOp({
         name: "integrations_propose", module: "integrations", effect: "write", actors: ["agent"], input: IntegrationsProposeInput,
         tool: { description: "Propose a tool call that changes something in a connected app (send an email, post a message, create an issue). It becomes an approval card with these exact arguments; the person can edit text fields, and Dayline runs it once they approve. Don't run it any other way." },
+        prepare: (scope, input) => inbox.refreshWatch(scope.workspaceId, input.watch_work_id),
         handler: async ({ tx, scope }, input) => {
           if (scope.principal?.actorType === "external_client") throw new AppError("FORBIDDEN", "secondary agents cannot propose integration calls");
           const card = await of().proposal(tx, scope.workspaceId, input);
-          const w = await inbox.publish(tx, scope, card);
+          const w = await inbox.publish(tx, scope, { ...card, watch_work_id: input.watch_work_id, watch_revision: input.watch_revision });
           return { result: { ok: true as const, card_id: w.result.card_id, status: w.result.suppressed ? "already_decided" as const : "awaiting_approval" as const }, changes: w.changes.map((c) => ({ ...c, module: "inbox" })), afterCommit: w.afterCommit };
         },
       }),

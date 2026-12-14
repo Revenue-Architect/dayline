@@ -1,3 +1,6 @@
+import { discover } from "./modules/workspace/discover.js";
+import { WatchChecks } from "./modules/workspace/checks.js";
+import { watchReader } from "./modules/workspace/watch-read.js";
 import { serve } from "@hono/node-server";
 import { loadConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
@@ -74,12 +77,35 @@ async function main() {
   // Every module operation, after commit: tell the browsers, and maybe start the agent (architecture §D.8).
   // The Inbox's own `card.upserted` already refreshes the web, so its changes are not sent twice.
   const platform = createPlatform(db, inbox, (ws, module, change, actor) => {
+    if (change.verb.startsWith("watch.") && change.verb !== "watch.work.finished") checkDue();
+    if (actor.startsWith("human:") && ["tasks","projects","crm","finance","calendar"].includes(module)) scheduleDiscovery();
     if (module !== "inbox") hub.publish({ type: "entity.changed", workspaceId: ws, data: { module, ref: change.ref, verb: change.verb } });
     void waker.consider(ws, module, change.verb, actor, change.ref).catch((e) => log.warn("wake check failed", { err: String(e) }));
   }, calendar, mcpApps, integrations);
+  const checks = new WatchChecks(db, inbox, watchReader(mcpApps, integrations), ws => waker.checks(ws), Date.now, platform.runner);
+  inbox.refreshWatch = checks.refresh.bind(checks);
+  const flush = (ws: string) => checks.sweep(ws);
+  const checkDue = () => void flush(workspaceId).catch(e => log.warn("watch sweep failed", { err: String(e) }));
+  // A committed edit updates dependent dates promptly. The periodic pass also catches time passing and restarts.
+  let discoveryTimer: NodeJS.Timeout | undefined;
+  let discovering = false;
+  function scheduleDiscovery(includeCalendar = false) {
+    if (discoveryTimer && !includeCalendar) return;
+    clearTimeout(discoveryTimer);
+    discoveryTimer = setTimeout(() => {
+      discoveryTimer = undefined;
+      if (discovering) { scheduleDiscovery(includeCalendar); return; }
+      discovering = true;
+      void discover(db, workspaceId, Date.now(), includeCalendar ? calendar : undefined)
+        .then(checkDue).catch(e => log.warn("watch discovery failed",{err:String(e)}))
+        .finally(()=>{discovering=false;});
+    }, 1000);
+  }
   let ticks = 0;
   const sweep = setInterval(() => {
+    checkDue();
     // Clashes on the calendar, every 15 minutes (the agenda's own 5-minute cache).
+    if (ticks % 15 === 0) scheduleDiscovery(true);
     if (ticks++ % 15 === 0) void calendar.checkClashes(workspaceId).catch((e) => log.warn("clash check failed", { err: String(e) }));
     inbox.sweep().catch((e) => log.warn("sweep failed", { err: String(e) }));
     calendar.purgeStates().catch((e) => log.warn("oauth state purge failed", { err: String(e) }));
@@ -94,7 +120,9 @@ async function main() {
   const alert = new RuntimeDownAlert(inbox, platform.runner, workspaceId, cfg.DAYLINE_TIMEZONE);
 
   await runtimes.start(workspaceId); // a Talon paired in Settings, else the one on this server (spec §8.0, §8.1)
-  const app = createApp({ db, auth, setup, inbox, hub, platform, version: VERSION, publicUrl: cfg.DAYLINE_PUBLIC_URL, runtimes, notifier, calendar, webDist: cfg.DAYLINE_WEB_DIST, mcpApps, integrations });
+  scheduleDiscovery(true);
+  checkDue();
+  const app = createApp({ watchHooks: { key: cfg.DAYLINE_MASTER_KEY, event: checks.event.bind(checks), flush }, db, auth, setup, inbox, hub, platform, version: VERSION, publicUrl: cfg.DAYLINE_PUBLIC_URL, runtimes, notifier, calendar, webDist: cfg.DAYLINE_WEB_DIST, mcpApps, integrations });
   const server = serve({ fetch: app.fetch, port: cfg.DAYLINE_PORT, hostname: cfg.DAYLINE_HOST });
   log.info("dayline listening", { url: `http://${cfg.DAYLINE_HOST}:${cfg.DAYLINE_PORT}`, workspaceId });
   // A fresh install: the browser asks for this code to create the owner (a new code on every start until then).
@@ -121,6 +149,7 @@ async function main() {
 
   const shutdown = async () => {
     clearInterval(sweep);
+    clearTimeout(discoveryTimer);
     waker.stop();
     await runtimes.stopAll().catch(() => {});
     server.close();

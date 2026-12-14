@@ -7,6 +7,7 @@ import { moduleEnabled } from "../../core/module-state.js";
 import { defineOp, granted, type OperationRunner, type Readers, type ServerModule, type SearchHit } from "../../core/operations.js";
 import { OPENUI_SPEC } from "@dayline/contracts";
 import { HOUSE_RULES } from "../../core/house-rules.js";
+import { watchOperations, type WatchDeps } from "./watch-ops.js";
 
 const workspaceManifest: ModuleManifest = { id: "workspace", title: "Workspace", summary: "Finding, reading and linking records across every module.", dependsOn: [], core: true, entities: [], events: ["link.created", "link.deleted"] };
 
@@ -14,7 +15,7 @@ const workspaceManifest: ModuleManifest = { id: "workspace", title: "Workspace",
  * Cross-module tools (architecture §D.7, §D.8): the guide, context, search, links and the change feed.
  * Five small tools instead of one tool per record type per module.
  */
-export function workspaceModule(db: Db, all: () => ServerModule[], links: Links, runner: () => OperationRunner, readers: () => Readers): ServerModule {
+export function workspaceModule(db: Db, all: () => ServerModule[], links: Links, runner: () => OperationRunner, readers: () => Readers, watchDeps?: WatchDeps): ServerModule {
   const enabledModules = async (ws: string) => {
     const out: ServerModule[] = [];
     for (const m of all()) if (m.manifest.id !== "workspace" && (await moduleEnabled(db, ws, m.manifest))) out.push(m);
@@ -170,6 +171,7 @@ export function workspaceModule(db: Db, all: () => ServerModule[], links: Links,
           });
         },
       }),
+      ...watchOperations(db, all, watchDeps),
     ],
   };
 }

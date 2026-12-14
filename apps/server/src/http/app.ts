@@ -11,6 +11,7 @@ import { registerInbox } from "./routes/inbox.js";
 import { registerModules } from "./routes/modules.js";
 import { registerMcpApps } from "./routes/mcp-apps.js";
 import { registerComposio } from "./routes/composio.js";
+import { registerWatchHooks } from "./routes/watch-hooks.js";
 import { registerOps } from "./routes/ops.js";
 import { registerRuntime } from "./routes/runtime.js";
 import { registerChat } from "./routes/chat.js";
@@ -67,6 +68,7 @@ export function createApp(d: Deps) {
   registerModules(w, d);
   registerMcpApps(w, d);
   registerOps(w, d);
+  registerWatchHooks(app, w, d);
   registerRuntime(w, d);
   registerIntegrations(w, d);
   registerComposio(w, d);

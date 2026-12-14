@@ -19,6 +19,80 @@ async function agent(page: Page) {
   const calls = await stubApi(page, [], { agent: true });
   let heartbeat = { enabled: true, intervalMinutes: 60, minIntervalMinutes: 5, uptimeMs: 3 * 3_600_000 };
   let skills = [{ id: "invoice-chaser", name: "invoice-chaser", description: "Chase unpaid invoices politely", enabled: true }, { id: "weekly-review", name: "weekly-review", description: "Sum up the week on Fridays", enabled: false }];
+  let watches = [
+    {
+      id: "wat_1",
+      watchKey: "wk_1",
+      taskId: null,
+      title: "Alex's proposal",
+      source: "local",
+      config: { subject: "Proposal thread 42", condition: "Check for a reply Friday at 9 AM", mode: "deadline", intervalMinutes: 60 },
+      state: "active",
+      revision: 1,
+      nextCheckAt: new Date(Date.now() + 3_600_000).toISOString() as string | null,
+      lastCheckedAt: min(10) as string | null,
+      lastError: null,
+      checks: 4,
+      requests: 2,
+      turns: 0,
+      createdAt: min(120),
+      updatedAt: min(10),
+      work: null,
+    },
+  ];
+  await page.route("**/api/w/ws1/ops/*", async (r) => {
+    const req = r.request();
+    const opName = decodeURIComponent(new URL(req.url()).pathname.split("/").pop() ?? "");
+    const body = req.postDataJSON?.() ?? {};
+    calls.push({ method: req.method(), path: new URL(req.url()).pathname, body });
+    if (opName === "watch_list") {
+      const filtered = body.state && body.state !== "all" ? watches.filter((w) => w.state === body.state) : watches;
+      return r.fulfill({ json: { watches: filtered } });
+    }
+    if (opName === "watch_sources") {
+      return r.fulfill({
+        json: {
+          sources: [
+            { source: "local", label: "Local reminder / deadline", available: true, modes: ["deadline"], defaultIntervalMinutes: 60, questions: ["Check at deadline"], requiredArgs: ["subject", "condition"] },
+            { source: "digest", label: "Daily digest", available: true, modes: ["continuous"], defaultIntervalMinutes: 1440, questions: ["Daily summary"], requiredArgs: ["subject", "condition"] },
+          ],
+        },
+      });
+    }
+    if (opName === "watch_upsert") {
+      if (body.id) {
+        watches = watches.map((w) => (w.id === body.id ? { ...w, title: body.title, source: body.source, config: body.config, revision: w.revision + 1 } : w));
+        return r.fulfill({ json: { watch: watches.find((w) => w.id === body.id), created: false } });
+      }
+      const created = {
+        id: `wat_${watches.length + 1}`,
+        watchKey: `wk_${watches.length + 1}`,
+        taskId: null,
+        title: body.title,
+        source: body.source,
+        config: body.config,
+        state: "active",
+        revision: 1,
+        nextCheckAt: body.config.delivery === "webhook" ? null : new Date(Date.now() + 900_000).toISOString(),
+        lastCheckedAt: null,
+        lastError: null,
+        checks: 0,
+        requests: 0,
+        turns: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        work: null,
+      };
+      watches = [created, ...watches];
+      return r.fulfill({ json: { watch: created, created: true } });
+    }
+    if (opName === "watch_set_state") {
+      const nextState = body.action === "pause" ? "paused" : body.action === "resume" ? "active" : "stopped";
+      watches = watches.map((w) => (w.id === body.id ? { ...w, state: nextState, revision: w.revision + 1 } : w));
+      return r.fulfill({ json: { watch: watches.find((w) => w.id === body.id) } });
+    }
+    return r.fallback();
+  });
   const failed = { id: "r1", kind: "heartbeat", label: "Heartbeat #21", startedAt: min(90), endedAt: min(88), status: "failed", error: "fetch failed" };
   const ok = { id: "r2", kind: "dream", label: "Memory consolidation", startedAt: min(40), endedAt: min(38), status: "ok", transcript: "dreams/dream-1.md" };
   await page.route("**/api/w/ws1/runtime", (r) => r.fulfill({ json: { configured: true, type: "talon", health: { state: "up", latencyMs: 5, version: "bridge-v1" }, capabilities: CAPS, connection: null, canConnectLocal: true } }));
@@ -134,4 +208,41 @@ test("the Agent opens from Chat as a panel, and an old /agent link lands in it (
   await page.goto("/agent?tab=skills&item=invoice-chaser");
   await expect(page).toHaveURL(/\/chat\?.*agent=skills/);
   await expect(panel(page).getByText("An invoice is 7 days late.")).toBeVisible();
+});
+
+test("watching lists responsibilities, expands details, pauses/resumes, and creates a watch", async ({ page }) => {
+  const calls = await agent(page);
+  await page.goto("/chat?agent=overview");
+  const watching = panel(page).getByRole("region", { name: "Watching" });
+  await expect(watching.getByText("Alex's proposal")).toBeVisible();
+  await watching.getByRole("button", { name: /Alex's proposal/ }).click();
+  await expect(watching.getByText("Check for a reply Friday at 9 AM")).toBeVisible();
+  await watching.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect.poll(() => sent(calls, "/ops/watch_set_state").map((c) => c.body)).toEqual([{ id: "wat_1", expected_revision: 1, action: "pause" }]);
+  await watching.getByRole("button", { name: "New watch" }).click();
+  await watching.getByLabel("Title").fill("Vendor quote");
+  await watching.getByLabel("Subject").fill("Quote email");
+  await watching.getByLabel("Condition").fill("Reply by Tuesday");
+  await watching.getByRole("button", { name: "Create watch" }).click();
+  await expect(watching.getByText("Vendor quote")).toBeVisible();
+});
+
+test("webhook delivery waits for a sender and exposes its setup on the watch", async ({ page }, info) => {
+  const calls = await agent(page);
+  await page.route("**/watches/*/hook", r=>r.fulfill({json:{url:"https://example.test/api/watch-events/ws1/wat_2",token:"test",subject:"42"}}));
+  await page.goto("/chat?agent=overview");
+  const section = panel(page).getByRole("region", {name:"Watching"});
+  await section.getByRole("button",{name:"New watch"}).click();
+  await section.getByLabel("Title").fill("Message received");
+  await section.getByLabel("Subject").fill("42");
+  await section.getByLabel("Condition").fill("Draft a response");
+  await section.getByLabel("Start on webhook events").check();
+  await section.getByRole("button",{name:"Create watch"}).click();
+  await expect(section.getByText("Message received")).toBeVisible();
+  await section.getByRole("button",{name:/Message received/}).click();
+  await expect(section.getByText("Copy token")).toBeVisible();
+  expect(sent(calls,"/ops/watch_upsert")[0]?.body).toMatchObject({config:{delivery:"webhook"}});
+  await section.getByText("Copy URL").scrollIntoViewIfNeeded();
+  expect(await section.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  if(process.env.VISUAL) await page.screenshot({path:info.outputPath("webhook.png")});
 });

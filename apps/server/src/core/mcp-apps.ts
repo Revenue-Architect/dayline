@@ -81,6 +81,60 @@ export class McpApps {
     try { return await fn(client, r); } finally { void client.close(); }
   }
 
+  private catalogs = new Map<string, { at: number; names: string[] }>();
+
+  private async catalog(client: Client, key: string, count: () => void) {
+    const cached = this.catalogs.get(key);
+    if (cached && Date.now() - cached.at < 15 * 60_000) return cached.names;
+    const names: string[] = [], seen = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      count();
+      const page = await client.listTools({cursor});
+      for (const t of page.tools) {
+        if (t.annotations?.readOnlyHint && t.inputSchema.properties?.thread) names.push(t.name);
+      }
+      cursor = page.nextCursor;
+      if (cursor && seen.has(cursor)) throw new Error("Repeated catalog page");
+      if (cursor) seen.add(cursor);
+    } while (cursor);
+    this.catalogs.set(key,{at:Date.now(),names});
+    return names;
+  }
+
+  watchTools(ws:string, id:string) {
+    return this.with(ws,id,client=>this.catalog(client, ws+"/"+id, ()=>{}));
+  }
+
+  /** Data reads have their own catalog, independent of widget rendering. */
+  async watchRead(ws: string, id: string, cfg: { tool?: string; resourceUri?: string }, args: Record<string, unknown>, count: () => void) {
+    return this.with(ws, id, async client => {
+      if (cfg.resourceUri) {
+        count();
+        const r = await client.readResource({ uri: cfg.resourceUri });
+        const part = r.contents[0];
+        if (!part || !("text" in part)) throw new Error("The resource has no structured data");
+        return JSON.parse(part.text) as unknown;
+      }
+      const key = ws+"/"+id;
+      const names = await this.catalog(client, key, count);
+      if (!cfg.tool || !names.includes(cfg.tool)) {
+        this.catalogs.delete(key);
+        throw new Error("This check needs a read-only thread tool");
+      }
+      count();
+      const r = await client.callTool({ name: cfg.tool, arguments: args });
+      if (r.isError) {
+        this.catalogs.delete(key);
+        throw new Error("The thread read failed");
+      }
+      if (r.structuredContent) return r.structuredContent;
+      const first = Array.isArray(r.content) ? r.content[0] : undefined;
+      if (first?.type === "text") return JSON.parse(first.text) as unknown;
+      throw new Error("The thread result was incomplete");
+    });
+  }
+
   /** The server's tools that come with a widget. */
   tools(ws: string, id: string): Promise<McpAppTool[]> {
     return this.with(ws, id, async (c) => (await c.listTools()).tools.flatMap((t) => {

@@ -36,11 +36,13 @@ function mcp(): Server {
   const s = new Server({ name: "demo-mcp-app", version: "1.0.0" }, { capabilities: { tools: {}, resources: {} } });
   s.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [
+      { name:"read_thread", annotations:{readOnlyHint:true}, inputSchema:{type:"object",properties:{thread:{type:"string"},after:{type:"string"}}} },
       { name: "count_tasks_widget", description: "Show a counter starting at n.", inputSchema: { type: "object", properties: { n: { type: "number" } } }, _meta: { ui: { resourceUri: URI } } },
       { name: "add_one", description: "Add one to n.", inputSchema: { type: "object", properties: { n: { type: "number" } } } },
     ],
   }));
   s.setRequestHandler(CallToolRequestSchema, async (r) => {
+    if (r.params.name === "read_thread") return {content:[],structuredContent:{messages:[{id:"m1",author:"client@example.test",threadId:r.params.arguments?.thread}],cursor:"m1"}};
     const n = Number((r.params.arguments as { n?: number } | undefined)?.n ?? 0);
     const count = r.params.name === "add_one" ? n + 1 : n;
     return { content: [{ type: "text", text: String(count) }], structuredContent: { count } };

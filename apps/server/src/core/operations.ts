@@ -47,6 +47,8 @@ export interface Operation<I = unknown, O = unknown> {
    * write has committed (live updates, sending an approved action), never on an idempotent replay.
    */
   handler?: (ctx: OpContext, input: I) => Promise<{ result: O; changes?: OpChange[]; afterCommit?: () => void | Promise<void> }>;
+  /** Refresh external evidence without holding a database transaction. */
+  prepare?: (scope: OpScope, input: I) => Promise<void>;
   /** A read that needs no transaction of its own. */
   direct?: (scope: OpScope, input: I) => Promise<O>;
 }
@@ -171,6 +173,7 @@ export class OperationRunner {
     const input = op.input.parse(raw);
     if (op.direct) return (await op.direct(scope, input)) as O;
     if (!op.handler) throw new AppError("INTERNAL", `${name} has no handler`);
+    if (op.prepare) await op.prepare(scope, input);
     // 4. One transaction: idempotency, the change, its log rows.
     const key = (input as { idempotency_key?: string }).idempotency_key;
     const out = await withTx(this.db, async (tx) => {

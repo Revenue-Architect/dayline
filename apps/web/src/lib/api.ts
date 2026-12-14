@@ -140,6 +140,12 @@ export const api = {
   act: (ws: string, id: string, a: Omit<CardHumanAction, "idempotency_key">) => op(ws, "inbox_act", { ...a, card_id: id, idempotency_key: newKey() }),
   editDraft: (ws: string, id: string, fields: Record<string, string>, expected_version: number) =>
     op(ws, "inbox_edit_draft", { card_id: id, fields, expected_version, idempotency_key: newKey() }),
+  /** Proactive work watches (ADR-065): reuse the generic operation endpoint. */
+  watchHook: (ws: string, id: string) => req<{url:string;token:string;subject:string}>(`/api/w/${ws}/watches/${id}/hook`),
+  watchSources: (ws: string, input: OpMap["watch_sources"]["input"] = {}) => op(ws, "watch_sources", input),
+  watchList: (ws: string, input: OpMap["watch_list"]["input"] = {}) => op(ws, "watch_list", input),
+  watchUpsert: (ws: string, input: OpMap["watch_upsert"]["input"]) => op(ws, "watch_upsert", input),
+  watchSetState: (ws: string, input: OpMap["watch_set_state"]["input"]) => op(ws, "watch_set_state", input),
 };
 
 export interface McpAppServer { id: string; label: string; url: string; createdAt: string; hasToken: boolean }

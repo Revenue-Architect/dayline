@@ -39,6 +39,9 @@
     "public.tasks (r)",
     "public.users (r)",
     "public.views (r)",
+    "public.watch_events (r)",
+    "public.watch_work (r)",
+    "public.watches (r)",
     "public.workspace_modules (r)",
     "public.workspaces (r)"
   ],
@@ -532,6 +535,18 @@
         "type": "jsonb",
         "not_null": true,
         "default": "'[]'::jsonb"
+      },
+      {
+        "name": "watch_work_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "watch_revision",
+        "type": "integer",
+        "not_null": false,
+        "default": null
       }
     ],
     "public.chat_sessions": [
@@ -2617,6 +2632,222 @@
         "default": "now()"
       }
     ],
+    "public.watch_events": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "watch_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "event_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "received_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.watch_work": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "watch_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "revision",
+        "type": "integer",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "reason",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "evidence",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'{}'::jsonb"
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "not_null": true,
+        "default": "'pending'::text"
+      },
+      {
+        "name": "run_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "result",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'{}'::jsonb"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
+    "public.watches": [
+      {
+        "name": "workspace_id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "id",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "task_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "watch_key",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "not_null": true,
+        "default": null
+      },
+      {
+        "name": "config",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'{}'::jsonb"
+      },
+      {
+        "name": "state",
+        "type": "text",
+        "not_null": true,
+        "default": "'active'::text"
+      },
+      {
+        "name": "revision",
+        "type": "integer",
+        "not_null": true,
+        "default": "1"
+      },
+      {
+        "name": "next_check_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": "now()"
+      },
+      {
+        "name": "last_checked_at",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "last_error",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "snapshot",
+        "type": "jsonb",
+        "not_null": true,
+        "default": "'{}'::jsonb"
+      },
+      {
+        "name": "lease_id",
+        "type": "text",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "lease_until",
+        "type": "timestamp with time zone",
+        "not_null": false,
+        "default": null
+      },
+      {
+        "name": "checks",
+        "type": "integer",
+        "not_null": true,
+        "default": "0"
+      },
+      {
+        "name": "requests",
+        "type": "integer",
+        "not_null": true,
+        "default": "0"
+      },
+      {
+        "name": "turns",
+        "type": "integer",
+        "not_null": true,
+        "default": "0"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "not_null": true,
+        "default": "now()"
+      }
+    ],
     "public.workspace_modules": [
       {
         "name": "workspace_id",
@@ -2781,6 +3012,18 @@
         "name": "cards_title_check",
         "type": "c",
         "def": "CHECK (length(title) <= 80)"
+      },
+      {
+        "name": "cards_watch_work_pair",
+        "type": "c",
+        "def": "CHECK ((watch_work_id IS NULL) = (watch_revision IS NULL))"
+      },
+      {
+        "name": "cards_watch_work_revision_fk",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, watch_work_id, watch_revision) REFERENCES watch_work(workspace_id, id, revision) ON DELETE SET NULL (watch_work_id, watch_revision)",
+        "on_delete": "set null",
+        "on_update": "no action"
       },
       {
         "name": "cards_workspace_id_fkey",
@@ -3554,6 +3797,122 @@
         "on_update": "no action"
       }
     ],
+    "public.watch_events": [
+      {
+        "name": "watch_events_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, watch_id, event_id)"
+      },
+      {
+        "name": "watch_events_workspace_id_watch_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, watch_id) REFERENCES watches(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      }
+    ],
+    "public.watch_work": [
+      {
+        "name": "watch_work_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "watch_work_revision_check",
+        "type": "c",
+        "def": "CHECK (revision > 0)"
+      },
+      {
+        "name": "watch_work_status_check",
+        "type": "c",
+        "def": "CHECK (status = ANY (ARRAY['pending'::text, 'running'::text, 'attention'::text, 'done'::text, 'waiting'::text, 'superseded'::text, 'no_action'::text]))"
+      },
+      {
+        "name": "watch_work_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "watch_work_workspace_id_id_revision_key",
+        "type": "u",
+        "def": "UNIQUE (workspace_id, id, revision)"
+      },
+      {
+        "name": "watch_work_workspace_id_watch_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, watch_id) REFERENCES watches(workspace_id, id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "watch_work_workspace_id_watch_id_revision_key",
+        "type": "u",
+        "def": "UNIQUE (workspace_id, watch_id, revision)"
+      }
+    ],
+    "public.watches": [
+      {
+        "name": "watches_check",
+        "type": "c",
+        "def": "CHECK ((lease_id IS NULL) = (lease_until IS NULL))"
+      },
+      {
+        "name": "watches_checks_check",
+        "type": "c",
+        "def": "CHECK (checks >= 0)"
+      },
+      {
+        "name": "watches_pkey",
+        "type": "p",
+        "def": "PRIMARY KEY (workspace_id, id)"
+      },
+      {
+        "name": "watches_requests_check",
+        "type": "c",
+        "def": "CHECK (requests >= 0)"
+      },
+      {
+        "name": "watches_revision_check",
+        "type": "c",
+        "def": "CHECK (revision > 0)"
+      },
+      {
+        "name": "watches_source_check",
+        "type": "c",
+        "def": "CHECK (char_length(source) >= 1 AND char_length(source) <= 40)"
+      },
+      {
+        "name": "watches_state_check",
+        "type": "c",
+        "def": "CHECK (state = ANY (ARRAY['active'::text, 'paused'::text, 'stopped'::text]))"
+      },
+      {
+        "name": "watches_turns_check",
+        "type": "c",
+        "def": "CHECK (turns >= 0)"
+      },
+      {
+        "name": "watches_workspace_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+        "on_delete": "cascade",
+        "on_update": "no action"
+      },
+      {
+        "name": "watches_workspace_id_task_id_fkey",
+        "type": "f",
+        "def": "FOREIGN KEY (workspace_id, task_id) REFERENCES tasks(workspace_id, id) ON DELETE SET NULL (task_id)",
+        "on_delete": "set null",
+        "on_update": "no action"
+      },
+      {
+        "name": "watches_workspace_id_watch_key_key",
+        "type": "u",
+        "def": "UNIQUE (workspace_id, watch_key)"
+      }
+    ],
     "public.workspace_modules": [
       {
         "name": "workspace_modules_pkey",
@@ -3675,6 +4034,10 @@
       {
         "name": "cards_triage",
         "def": "CREATE INDEX cards_triage ON public.cards USING btree (workspace_id, state, priority, due_at)"
+      },
+      {
+        "name": "cards_watch_work_ref",
+        "def": "CREATE INDEX cards_watch_work_ref ON public.cards USING btree (workspace_id, watch_work_id, watch_revision) WHERE (watch_work_id IS NOT NULL)"
       }
     ],
     "public.chat_sessions": [
@@ -4065,6 +4428,52 @@
       {
         "name": "views_pkey",
         "def": "CREATE UNIQUE INDEX views_pkey ON public.views USING btree (workspace_id, id)"
+      }
+    ],
+    "public.watch_events": [
+      {
+        "name": "watch_events_pkey",
+        "def": "CREATE UNIQUE INDEX watch_events_pkey ON public.watch_events USING btree (workspace_id, watch_id, event_id)"
+      }
+    ],
+    "public.watch_work": [
+      {
+        "name": "watch_work_pkey",
+        "def": "CREATE UNIQUE INDEX watch_work_pkey ON public.watch_work USING btree (workspace_id, id)"
+      },
+      {
+        "name": "watch_work_status",
+        "def": "CREATE INDEX watch_work_status ON public.watch_work USING btree (workspace_id, status, created_at)"
+      },
+      {
+        "name": "watch_work_workspace_id_id_revision_key",
+        "def": "CREATE UNIQUE INDEX watch_work_workspace_id_id_revision_key ON public.watch_work USING btree (workspace_id, id, revision)"
+      },
+      {
+        "name": "watch_work_workspace_id_watch_id_revision_key",
+        "def": "CREATE UNIQUE INDEX watch_work_workspace_id_watch_id_revision_key ON public.watch_work USING btree (workspace_id, watch_id, revision)"
+      }
+    ],
+    "public.watches": [
+      {
+        "name": "watches_due",
+        "def": "CREATE INDEX watches_due ON public.watches USING btree (workspace_id, next_check_at) WHERE ((state = 'active'::text) AND (next_check_at IS NOT NULL))"
+      },
+      {
+        "name": "watches_lease",
+        "def": "CREATE INDEX watches_lease ON public.watches USING btree (workspace_id, lease_until) WHERE (lease_until IS NOT NULL)"
+      },
+      {
+        "name": "watches_pkey",
+        "def": "CREATE UNIQUE INDEX watches_pkey ON public.watches USING btree (workspace_id, id)"
+      },
+      {
+        "name": "watches_task",
+        "def": "CREATE INDEX watches_task ON public.watches USING btree (workspace_id, task_id) WHERE (task_id IS NOT NULL)"
+      },
+      {
+        "name": "watches_workspace_id_watch_key_key",
+        "def": "CREATE UNIQUE INDEX watches_workspace_id_watch_key_key ON public.watches USING btree (workspace_id, watch_key)"
       }
     ],
     "public.workspace_modules": [

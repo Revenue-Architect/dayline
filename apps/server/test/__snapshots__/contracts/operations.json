@@ -800,5 +800,63 @@
       "agent"
     ],
     "tool": true
+  },
+  {
+    "name": "watch_sources",
+    "module": "workspace",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "watch_list",
+    "module": "workspace",
+    "effect": "read",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "watch_upsert",
+    "module": "workspace",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "watch_set_state",
+    "module": "workspace",
+    "effect": "write",
+    "actors": [
+      "human",
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "workspace_pending",
+    "module": "workspace",
+    "effect": "read",
+    "actors": [
+      "agent"
+    ],
+    "tool": true
+  },
+  {
+    "name": "workspace_finish",
+    "module": "workspace",
+    "effect": "write",
+    "actors": [
+      "agent"
+    ],
+    "tool": true
   }
 ]

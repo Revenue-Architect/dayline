@@ -11,6 +11,38 @@ import type { WorkspaceScope } from "./workspace.js";
  */
 const isOn = (mod: ModuleManifest, stored: boolean | undefined) => (mod.core ? true : stored ?? true);
 
+const WAKE_MODULES = MANIFESTS.filter((m) => m.wakeOn?.length).map((m) => m.id);
+const WAKE_MODULE_SET = new Set(WAKE_MODULES);
+const WAKE_MODULE_SQL = WAKE_MODULES.map((id) => `'${id}'`).join(",");
+
+/**
+ * SQL predicate on `watches` alias `w`: the watch's source module (and linked tasks module) is enabled,
+ * and auto-discovered watches for `wakeOn` modules still have automatic start (`config.wake`) turned on.
+ */
+export const WATCH_ALLOWED_SQL = `not exists(select 1 from workspace_modules m where m.workspace_id=w.workspace_id and not m.enabled and
+  (m.module_id=case w.source when 'mcp' then 'apps' when 'composio' then 'integrations' else w.source end
+  or (w.task_id is not null and m.module_id='tasks')))
+  and (w.source not in (${WAKE_MODULE_SQL})
+  or exists(select 1 from workspace_modules m where m.workspace_id=w.workspace_id
+    and m.module_id=w.source and m.enabled and coalesce((m.config->>'wake')::boolean, false)))`;
+
+/** Mirrors WATCH_ALLOWED_SQL for read/listing checks outside a watch SQL query. */
+export async function watchSourceAllowed(db: Db | Tx, workspaceId: string, source: string, taskId?: string | null): Promise<boolean> {
+  const modId = source === "mcp" ? "apps" : source === "composio" ? "integrations" : source;
+  const ids = taskId && modId !== "tasks" ? [modId, "tasks"] : [modId];
+  const rows = new Map(
+    (await db.query<{ module_id: string; enabled: boolean; config: { wake?: boolean } | null }>(
+      "select module_id, enabled, config from workspace_modules where workspace_id=$1 and module_id=any($2::text[])",
+      [workspaceId, ids],
+    )).rows.map((r) => [r.module_id, r]),
+  );
+  if (taskId && rows.get("tasks")?.enabled === false) return false;
+  const srcRow = rows.get(modId);
+  if (srcRow?.enabled === false) return false;
+  if (WAKE_MODULE_SET.has(modId)) return srcRow?.enabled === true && !!srcRow.config?.wake;
+  return true;
+}
+
 /** Is a module on for this workspace? */
 export async function moduleEnabled(db: Db | Tx, workspaceId: string, mod: ModuleManifest): Promise<boolean> {
   if (mod.core) return true;

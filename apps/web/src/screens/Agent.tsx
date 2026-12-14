@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, CircleAlert, Clock3, FileText, HeartPulse, Moon, Pin, RefreshCw, Search, Workflow } from "lucide-react";
+import { ChevronRight, CircleAlert, Clock3, Eye, FileText, HeartPulse, Moon, Pause, Pin, Play, Plus, RefreshCw, RotateCcw, Search, Square, Workflow } from "lucide-react";
 import { Alert, Button, CopyButton, EmptyState, Input, SegmentedTabs, Skeleton, Switch, cn, toast } from "@dayline/ui";
-import type { ActivityEntry, AgentRun, MemoryItem, SkillInfo } from "@dayline/contracts";
+import type { ActivityEntry, AgentRun, MemoryItem, SkillInfo, WatchConfig, WatchItem, WatchMode, WatchUserSource } from "@dayline/contracts";
 import { ApiError, api, can, type AgentStatus } from "../lib/api";
 import { ConnectAgent } from "../components/ConnectAgent";
 import { useSession } from "../lib/session";
@@ -109,6 +109,7 @@ function Overview({ status, loading, error, onTab }: { status?: AgentStatus; loa
   const down = !!status.health && status.health.state !== "up";
   const hidden = down ? "Can't reach your agent" : "Only owners and admins see the agent's log";
   return (
+    <>
     <dl className="agent-facts">
       <Fact label="Status">
         <span className="flex flex-wrap items-center gap-2">
@@ -141,6 +142,8 @@ function Overview({ status, loading, error, onTab }: { status?: AgentStatus; loa
         ) : <span className="text-ink-muted">{status.logRead ? "No errors in the recent log" : hidden}</span>}
       </Fact>
     </dl>
+    <WatchingSection />
+    </>
   );
 }
 
@@ -217,9 +220,518 @@ function Heartbeat({ status, down }: { status: AgentStatus; down: boolean }) {
           ) : <span>{hb.enabled ? `On · every ${minutesWord(hb.intervalMinutes)}` : "Off"}</span>}
           <span className="text-ink-muted">{hb.enabled || down ? next : ""}</span>
         </span>
-        <span className="text-[12.5px] text-ink-faint">When this is on, your agent wakes by itself, checks its goals and posts what it finds to your Inbox.</span>
+        <span className="text-[12.5px] text-ink-faint">Each full heartbeat uses your model. Watching works with it off. Track ongoing goals as assigned tasks.</span>
       </span>
     </Fact>
+  );
+}
+
+// ------------------------------------------------------------------------------------------- watching
+
+const USER_SOURCES: WatchUserSource[] = ["local", "mcp", "composio", "digest"];
+const isUserSource = (s: string): s is WatchUserSource => (USER_SOURCES as string[]).includes(s);
+
+function watchStatusMeta(w: WatchItem): { role: StatusRole; label: string } {
+  if (w.work?.status === "attention") return { role: "warn", label: "Needs attention" };
+  if (w.lastError) return { role: "danger", label: "Error" };
+  if (w.state === "paused") return { role: "neutral", label: "Paused" };
+  if (w.state === "stopped") return { role: "neutral", label: "Stopped" };
+  return { role: "ok", label: "Active" };
+}
+
+interface WatchFormState {
+  webhook: boolean;
+  fields: string;
+  aliases: string;
+  id?: string;
+  expectedRevision?: number;
+  title: string;
+  source: WatchUserSource;
+  serverId: string;
+  accountId: string;
+  tool: string;
+  resourceUri: string;
+  subject: string;
+  condition: string;
+  mode: WatchMode;
+  deadline: string;
+  intervalMinutes: string;
+}
+
+const emptyWatchForm = (): WatchFormState => ({
+  title: "",
+  webhook: false, fields: "", aliases: "",
+  source: "local",
+  serverId: "",
+  accountId: "",
+  tool: "",
+  resourceUri: "",
+  subject: "",
+  condition: "",
+  mode: "continuous",
+  deadline: "",
+  intervalMinutes: "15",
+});
+
+function formFromWatch(w: WatchItem): WatchFormState {
+  const cfg = (w.config ?? {}) as Partial<WatchConfig>;
+  return {
+    id: w.id,
+    expectedRevision: w.revision,
+    webhook: cfg.delivery === "webhook", fields: cfg.fields?.join(", ") ?? "", aliases: cfg.aliases?.join(", ") ?? "",
+    title: w.title,
+    source: isUserSource(w.source) ? w.source : "local",
+    serverId: cfg.serverId ?? "",
+    accountId: cfg.accountId ?? "",
+    tool: cfg.tool ?? "",
+    resourceUri: cfg.resourceUri ?? "",
+    subject: cfg.subject ?? "",
+    condition: cfg.condition ?? "",
+    mode: cfg.mode ?? "continuous",
+    deadline: cfg.deadline ? localInput(cfg.deadline) : "",
+    intervalMinutes: String(cfg.intervalMinutes ?? 15),
+  };
+}
+
+function localInput(value: string) {
+  const d = new Date(value);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+}
+
+function HookDetails({ id }: { id: string }) {
+  const { ws } = useSession();
+  const hook = useQuery({queryKey:["watch-hook", ws.id, id], queryFn:()=>api.watchHook(ws.id,id), staleTime: Infinity, gcTime:0, retry:false});
+  if (hook.error) return <Alert variant="error">{hook.error.message}</Alert>;
+  if (!hook.data) return <span>Loading callback…</span>;
+  const {url,token,subject} = hook.data;
+  const copy = async (text:string) => {
+    try { await navigator.clipboard.writeText(text); toast("Copied"); }
+    catch { toast.error("Clipboard unavailable. Open Dayline over HTTPS."); }
+  };
+  return <div className="flex min-w-0 flex-col gap-2">
+    <span>POST a unique event ID and this subject to the callback URL. Use the token as a bearer token.</span>
+    <code className="break-all">{JSON.stringify({id:"event-1",subject,event:"changed"})}</code>
+    <div className="flex flex-wrap gap-1">
+      <Button size="sm" variant="secondary" onClick={()=>copy(url)}>Copy URL</Button>
+      <Button size="sm" variant="secondary" onClick={()=>copy(token)}>Copy token</Button>
+    </div>
+  </div>;
+}
+
+function WatchingSection() {
+  const { ws } = useSession();
+  const qc = useQueryClient();
+  const [scopeFilter, setScopeFilter] = useState<"all" | "active" | "paused" | "stopped">("all");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [form, setForm] = useState<WatchFormState | null>(null);
+
+  const watchesQ = useQuery({
+    queryKey: ["watches", ws.id, scopeFilter],
+    queryFn: () => api.watchList(ws.id, { state: scopeFilter }),
+    refetchInterval: 30_000,
+  });
+  const sourcesQ = useQuery({
+    queryKey: ["watch-sources", ws.id, form?.source],
+    queryFn: () => api.watchSources(ws.id, {source: form?.source}),
+    enabled: form?.source === "mcp" || form?.source === "composio",
+  });
+
+  const setStateMut = useMutation({
+    mutationFn: (input: { id: string; expected_revision: number; action: "pause" | "resume" | "stop" | "retry" }) =>
+      api.watchSetState(ws.id, input),
+    onSuccess: (_r, vars) => {
+      const verb = vars.action === "pause" ? "Paused" : vars.action === "resume" ? "Resumed" : vars.action === "stop" ? "Stopped" : "Retrying";
+      toast(verb);
+      qc.invalidateQueries({ queryKey: ["watches", ws.id] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const upsertMut = useMutation({
+    mutationFn: (f: WatchFormState) => {
+      const interval = Math.max(1, Math.round(Number(f.intervalMinutes) || 15));
+      const deadlineIso = f.deadline ? new Date(f.deadline).toISOString() : undefined;
+      const list = (text:string) => text.split(",").map(s=>s.trim()).filter(Boolean);
+      const original = watchesQ.data?.watches.find(w=>w.id===f.id);
+      const config: WatchConfig = {
+        ...(original?.source===f.source ? {arguments: original.config.arguments as WatchConfig["arguments"]} : {}),
+        delivery: f.webhook ? "webhook" : "auto",
+        ...(f.resourceUri ? {fields:list(f.fields)} : {}),
+        ...(f.aliases ? {aliases:list(f.aliases)} : {}),
+        subject: f.subject.trim(),
+        condition: f.condition.trim(),
+        mode: f.source === "local" ? "deadline" : f.mode,
+        intervalMinutes: f.source === "digest" ? 1440 : interval,
+        ...(deadlineIso ? { deadline: deadlineIso } : {}),
+        ...(f.source === "mcp" && f.serverId ? { serverId: f.serverId } : {}),
+        ...(f.source === "mcp" && f.tool ? { tool: f.tool.trim() } : {}),
+        ...(f.source === "mcp" && f.resourceUri ? { resourceUri: f.resourceUri.trim() } : {}),
+        ...(f.source === "composio" && f.accountId ? { accountId: f.accountId } : {}),
+        ...(f.source === "composio" && f.tool ? { tool: f.tool.trim() } : {}),
+      };
+      return api.watchUpsert(ws.id, {
+        ...(f.id ? { id: f.id, expected_revision: f.expectedRevision } : {}),
+        title: f.title.trim(),
+        source: f.source,
+        config,
+      });
+    },
+    onSuccess: (r) => {
+      toast(r.created ? "Watch created" : "Watch updated");
+      setForm(null);
+      qc.invalidateQueries({ queryKey: ["watches", ws.id] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const watches = watchesQ.data?.watches ?? [];
+  const sources = sourcesQ.data?.sources ?? [];
+
+  return (
+    <section aria-label="Watching" className="mt-6 flex flex-col gap-3 border-t border-line pt-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Eye className="h-4 w-4 text-ink-muted" aria-hidden />
+          <h3 className="m-0 text-sm font-semibold text-ink">Watching</h3>
+        </div>
+        <Button size="sm" variant="secondary" onClick={() => setForm(form ? null : emptyWatchForm())}>
+          <Plus className="mr-1 h-3.5 w-3.5" aria-hidden />
+          {form ? "Close" : "New watch"}
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter watches">
+        {(["all", "active", "paused", "stopped"] as const).map((st) => (
+          <button
+            key={st}
+            type="button"
+            onClick={() => setScopeFilter(st)}
+            aria-pressed={scopeFilter === st}
+            className={cn(
+              "rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+              scopeFilter === st ? "bg-ink text-panel" : "bg-well text-ink-muted hover:text-ink",
+            )}
+          >
+            {st[0]!.toUpperCase() + st.slice(1)}
+          </button>
+        ))}
+      </div>
+
+      {form && (
+        <form
+          className="flex flex-col gap-2.5 rounded-xl bg-well p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!form.title.trim() || !form.subject.trim() || !form.condition.trim()) {
+              toast.error("Title, subject, and condition are required.");
+              return;
+            }
+            upsertMut.mutate(form);
+          }}
+        >
+          <div className="text-xs font-semibold text-ink">{form.id ? "Edit watch" : "New watch"}</div>
+          <label className="flex flex-col gap-1 text-xs text-ink-muted">
+            Source
+            <select
+              className="agent-select"
+              value={form.source}
+              onChange={(e) => {
+                const src = e.target.value as WatchUserSource;
+                const match = sources.find((s) => s.source === src && s.available);
+                setForm({
+                  ...form,
+                  source: src,
+                  webhook: false, resourceUri: "", fields:"", aliases:"",
+                  serverId: match?.serverId ?? "",
+                  accountId: match?.accountId ?? "",
+                  tool: match?.tools?.[0] ?? "",
+                  mode: src === "local" ? "deadline" : form.mode,
+                  intervalMinutes: String(match?.defaultIntervalMinutes ?? (src === "digest" ? 1440 : 15)),
+                });
+              }}
+            >
+              <option value="local">Local reminder / deadline</option>
+              <option value="digest">Daily digest</option>
+              <option value="mcp">MCP server</option>
+              <option value="composio">Composio (Gmail / app)</option>
+            </select>
+          </label>
+          {sources.filter((s) => s.source === form.source && !s.available && s.onDemandReason).map((s, i) => (
+            <div key={i} className="text-xs text-ink-faint">{s.onDemandReason}</div>
+          ))}
+          <datalist id="compatible-tools">{sources.filter(s=>s.serverId===form.serverId || s.accountId===form.accountId).flatMap(s=>s.tools ?? []).map(t=><option key={t} value={t}/>)}</datalist>
+          {form.source === "mcp" && (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                MCP server
+                <select
+                  className="agent-select"
+                  required
+                  value={form.serverId}
+                  onChange={(e) => setForm({ ...form, serverId: e.target.value })}
+                >
+                  <option value="">Select server…</option>
+                  {sources.filter((s) => s.source === "mcp" && s.serverId).map((s) => (
+                    <option key={s.serverId} value={s.serverId}>{s.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                Tool or resource URI
+                <Input
+                  list="compatible-tools" required
+                  placeholder="tool name or resource://..."
+                  value={form.resourceUri || form.tool}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v.includes("://")) setForm({ ...form, resourceUri: v, tool: "" });
+                    else setForm({ ...form, tool: v, resourceUri: "" });
+                  }}
+                />
+              </label>
+            </div>
+          )}
+          {form.source === "composio" && (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                Account
+                <select
+                  className="agent-select"
+                  required
+                  value={form.accountId}
+                  onChange={(e) => setForm({ ...form, accountId: e.target.value, tool: sources.find(s=>s.accountId===e.target.value)?.tools?.[0] ?? "" })}
+                >
+                  <option value="">Select account…</option>
+                  {sources.filter((s) => s.source === "composio" && s.accountId).map((s) => (
+                    <option key={s.accountId} value={s.accountId}>{s.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                Tool
+                <Input
+                  list="compatible-tools" required
+                  placeholder="GMAIL_FETCH_MESSAGE_BY_THREAD_ID"
+                  value={form.tool}
+                  onChange={(e) => setForm({ ...form, tool: e.target.value })}
+                />
+              </label>
+            </div>
+          )}
+          <label className="flex flex-col gap-1 text-xs text-ink-muted">
+            Title
+            <Input
+              placeholder="Alex's proposal"
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              required
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-ink-muted">
+            Subject
+            <Input
+              placeholder="Proposal thread 42"
+              value={form.subject}
+              onChange={(e) => setForm({ ...form, subject: e.target.value })}
+              required
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-ink-muted">
+            Condition
+            <Input
+              placeholder="Follow up Friday if no reply"
+              value={form.condition}
+              onChange={(e) => setForm({ ...form, condition: e.target.value })}
+              required
+            />
+          </label>
+          {form.source === "mcp" && form.resourceUri && <label className="flex flex-col gap-1 text-xs text-ink-muted">
+            Resource fields, separated by commas
+            <Input required value={form.fields} onChange={e=>setForm({...form,fields:e.target.value})} />
+          </label>}
+          {(form.source==="mcp" || form.source==="composio") && !form.resourceUri && <label className="flex flex-col gap-1 text-xs text-ink-muted">
+            Your sending addresses, separated by commas
+            <Input value={form.aliases} onChange={e=>setForm({...form,aliases:e.target.value})} />
+          </label>}
+          {form.source !== "digest" && <label className="flex items-center gap-2 text-xs text-ink">
+            <input type="checkbox" checked={form.webhook} onChange={e=>setForm({...form,webhook:e.target.checked,mode:"continuous"})} />
+            Start on webhook events
+          </label>}
+          {form.webhook && <p className="m-0 text-xs text-ink-muted">After saving, open this watch to copy the callback URL and token. Checks start when a sender posts an event.</p>}
+          <div className="flex flex-wrap gap-2 [&_input]:max-w-full [&_label]:min-w-0">
+            {(form.source==="mcp" || form.source==="composio") && !form.webhook && <>
+            <label className="flex flex-col gap-1 text-xs text-ink-muted">
+              Mode
+              <select
+                className="agent-select"
+                value={form.mode}
+
+                onChange={(e) => setForm({ ...form, mode: e.target.value as WatchMode })}
+              >
+                <option value="continuous">Continuous</option>
+                <option value="deadline">Deadline only</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-ink-muted">
+              Interval (min)
+              <Input
+                type="number"
+                min={1}
+                disabled={form.mode === "deadline"}
+                value={form.intervalMinutes}
+                onChange={(e) => setForm({ ...form, intervalMinutes: e.target.value })}
+              />
+            </label>
+            </>}
+            <label className="flex flex-col gap-1 text-xs text-ink-muted">
+              {form.source === "digest" ? "First brief" : "Deadline"}
+              <Input
+                type="datetime-local"
+                required={form.mode === "deadline" && !form.webhook && form.source !== "local"}
+                value={form.deadline}
+                onChange={(e) => setForm({ ...form, deadline: e.target.value })}
+              />
+            </label>
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button type="button" size="sm" variant="ghost" onClick={() => setForm(null)}>Cancel</Button>
+            <Button type="submit" size="sm" disabled={upsertMut.isPending}>
+              {form.id ? "Save watch" : "Create watch"}
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {watchesQ.isLoading ? (
+        <Rows n={2} />
+      ) : watchesQ.isError ? (
+        <Alert variant="error">Couldn't load watches: {(watchesQ.error as Error).message}</Alert>
+      ) : !watches.length ? (
+        <EmptyState>Nothing being watched yet. Add a watch to monitor replies, deadlines, or daily commitments.</EmptyState>
+      ) : (
+        <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
+          {watches.map((w) => {
+            const open = expandedId === w.id;
+            const st = watchStatusMeta(w);
+            const cfg = (w.config ?? {}) as Partial<WatchConfig>;
+            const lastChecked = w.lastCheckedAt ? relative(w.lastCheckedAt) : "Waiting for first check";
+            const nextText = w.state !== "active" ? "" : w.lastError
+              ? w.lastError
+              : w.nextCheckAt
+                ? `Next check ${relative(w.nextCheckAt)}`
+                : cfg.delivery === "webhook" ? "Waiting for an event" : cfg.condition ?? "";
+            return (
+              <li key={w.id} className="py-2.5">
+                <button
+                  type="button"
+                  onClick={() => setExpandedId(open ? null : w.id)}
+                  aria-expanded={open}
+                  className="flex w-full flex-col gap-1 text-left sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                    <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform", open && "rotate-90")} aria-hidden />
+                    <span className="truncate text-sm font-medium text-ink">{w.title}</span>
+                    <StatusPill role={st.role}>{st.label}</StatusPill>
+                    <span className="text-xs text-ink-faint">{w.source}</span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-5 text-xs text-ink-muted sm:pl-0">
+                    <span>{lastChecked}</span>
+                    {nextText && <span className="truncate text-ink">{nextText}</span>}
+                  </span>
+                </button>
+
+                {open && (
+                  <div className="mt-2.5 flex flex-col gap-2.5 rounded-xl bg-well p-3 text-xs">
+                    {cfg.condition && (
+                      <div><span className="text-ink-muted">Condition: </span><span className="text-ink">{cfg.condition}</span></div>
+                    )}
+                    {cfg.subject && (
+                      <div><span className="text-ink-muted">Subject: </span><span className="text-ink">{cfg.subject}</span></div>
+                    )}
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-ink-muted">
+                      <span>Checks: <strong className="text-ink">{w.checks}</strong></span>
+                      <span>Requests: <strong className="text-ink">{w.requests}</strong></span>
+                      <span>Turns: <strong className="text-ink">{w.turns}</strong></span>
+                      {cfg.delivery !== "webhook" && cfg.mode !== "deadline" && cfg.intervalMinutes != null && <span>Every {minutesWord(cfg.intervalMinutes)}</span>}
+                    </div>
+                    {cfg.delivery === "webhook" && <HookDetails id={w.id} />}
+                    {w.lastError && (
+                      <div className="text-danger">Last error: {w.lastError}</div>
+                    )}
+                    {w.work && (
+                      <div className="flex flex-col gap-1 border-t border-line pt-2">
+                        <div className="text-ink-muted">
+                          Latest work ({w.work.status}, rev {w.work.revision}): <span className="text-ink">{w.work.reason}</span>
+                        </div>
+                        {w.work.evidence != null && (
+                          <pre className="m-0 max-h-28 overflow-auto rounded-lg bg-panel p-2 text-[11px] text-ink-muted">
+                            {typeof w.work.evidence === "string" ? w.work.evidence : JSON.stringify(w.work.evidence, null, 2)}
+                          </pre>
+                        )}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {w.work?.status === "attention" && (
+                        <Button
+                          size="sm"
+                          disabled={setStateMut.isPending}
+                          onClick={() => setStateMut.mutate({ id: w.id, expected_revision: w.revision, action: "retry" })}
+                        >
+                          <RotateCcw className="mr-1 h-3 w-3" aria-hidden />
+                          Try again
+                        </Button>
+                      )}
+                      {w.state === "active" && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={setStateMut.isPending}
+                          onClick={() => setStateMut.mutate({ id: w.id, expected_revision: w.revision, action: "pause" })}
+                        >
+                          <Pause className="mr-1 h-3 w-3" aria-hidden />
+                          Pause
+                        </Button>
+                      )}
+                      {(w.state === "paused" || w.state === "stopped") && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={setStateMut.isPending}
+                          onClick={() => setStateMut.mutate({ id: w.id, expected_revision: w.revision, action: "resume" })}
+                        >
+                          <Play className="mr-1 h-3 w-3" aria-hidden />
+                          Resume
+                        </Button>
+                      )}
+                      {w.state !== "stopped" && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={setStateMut.isPending}
+                          onClick={() => setStateMut.mutate({ id: w.id, expected_revision: w.revision, action: "stop" })}
+                        >
+                          <Square className="mr-1 h-3 w-3" aria-hidden />
+                          Stop
+                        </Button>
+                      )}
+                      {isUserSource(w.source) && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setForm(formFromWatch(w))}
+                        >
+                          Edit
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 

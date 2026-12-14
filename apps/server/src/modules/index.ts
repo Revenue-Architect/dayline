@@ -31,7 +31,7 @@ export function createPlatform(db: Db, inbox: InboxService, onChange?: (workspac
   let runner: OperationRunner | null = null;
   // Busy time and dates from every module, for Calendar's free time and load and the dates layer (spec 2026-12-01 §3.3, D11).
   const readers = gatherReaders(() => modules);
-  modules = [inboxModule(inbox, db, links), tasksModule(links), notesModule(), calendarModule(() => calendar ?? null, inbox, db, () => readers), viewsModule(() => (runner ? { known: inbox.buttonOperations!, effect: inbox.operationEffect! } : null)), appsModule(() => mcpApps ?? null), integrationsModule(() => integrations ?? null, inbox), crmModule(db, links), projectsModule(db, links), financeModule(db, links), workspaceModule(db, () => modules, links, () => runner!, () => readers)];
+  modules = [inboxModule(inbox, db, links), tasksModule(links), notesModule(), calendarModule(() => calendar ?? null, inbox, db, () => readers), viewsModule(() => (runner ? { known: inbox.buttonOperations!, effect: inbox.operationEffect! } : null)), appsModule(() => mcpApps ?? null), integrationsModule(() => integrations ?? null, inbox), crmModule(db, links), projectsModule(db, links), financeModule(db, links), workspaceModule(db, () => modules, links, () => runner!, () => readers, { integrations, mcpApps, inbox })];
   checkModules(modules);
   runner = new OperationRunner(db, modules, onChange);
   // Server program validation and the web's catalog follow one rule: what generated UI may run for a person (ADR-031).
@@ -58,7 +58,7 @@ export function checkModules(modules: ServerModule[]) {
     for (const e of m.manifest.entities) if (!e.type.startsWith(`${m.manifest.id}:`)) throw new Error(`${m.manifest.id}: entity type ${e.type} must start with "${m.manifest.id}:"`);
     for (const o of m.operations) {
       if (ops.has(o.name)) throw new Error(`duplicate operation ${o.name}`);
-      if (o.module !== m.manifest.id || !o.name.startsWith(`${m.manifest.id}_`)) throw new Error(`operation ${o.name} must belong to and be prefixed by ${m.manifest.id}`);
+      if (o.module !== m.manifest.id || !(o.name.startsWith(`${m.manifest.id}_`) || (m.manifest.id === "workspace" && o.name.startsWith("watch_")))) throw new Error(`operation ${o.name} must belong to and be prefixed by ${m.manifest.id}`);
       if (!o.handler && !o.direct) throw new Error(`operation ${o.name} has no handler`);
       ops.add(o.name);
     }

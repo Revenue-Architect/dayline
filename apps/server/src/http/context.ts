@@ -15,7 +15,7 @@ import type { McpApps } from "../core/mcp-apps.js";
 import type { IntegrationsService } from "../modules/integrations/service.js";
 
 /** What the HTTP app is built from. The optional parts are the services a server may run without. */
-export interface Deps { db: Db; auth: Auth; setup?: OwnerSetup; inbox: InboxService; hub: RealtimeHub; platform: Platform; version: string; publicUrl: string; runtimes?: RuntimeRegistry; webDist?: string; notifier?: Notifier; calendar?: CalendarService; mcpApps?: McpApps; integrations?: IntegrationsService; /** How often a live stream beats and looks at its session again; 25 s. */ streamBeatMs?: number }
+export interface Deps { watchHooks?: { key: string; event(ws:string,id:string,eventId:string,subject:string,event:string):Promise<boolean>; flush(ws:string):Promise<void> }; db: Db; auth: Auth; setup?: OwnerSetup; inbox: InboxService; hub: RealtimeHub; platform: Platform; version: string; publicUrl: string; runtimes?: RuntimeRegistry; webDist?: string; notifier?: Notifier; calendar?: CalendarService; mcpApps?: McpApps; integrations?: IntegrationsService; /** How often a live stream beats and looks at its session again; 25 s. */ streamBeatMs?: number }
 type Vars = { userId: string; scope: WorkspaceScope };
 export type Env = { Variables: Vars };
 export type App = Hono<Env>;

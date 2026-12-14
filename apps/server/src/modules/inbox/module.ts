@@ -26,6 +26,7 @@ export function inboxModule(inbox: InboxService, db: Db, links: Links): ServerMo
       defineOp({
         name: "inbox_publish", module: "inbox", effect: "write", actors: ["agent"], input: InboxPublishInput,
         tool: { description: "Create or update an Inbox card for the user (upsert by dedupe_key). Only for decisions or finished deliverables. Never send, post, write to outside systems, delete or pay yourself: put the action in on_approve; you may act only when a later turn starts with a dayline_approval block whose card_id, approval_nonce and payload_sha256 match inbox_get, and only on that exact payload." },
+        prepare: (scope, input) => inbox.refreshWatch(scope.workspaceId, input.watch_work_id),
         handler: async ({ tx, scope }, input) => {
           if (input.on_approve && scope.principal?.actorType === "external_client") throw new AppError("FORBIDDEN", "secondary agents cannot attach on_approve");
           return inbox.publish(tx, scope, input);
@@ -38,6 +39,9 @@ export function inboxModule(inbox: InboxService, db: Db, links: Links): ServerMo
       }),
       defineOp({
         name: "inbox_act", module: "inbox", effect: "write", actors: ["human"], generatedUi: false, input: InboxActInput,
+        prepare: async (scope, input) => {
+          if (input.action === "approve" || input.action === "retry") await inbox.refreshWatch(scope.workspaceId, undefined, input.card_id);
+        },
         handler: async ({ tx, scope }, input) => inbox.act(tx, scope, input),
       }),
       defineOp({

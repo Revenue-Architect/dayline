@@ -31,6 +31,8 @@ export const IntegrationsReadInput = z.object({
   account_id: AccountId,
 });
 export const IntegrationsProposeInput = z.object({
+  watch_work_id: z.string().min(1).optional(),
+  watch_revision: z.number().int().positive().optional(),
   tool: ToolSlug,
   arguments: Args,
   account_id: AccountId,

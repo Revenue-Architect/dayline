@@ -87,12 +87,32 @@ export class InboxService {
   setDispatcher(d: ProposalDispatcher) { this.dispatch = d; }
   /** Set by the platform: "Track it" on a commitment creates a task linked to the card (ADR-029). */
   setTracker(t: CommitmentTracker) { this.tracker = t; }
+  refreshWatch: (ws: string, workId?: string, cardId?: string) => Promise<void> = async () => {};
+  async refreshCard(ws: string, id: string) {
+    const card = await this.get(ws, { cardId: id });
+    if (card) this.emit(card);
+  }
   private emit(c: Card) { for (const l of this.listeners) { try { l(c); } catch { /* listener errors never break writes */ } } }
 
   // ------------------------------------------------------------------ publish (agent, MCP: inbox_publish)
 
   /** Runs inside the `inbox_publish` operation's transaction; the runner reserves the idempotency key and logs the changes. */
   async publish(tx: Tx, scope: WorkspaceScope, input: InboxPublishInput & { on_approve?: CardOnApprove }): Promise<CardWrite<InboxPublishResult>> {
+    if (input.watch_work_id || input.watch_revision) {
+      const valid = await tx.query(`select 1 from watches w join watch_work p on p.workspace_id=w.workspace_id and p.watch_id=w.id
+        where w.workspace_id=$1 and p.id=$2 and w.state='active' and w.revision=p.revision and w.revision=$3 and p.status='running' for update of w`,
+        [scope.workspaceId, input.watch_work_id, input.watch_revision]);
+      if (!valid.rowCount) throw new AppError("CONFLICT_STATE", "The watch changed. Read workspace_pending again.");
+    }
+    const write = await this.publishCard(tx, scope, input);
+    if (input.watch_work_id && !write.result.suppressed) {
+      await tx.query("update cards set watch_work_id=$3,watch_revision=$4 where workspace_id=$1 and id=$2",
+        [scope.workspaceId, write.result.card_id, input.watch_work_id, input.watch_revision]);
+    }
+    return write;
+  }
+
+  private async publishCard(tx: Tx, scope: WorkspaceScope, input: InboxPublishInput & { on_approve?: CardOnApprove }): Promise<CardWrite<InboxPublishResult>> {
     if (input.body?.format === "openui") checkOpenUi(input.body.content, input.summary, this.buttonOperations, this.operationEffect);
     // Serialise all writers of one dedupe key (equivalent to the spec's ON CONFLICT upsert, plus human-edit and suppression rules).
     await tx.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`${scope.workspaceId}|${input.dedupe_key}`]);
@@ -250,6 +270,14 @@ export class InboxService {
   /** The card's one state machine for a person's actions (spec §3, §6.2). */
   async act(tx: Tx, scope: WorkspaceScope, a: InboxActInput): Promise<CardWrite<{ card: Card }>> {
     const cardId = a.card_id;
+    if (a.action === "approve" || a.action === "retry") {
+      const linked = await tx.query(`select w.state,w.revision,c.watch_revision from cards c
+        join watch_work p on p.workspace_id=c.workspace_id and p.id=c.watch_work_id
+        join watches w on w.workspace_id=p.workspace_id and w.id=p.watch_id where c.workspace_id=$1 and c.id=$2 for update of w`,
+        [scope.workspaceId, cardId]);
+      const watch = linked.rows[0];
+      if (watch && (watch.state !== "active" || watch.revision !== watch.watch_revision)) throw new AppError("CONFLICT_STATE", "The watch changed. Refresh this draft.");
+    }
     const row = await this.lockById(tx, scope.workspaceId, cardId);
     if (!row) throw new AppError("NOT_FOUND", "card not found");
     if (row.version !== a.expected_version) throw new AppError("CONFLICT_STATE", "the card changed since you looked at it; refresh", { current_version: row.version });
@@ -516,10 +544,11 @@ export class InboxService {
     const r = await tx.query<{ id: string }>(
       `select id from cards c where workspace_id=$1 and dedupe_key=$2 and state in ('resolved','archived')
          and resolved_at >= now() - ($3 || ' days')::interval
+         and not ($4::text is not null and c.watch_work_id is not null and c.watch_work_id <> $4::text)
          and not (dedupe_key like 'task-done:%' and exists (select 1 from tasks t where t.workspace_id=c.workspace_id and t.id=substring(c.dedupe_key from 11)
                and (t.status='open' or t.completed_at > c.resolved_at)))
        order by resolved_at desc limit 1`,
-      [workspaceId, input.dedupe_key, String(days)]);
+      [workspaceId, input.dedupe_key, String(days), input.watch_work_id ?? null]);
     return r.rows[0]?.id ?? null;
   }
 
