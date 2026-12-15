@@ -82,6 +82,9 @@ async function agent(page: Page) {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         work: null,
+        ...(body.config.delivery === "webhook"
+          ? { webhook: { deliveries: 0, firstReceivedAt: null, lastReceivedAt: null } }
+          : {}),
       };
       watches = [created, ...watches];
       return r.fulfill({ json: { watch: created, created: true } });
@@ -238,10 +241,61 @@ test("webhook delivery waits for a sender and exposes its setup on the watch", a
   await section.getByLabel("Condition").fill("Draft a response");
   await section.getByLabel("Start on webhook events").check();
   await section.getByRole("button",{name:"Create watch"}).click();
-  await expect(section.getByText("Message received")).toBeVisible();
-  await section.getByRole("button",{name:/Message received/}).click();
+  const rowBtn = section.getByRole("button", { name: /Message received/ });
+  await expect(rowBtn).toBeVisible();
+  await expect(rowBtn).toContainText("Waiting for first webhook event");
+  await rowBtn.click();
   await expect(section.getByText("Copy token")).toBeVisible();
+  await expect(section.getByText("Waiting for first webhook event")).toHaveCount(2);
   expect(sent(calls,"/ops/watch_upsert")[0]?.body).toMatchObject({config:{delivery:"webhook"}});
+  await section.getByText("Copy URL").scrollIntoViewIfNeeded();
+  expect(await section.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+
+  const futureDeadline = new Date(Date.now() + 3_600_000).toISOString();
+  let receivedAt: string | null = null;
+  let webhook = { deliveries: 0, firstReceivedAt: null as string | null, lastReceivedAt: null as string | null };
+  await page.route("**/api/w/ws1/ops/watch_list", (r) =>
+    r.fulfill({
+      json: {
+        watches: [
+          {
+            id: "wat_2",
+            watchKey: "wk_2",
+            taskId: null,
+            title: "Message received",
+            source: "local",
+            config: { subject: "42", condition: "Draft a response", delivery: "webhook", mode: "deadline", deadline: futureDeadline, intervalMinutes: 15 },
+            state: "active",
+            revision: 2,
+            nextCheckAt: futureDeadline,
+            lastCheckedAt: receivedAt,
+            lastError: null,
+            checks: webhook.deliveries,
+            requests: 0,
+            turns: 0,
+            createdAt: min(10),
+            updatedAt: receivedAt ?? min(10),
+            work: null,
+            webhook,
+          },
+        ],
+      },
+    }),
+  );
+  await section.getByRole("button", { name: "Active", exact: true }).click();
+  await expect(rowBtn).toContainText(/Next check/);
+  await expect(rowBtn).not.toContainText("Waiting for first webhook event");
+  await expect(section.getByText("Waiting for first webhook event")).toHaveCount(1);
+
+  receivedAt = min(5);
+  webhook = { deliveries: 1, firstReceivedAt: receivedAt, lastReceivedAt: receivedAt };
+  await page.reload();
+  await expect(rowBtn).toContainText(/Next check/);
+  await rowBtn.click();
+  await expect(section.getByText("Waiting for first webhook event")).toHaveCount(0);
+  await expect(rowBtn).toContainText(/Next check/);
+  await expect(section.getByText(/Webhook received \d+ minutes ago/)).toHaveCount(1);
+  await expect(section.getByText("1 delivery")).toBeVisible();
   await section.getByText("Copy URL").scrollIntoViewIfNeeded();
   expect(await section.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   if(process.env.VISUAL) await page.screenshot({path:info.outputPath("webhook.png")});

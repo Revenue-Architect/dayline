@@ -68,6 +68,11 @@ export interface WatchItem {
   createdAt: string;
   updatedAt: string;
   work: WatchWorkSummary | null;
+  webhook?: {
+    deliveries: number;
+    firstReceivedAt: string | null;
+    lastReceivedAt: string | null;
+  };
 }
 
 export interface WatchSourceOption {

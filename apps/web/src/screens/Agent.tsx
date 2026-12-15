@@ -298,23 +298,46 @@ function localInput(value: string) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,16);
 }
 
-function HookDetails({ id }: { id: string }) {
+function webhookStatusText(webhook?: WatchItem["webhook"]): string {
+  const deliveries = webhook?.deliveries ?? 0;
+  if (deliveries === 0) return "Waiting for first webhook event";
+  return webhook?.lastReceivedAt ? `Webhook received ${relative(webhook.lastReceivedAt)}` : "Webhook received";
+}
+
+function HookDetails({ id, webhook }: { id: string; webhook?: WatchItem["webhook"] }) {
   const { ws } = useSession();
   const hook = useQuery({queryKey:["watch-hook", ws.id, id], queryFn:()=>api.watchHook(ws.id,id), staleTime: Infinity, gcTime:0, retry:false});
-  if (hook.error) return <Alert variant="error">{hook.error.message}</Alert>;
-  if (!hook.data) return <span>Loading callback…</span>;
-  const {url,token,subject} = hook.data;
+  const deliveries = webhook?.deliveries ?? 0;
   const copy = async (text:string) => {
     try { await navigator.clipboard.writeText(text); toast("Copied"); }
     catch { toast.error("Clipboard unavailable. Open Dayline over HTTPS."); }
   };
   return <div className="flex min-w-0 flex-col gap-2">
-    <span>POST a unique event ID and this subject to the callback URL. Use the token as a bearer token.</span>
-    <code className="break-all">{JSON.stringify({id:"event-1",subject,event:"changed"})}</code>
-    <div className="flex flex-wrap gap-1">
-      <Button size="sm" variant="secondary" onClick={()=>copy(url)}>Copy URL</Button>
-      <Button size="sm" variant="secondary" onClick={()=>copy(token)}>Copy token</Button>
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <StatusPill role={deliveries > 0 ? "ok" : "info"}>
+        {deliveries > 0 ? "Received" : "Waiting"}
+      </StatusPill>
+      <span className="text-ink">{webhookStatusText(webhook)}</span>
+      {deliveries > 0 && (
+        <span className="text-ink-muted">
+          {deliveries === 1 ? "1 delivery" : `${deliveries} deliveries`}
+        </span>
+      )}
     </div>
+    {hook.error ? (
+      <Alert variant="error">{hook.error.message}</Alert>
+    ) : !hook.data ? (
+      <span>Loading callback…</span>
+    ) : (
+      <>
+        <span>POST a unique event ID and this subject to the callback URL. Use the token as a bearer token.</span>
+        <code className="break-all">{JSON.stringify({id:"event-1",subject:hook.data.subject,event:"changed"})}</code>
+        <div className="flex flex-wrap gap-1">
+          <Button size="sm" variant="secondary" onClick={()=>copy(hook.data.url)}>Copy URL</Button>
+          <Button size="sm" variant="secondary" onClick={()=>copy(hook.data.token)}>Copy token</Button>
+        </div>
+      </>
+    )}
   </div>;
 }
 
@@ -614,19 +637,22 @@ function WatchingSection() {
             const open = expandedId === w.id;
             const st = watchStatusMeta(w);
             const cfg = (w.config ?? {}) as Partial<WatchConfig>;
+            const isWebhook = cfg.delivery === "webhook";
             const lastChecked = w.lastCheckedAt ? relative(w.lastCheckedAt) : "Waiting for first check";
             const nextText = w.state !== "active" ? "" : w.lastError
               ? w.lastError
               : w.nextCheckAt
                 ? `Next check ${relative(w.nextCheckAt)}`
-                : cfg.delivery === "webhook" ? "Waiting for an event" : cfg.condition ?? "";
+                : isWebhook
+                  ? webhookStatusText(w.webhook)
+                  : cfg.condition ?? "";
             return (
               <li key={w.id} className="py-2.5">
                 <button
                   type="button"
                   onClick={() => setExpandedId(open ? null : w.id)}
                   aria-expanded={open}
-                  className="flex w-full flex-col gap-1 text-left sm:flex-row sm:items-center sm:justify-between"
+                  className="flex w-full min-w-0 flex-col gap-1 text-left sm:flex-row sm:items-center sm:justify-between"
                 >
                   <span className="flex min-w-0 flex-wrap items-center gap-2">
                     <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform", open && "rotate-90")} aria-hidden />
@@ -634,9 +660,9 @@ function WatchingSection() {
                     <StatusPill role={st.role}>{st.label}</StatusPill>
                     <span className="text-xs text-ink-faint">{w.source}</span>
                   </span>
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-5 text-xs text-ink-muted sm:pl-0">
+                  <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-0.5 pl-5 text-xs text-ink-muted sm:pl-0">
                     <span>{lastChecked}</span>
-                    {nextText && <span className="truncate text-ink">{nextText}</span>}
+                    {nextText && <span className="max-w-full truncate text-ink">{nextText}</span>}
                   </span>
                 </button>
 
@@ -652,9 +678,9 @@ function WatchingSection() {
                       <span>Checks: <strong className="text-ink">{w.checks}</strong></span>
                       <span>Requests: <strong className="text-ink">{w.requests}</strong></span>
                       <span>Turns: <strong className="text-ink">{w.turns}</strong></span>
-                      {cfg.delivery !== "webhook" && cfg.mode !== "deadline" && cfg.intervalMinutes != null && <span>Every {minutesWord(cfg.intervalMinutes)}</span>}
+                      {!isWebhook && cfg.mode !== "deadline" && cfg.intervalMinutes != null && <span>Every {minutesWord(cfg.intervalMinutes)}</span>}
                     </div>
-                    {cfg.delivery === "webhook" && <HookDetails id={w.id} />}
+                    {isWebhook && <HookDetails id={w.id} webhook={w.webhook} />}
                     {w.lastError && (
                       <div className="text-danger">Last error: {w.lastError}</div>
                     )}

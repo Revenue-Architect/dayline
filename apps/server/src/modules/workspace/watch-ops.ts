@@ -63,6 +63,13 @@ interface WorkRow {
   updated_at: string;
 }
 
+interface WebhookStatsRow {
+  watch_id: string;
+  deliveries: number;
+  first_received_at: string | null;
+  last_received_at: string | null;
+}
+
 const SOURCE_MODULE: Record<string, string> = {
   mcp: "apps",
   composio: "integrations",
@@ -89,7 +96,7 @@ function toWorkSummary(r: WorkRow | undefined): WatchWorkSummary | null {
   };
 }
 
-function toWatchItem(r: WatchRow, work?: WorkRow): WatchItem {
+function toWatchItem(r: WatchRow, work?: WorkRow, webhook?: WatchItem["webhook"]): WatchItem {
   return {
     id: r.id,
     watchKey: r.watch_key,
@@ -108,6 +115,7 @@ function toWatchItem(r: WatchRow, work?: WorkRow): WatchItem {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     work: toWorkSummary(work),
+    ...(webhook ? { webhook } : {}),
   };
 }
 
@@ -129,6 +137,9 @@ function computeNextCheckAt(source: string, config: WatchConfig): string | null 
   }
   if (source === "digest") {
     return config.deadline ?? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  }
+  if ((source === "mcp" || source === "composio") && config.delivery === "webhook") {
+    return new Date().toISOString();
   }
   if (config.mode === "deadline" && config.deadline) {
     return config.deadline;
@@ -162,6 +173,26 @@ async function latestWorkMap(q: Db | Tx, ws: string, watchIds: string[]): Promis
     [ws, watchIds],
   );
   for (const r of res.rows) map.set(r.watch_id, r);
+  return map;
+}
+
+async function webhookStatsMap(q: Db | Tx, ws: string, watchIds: string[]): Promise<Map<string, NonNullable<WatchItem["webhook"]>>> {
+  const map = new Map<string, NonNullable<WatchItem["webhook"]>>();
+  if (!watchIds.length) return map;
+  const res = await q.query<WebhookStatsRow>(
+    `select watch_id, count(*)::int as deliveries, min(received_at) as first_received_at, max(received_at) as last_received_at
+       from watch_events
+      where workspace_id = $1 and watch_id = any($2::text[])
+      group by watch_id`,
+    [ws, watchIds],
+  );
+  for (const r of res.rows) {
+    map.set(r.watch_id, {
+      deliveries: Number(r.deliveries ?? 0),
+      firstReceivedAt: r.first_received_at ?? null,
+      lastReceivedAt: r.last_received_at ?? null,
+    });
+  }
   return map;
 }
 
@@ -366,8 +397,23 @@ export function watchOperations(db: Db, all: () => ServerModule[], deps?: WatchD
         for (const r of res.rows) {
           if (await watchSourceAllowed(db, scope.workspaceId, r.source, r.task_id)) visible.push(r);
         }
-        const workByWatch = await latestWorkMap(db, scope.workspaceId, visible.map((r) => r.id));
-        return { watches: visible.map((r) => toWatchItem(r, workByWatch.get(r.id))) };
+        const ids = visible.map((r) => r.id);
+        const webhookIds = visible
+          .filter((r) => (r.config as Partial<WatchConfig> | null)?.delivery === "webhook")
+          .map((r) => r.id);
+        const [workByWatch, webhookByWatch] = await Promise.all([
+          latestWorkMap(db, scope.workspaceId, ids),
+          webhookStatsMap(db, scope.workspaceId, webhookIds),
+        ]);
+        return {
+          watches: visible.map((r) => {
+            const isWebhook = (r.config as Partial<WatchConfig> | null)?.delivery === "webhook";
+            const webhook = isWebhook
+              ? (webhookByWatch.get(r.id) ?? { deliveries: 0, firstReceivedAt: null, lastReceivedAt: null })
+              : undefined;
+            return toWatchItem(r, workByWatch.get(r.id), webhook);
+          }),
+        };
       },
     }),
 

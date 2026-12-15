@@ -227,5 +227,83 @@ describe("watch operations", () => {
     expect(listed.watches[0]!.checks).toBe(12);
     expect(listed.watches[0]!.requests).toBe(4);
     expect(listed.watches[0]!.turns).toBe(1);
+    expect(listed.watches[0]!.webhook).toBeUndefined();
+  });
+
+  test("watch_list aggregates webhook deliveries from watch_events without double-counting replays", async () => {
+    const ws = await freshWorkspace(db);
+    const { run } = makeRunner(db);
+    const human: OpScope = { workspaceId: ws, actor: "human:u1", role: "owner" };
+
+    const { watch: hookWatch } = await run(human, "watch_upsert", {
+      title: "Webhook watch",
+      source: "local",
+      config: { subject: "evt-subject", condition: "React to webhook", delivery: "webhook", mode: "deadline", intervalMinutes: 60 },
+    });
+    const { watch: regularWatch } = await run(human, "watch_upsert", {
+      title: "Regular watch",
+      source: "local",
+      config: { subject: "reg-subject", condition: "Check later", mode: "deadline", deadline: "2026-12-20T14:00:00Z", intervalMinutes: 60 },
+    });
+
+    const before = await run(human, "watch_list", {});
+    expect(before.watches.find((w) => w.id === hookWatch.id)?.webhook).toEqual({
+      deliveries: 0,
+      firstReceivedAt: null,
+      lastReceivedAt: null,
+    });
+    expect(before.watches.find((w) => w.id === regularWatch.id)?.webhook).toBeUndefined();
+
+    const firstAt = "2026-12-16T10:00:00.000Z";
+    const secondAt = "2026-12-16T12:30:00.000Z";
+    await db.query(
+      "insert into watch_events(workspace_id, watch_id, event_id, received_at) values ($1, $2, 'e1', $3), ($1, $2, 'e2', $4)",
+      [ws, hookWatch.id, firstAt, secondAt],
+    );
+    await db.query(
+      "insert into watch_events(workspace_id, watch_id, event_id, received_at) values ($1, $2, 'e1', '2026-12-16T13:00:00.000Z') on conflict do nothing",
+      [ws, hookWatch.id],
+    );
+
+    const after = await run(human, "watch_list", {});
+    expect(after.watches.find((w) => w.id === hookWatch.id)?.webhook).toEqual({
+      deliveries: 2,
+      firstReceivedAt: firstAt,
+      lastReceivedAt: secondAt,
+    });
+  });
+
+  test("external webhook watches schedule immediate baseline check even with mode deadline and future deadline", async () => {
+    const ws = await freshWorkspace(db);
+    const { run } = makeRunner(db);
+    const human: OpScope = { workspaceId: ws, actor: "human:u1", role: "owner" };
+    const futureDeadline = new Date(Date.now() + 48 * 3_600_000).toISOString();
+
+    const beforeMs = Date.now();
+    const { watch: mcpHook } = await run(human, "watch_upsert", {
+      title: "MCP webhook deadline",
+      source: "mcp",
+      config: { serverId: "srv_1", tool: "read_thread", subject: "thread-1", condition: "Follow up", delivery: "webhook", mode: "deadline", deadline: futureDeadline, intervalMinutes: 15 },
+    });
+    const { watch: compHook } = await run(human, "watch_upsert", {
+      title: "Composio webhook deadline",
+      source: "composio",
+      config: { accountId: "acc_1", tool: "GMAIL_FETCH_MESSAGE_BY_THREAD_ID", subject: "thread-2", condition: "Follow up", delivery: "webhook", mode: "deadline", deadline: futureDeadline, intervalMinutes: 15 },
+    });
+    const { watch: mcpDeadlineOnly } = await run(human, "watch_upsert", {
+      title: "MCP auto deadline",
+      source: "mcp",
+      config: { serverId: "srv_1", tool: "read_thread", subject: "thread-3", condition: "Follow up", delivery: "auto", mode: "deadline", deadline: futureDeadline, intervalMinutes: 15 },
+    });
+    const afterMs = Date.now();
+
+    for (const w of [mcpHook, compHook]) {
+      expect(w.nextCheckAt).toBeTruthy();
+      const scheduledMs = Date.parse(w.nextCheckAt!);
+      expect(scheduledMs).toBeGreaterThanOrEqual(beforeMs - 1_000);
+      expect(scheduledMs).toBeLessThanOrEqual(afterMs + 5_000);
+      expect(scheduledMs).toBeLessThan(Date.parse(futureDeadline));
+    }
+    expect(Date.parse(mcpDeadlineOnly.nextCheckAt!)).toBe(Date.parse(futureDeadline));
   });
 });

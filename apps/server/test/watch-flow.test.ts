@@ -40,22 +40,77 @@ async function setup(source = "mcp", delivery = "webhook", deadline?: string) {
 
 describe("a watch without a full heartbeat",()=>{
   it("accepts a scoped callback once and runs an event automation without a provider read",async()=>{
-    const {ws,checks,watch,human,wake,tick,read,waker,pending}=await setup("local");
+    const {checks,watch,human,run,wake,tick,read,waker,pending}=await setup("local");
     const app=new Hono<Env>(), group=new Hono<Env>();
     group.use("*",async(c,next)=>{c.set("scope",human); await next();});
     registerWatchHooks(app,group,{db,publicUrl:"https://example.test",watchHooks:{key:"synthetic",event:checks.event.bind(checks),flush:tick}} as unknown as Deps);
     app.route("/w",group);
+    const listWebhook = async () => (await run<{ watches: WatchItem[] }>(human, "watch_list", {})).watches.find((w) => w.id === watch.id)?.webhook;
     const hook = await (await app.request("/w/watches/"+watch.id+"/hook")).json() as {token:string;url:string};
     const send=(token:string,subject="42")=>app.request(hook.url,{method:"POST",headers:{authorization:"Bearer "+token},body:JSON.stringify({id:"a",event:"reply",subject})});
     await tick();
     expect(wake).not.toHaveBeenCalled();
+    expect(await listWebhook()).toEqual({ deliveries: 0, firstReceivedAt: null, lastReceivedAt: null });
     expect((await send("other")).status).toBe(401);
     expect(await (await send(hook.token,"wrong")).json()).toEqual({accepted:false});
+    expect(await listWebhook()).toEqual({ deliveries: 0, firstReceivedAt: null, lastReceivedAt: null });
     expect(await (await send(hook.token)).json()).toEqual({accepted:true});
+    const afterFirst = await listWebhook();
+    expect(afterFirst?.deliveries).toBe(1);
+    expect(afterFirst?.firstReceivedAt).toBeTruthy();
+    expect(afterFirst?.lastReceivedAt).toBe(afterFirst?.firstReceivedAt);
     expect(await (await send(hook.token)).json()).toEqual({accepted:false});
+    expect(await listWebhook()).toEqual(afterFirst);
     await vi.waitFor(()=>expect(wake).toHaveBeenCalledTimes(1));
     expect((await pending())[0]?.reason).toBe("Webhook received");
     expect(read).not.toHaveBeenCalled();
+    waker.stop();
+  });
+
+  it("external webhook watch with mode deadline runs baseline read immediately and makes 0 idle reads afterward", async () => {
+    const ws = await freshWorkspace(db);
+    const human = { workspaceId: ws, actor: "human:u", role: "owner" as const };
+    const op = inboxOps(db);
+    const wake = vi.fn(async (_text: string) => ({ session: "watch-chat" }));
+    const rt = { get: () => ({ health: { state: "up" }, adapter: { wake } }) } as unknown as RuntimeRegistry;
+    const waker = new Waker(db, rt, 10);
+    const messages: Record<string, unknown>[] = [];
+    const read = vi.fn(async (_ws, _server, _cfg, _args, count) => { count(); return { messages, cursor: "c" }; });
+    let now = Date.now() + 1_000;
+    const checks = new WatchChecks(db, op.svc, watchReader({ watchRead: read } as unknown as McpApps, { read: vi.fn() }), (w) => waker.checks(w), () => now);
+    const run = op.platform.runner.run.bind(op.platform.runner);
+    const deadline = new Date(now + 48 * 3_600_000).toISOString();
+    const { watch } = await run<{ watch: WatchItem }>(human, "watch_upsert", {
+      source: "mcp",
+      title: "Deadline webhook thread",
+      config: { serverId: "a", tool: "read_thread", subject: "42", condition: "Follow up if no reply", delivery: "webhook", mode: "deadline", deadline },
+    });
+
+    expect(Date.parse(watch.nextCheckAt!)).toBeLessThan(Date.parse(deadline));
+    await checks.sweep(ws);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(wake).not.toHaveBeenCalled();
+
+    // Advance hours before the deadline with no webhook events -> 0 idle reads.
+    now += 3_600_000;
+    await checks.sweep(ws);
+    now += 12 * 3_600_000;
+    await checks.sweep(ws);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(wake).not.toHaveBeenCalled();
+
+    const beforeEvent = (await run<{ watches: WatchItem[] }>(human, "watch_list", {})).watches.find((w) => w.id === watch.id);
+    expect(beforeEvent?.webhook).toEqual({ deliveries: 0, firstReceivedAt: null, lastReceivedAt: null });
+
+    expect(await checks.event(ws, watch.id, "evt-1", "42", "reply")).toBe(true);
+    expect(await checks.event(ws, watch.id, "evt-1", "42", "reply")).toBe(false);
+    await checks.sweep(ws);
+    expect(read).toHaveBeenCalledTimes(2);
+
+    const afterEvent = (await run<{ watches: WatchItem[] }>(human, "watch_list", {})).watches.find((w) => w.id === watch.id);
+    expect(afterEvent?.webhook?.deliveries).toBe(1);
+    expect(afterEvent?.webhook?.firstReceivedAt).toBeTruthy();
+    expect(afterEvent?.webhook?.lastReceivedAt).toBe(afterEvent?.webhook?.firstReceivedAt);
     waker.stop();
   });
 
