@@ -16,7 +16,8 @@ const CHECK_TEXT = WAKE_PREFIX + " Read workspace_pending and workspace_changes.
 const NOT_CONNECTED = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
 
 type Status = "ok" | "error" | "interrupted" | "unknown";
-interface Run { id: string; refs: string[]; session: string | null; started: boolean; /** The event stream came back while the start was still being sent. */ back: boolean; early: { session: string; t: "started" | "ended"; status?: Status }[] }
+type RunUsage = Record<string, number>;
+interface Run { id: string; refs: string[]; session: string | null; started: boolean; /** The event stream came back while the start was still being sent. */ back: boolean; early: { session: string; t: "started" | "ended"; status?: Status; usage?: RunUsage }[] }
 interface Lane { refs: Set<string>; timer: NodeJS.Timeout | null; run: Run | null; gap: NodeJS.Timeout | null }
 
 /**
@@ -140,7 +141,7 @@ export class Waker {
       // A runtime that doesn't say which conversation it used can't be followed: the run is over as far as Dayline knows.
       if (!sent?.session) { await this.settle(ws, run, "unknown"); return; }
       run.session = sent.session;
-      for (const e of run.early.splice(0)) this.onTurn(ws, e.session, e.t, e.status);
+      for (const e of run.early.splice(0)) this.onTurn(ws, e.session, e.t, e.status, e.usage);
       if (run.back && l.run === run && !run.started) this.onReconnect(ws);
     } catch (e) {
       log.warn("wake failed", { workspaceId: ws, err: String(e) });
@@ -166,13 +167,13 @@ export class Waker {
    * The runtime's turn events. A turn ends once, with an error when it failed (the adapter drops Talon's own `turn_end`
    * after one). An end counts only after a start: when the conversation was busy, the first end is the turn before ours.
    */
-  onTurn(ws: string, session: string, t: "started" | "ended", status: Status = "unknown") {
+  onTurn(ws: string, session: string, t: "started" | "ended", status: Status = "unknown", usage?: RunUsage) {
     const run = this.lanes.get(ws)?.run;
     if (!run) return;
-    if (run.session === null) { run.early.push({ session, t, status }); return; }
+    if (run.session === null) { run.early.push({ session, t, status, usage }); return; }
     if (run.session !== session) return;
     if (t === "started") { run.started = true; this.clearGap(ws); return; }
-    if (run.started) void this.settle(ws, run, status).catch((e) => log.warn("agent run settle failed", { err: String(e) }));
+    if (run.started) void this.settle(ws, run, status, usage).catch((e) => log.warn("agent run settle failed", { err: String(e) }));
   }
 
   /** The event stream came back: Talon replays a turn that is still live, so silence means it ended meanwhile. */
@@ -191,15 +192,19 @@ export class Waker {
 
   private clearGap(ws: string) { const l = this.lanes.get(ws); if (l?.gap) { clearTimeout(l.gap); l.gap = null; } }
 
-  private async settle(ws: string, run: Run, status: Status) {
+  private async settle(ws: string, run: Run, status: Status, usage?: RunUsage) {
     const l = this.lane(ws);
     if (l.run !== run) return;
     l.run = null;
     this.clearGap(ws);
     try {
       const made = await this.made(ws, run.id);
+      const usageJson = usage && typeof usage === "object" && !Array.isArray(usage) ? JSON.stringify(usage) : null;
       await withTx(this.db, async tx => {
-        await tx.query("update agent_runs set ended_at=clock_timestamp(), status=$3, made=$4 where workspace_id=$1 and id=$2", [ws, run.id, status, JSON.stringify(made)]);
+        await tx.query(
+          "update agent_runs set ended_at=clock_timestamp(), status=$3, made=$4, usage=coalesce(usage, $5::jsonb) where workspace_id=$1 and id=$2",
+          [ws, run.id, status, JSON.stringify(made), usageJson],
+        );
         if (run.refs.some(r => r.startsWith(CHECK))) {
           await tx.query("update watches set turns=turns+1 where workspace_id=$1 and id in (select watch_id from watch_work where workspace_id=$1 and run_id=$2)", [ws, run.id]);
           await tx.query("update watch_work set status='attention',updated_at=now() where workspace_id=$1 and run_id=$2 and status='running'", [ws, run.id]);

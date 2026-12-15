@@ -9,7 +9,7 @@ import { WatchChecks } from "../src/modules/workspace/checks.js";
 import { watchReader } from "../src/modules/workspace/watch-read.js";
 import { SecretBox } from "../src/core/secrets.js";
 import { startDemoMcpApp } from "../scripts/demo-mcp-app.js";
-import { McpApps } from "../src/core/mcp-apps.js";
+import { McpApps, type CountWatchRequest, type WatchRequestKind } from "../src/core/mcp-apps.js";
 import { registerWatchHooks } from "../src/http/routes/watch-hooks.js";
 import type { Env, Deps } from "../src/http/context.js";
 
@@ -160,6 +160,7 @@ it("reads a non-widget tool over Streamable HTTP without opening an MCP widget",
     const count = vi.fn();
     expect(await apps.watchRead(ws,source.id,{tool:"read_thread"},{thread:"42"},count)).toMatchObject({messages:[{threadId:"42"}]});
     expect(count).toHaveBeenCalledTimes(2);
+    expect(count.mock.calls).toEqual([["discovery"], ["read"]]);
     await expect(apps.watchRead(ws,source.id,{tool:"add_one"},{},count)).rejects.toThrow("read-only");
   } finally { server.close(); }
 });
@@ -414,5 +415,99 @@ it("retires stale pending drafts immediately on pause and source edits, and allo
   expect(retiredOnEdit?.dismissReason).toBe("Watch changed");
   expect(emitted).toContain(`${draft2.card_id}:resolved:Watch changed`);
   expect(resumed.watch.state).toBe("active");
+  waker.stop();
+});
+
+it("categorizes discovery, pagination, read, retry, and final_check requests in onRequest matching watches.requests", async () => {
+  const ws = await freshWorkspace(db);
+  const human = { workspaceId: ws, actor: "human:u", role: "owner" as const };
+  const agent = { workspaceId: ws, actor: "agent:r/talon", role: "agent" as const };
+  const op = inboxOps(db);
+  const wake = vi.fn(async (_text: string) => ({ session: "watch-chat" }));
+  const rt = { get: () => ({ health: { state: "up" }, adapter: { wake } }) } as unknown as RuntimeRegistry;
+  const waker = new Waker(db, rt, 10);
+  let now = Date.now() + 1_000;
+
+  let mode: "baseline" | "fail" | "reply" | "steady" = "baseline";
+  const watchRead = vi.fn(async (_ws: string, _server: string, _cfg: unknown, args: Record<string, unknown>, count: CountWatchRequest) => {
+    if (mode === "baseline") {
+      if (!args.page) {
+        count("discovery");
+        count("read");
+        return { messages: [{ id: "m1", author: "Me <user@test>" }], nextPageToken: "p2" };
+      }
+      count(); // no tag passed -> watchReader categorizes follow-up page as pagination
+      return { messages: [], cursor: "c1" };
+    }
+    if (mode === "fail") {
+      count("read");
+      throw new Error("temporary outage");
+    }
+    if (mode === "reply") {
+      count(); // last_error is set on watch -> WatchChecks categorizes recovery read as retry
+      return { messages: [{ id: "m2", author: "Alex", text: "Can we push to Friday?" }], cursor: "c2" };
+    }
+    count(); // interactive refreshWatch -> WatchChecks categorizes as final_check
+    return { messages: [], cursor: "c2" };
+  });
+
+  const observed: WatchRequestKind[] = [];
+  const checks = new WatchChecks(
+    db,
+    op.svc,
+    watchReader({ watchRead } as unknown as McpApps, { read: vi.fn() }),
+    (w) => waker.checks(w),
+    () => now,
+    op.platform.runner,
+    (ev) => {
+      expect(ev.workspaceId).toBe(ws);
+      expect(ev.source).toBe("mcp");
+      observed.push(ev.kind);
+    },
+  );
+  op.svc.refreshWatch = checks.refresh.bind(checks);
+  op.svc.setDispatcher(async () => {});
+  const run = op.platform.runner.run.bind(op.platform.runner);
+
+  const { watch } = await run<{ watch: WatchItem }>(human, "watch_upsert", {
+    source: "mcp",
+    title: "Categorized watch",
+    config: { serverId: "srv", tool: "read_thread", subject: "42", condition: "Prepare reply", aliases: ["user@test"], delivery: "webhook" },
+  });
+
+  // 1. Baseline sweep: discovery + page 1 read + page 2 pagination.
+  await checks.sweep(ws);
+  expect(observed).toEqual(["discovery", "read", "pagination"]);
+
+  // 2. Webhook triggers a failing read, then 5-minute scheduled retry succeeds with new reply.
+  mode = "fail";
+  expect(await checks.event(ws, watch.id, "evt-fail", "42", "reply")).toBe(true);
+  await checks.sweep(ws);
+  expect(observed).toEqual(["discovery", "read", "pagination", "read"]);
+
+  mode = "reply";
+  now += 5 * 60_000;
+  await checks.sweep(ws);
+  expect(observed).toEqual(["discovery", "read", "pagination", "read", "retry"]);
+  await vi.waitFor(() => expect(wake).toHaveBeenCalledTimes(1));
+
+  // 3. Conditional draft publish and human Approve each trigger interactive refreshWatch -> final_check.
+  mode = "steady";
+  const work = (await run<WorkspacePendingResult>(agent, "workspace_pending", {})).items[0]!;
+  const draft = await op.publish(agent, {
+    kind: "draft",
+    title: "Reply to Alex",
+    dedupe_key: "categorized:42",
+    watch_work_id: work.work_id,
+    watch_revision: work.revision,
+    on_approve: { session: "new", instruction: "Send reply" },
+  });
+  expect(observed).toEqual(["discovery", "read", "pagination", "read", "retry", "final_check"]);
+
+  await op.act(human, draft.card_id, { action: "approve", expected_version: draft.version, idempotency_key: "approve-cat-12345" });
+  expect(observed).toEqual(["discovery", "read", "pagination", "read", "retry", "final_check", "final_check"]);
+
+  const dbRequests = (await db.query<{ requests: number }>("select requests from watches where workspace_id=$1 and id=$2", [ws, watch.id])).rows[0]!.requests;
+  expect(dbRequests).toBe(observed.length);
   waker.stop();
 });

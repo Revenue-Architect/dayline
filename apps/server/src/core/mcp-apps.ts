@@ -13,6 +13,8 @@ import { newId } from "./ids.js";
  * served from a one-time frame address with a CSP built from what the widget declares, and its tool
  * calls are proxied to that server only.
  */
+export type WatchRequestKind = "discovery" | "pagination" | "read" | "retry" | "final_check";
+export type CountWatchRequest = (kind?: WatchRequestKind) => void;
 export interface McpAppServer { id: string; label: string; url: string; createdAt: string; hasToken: boolean }
 interface Csp { connectDomains?: string[]; resourceDomains?: string[]; frameDomains?: string[] }
 interface Row { id: string; label: string; url: string; secret_ref: string | null; created_at: string }
@@ -83,13 +85,13 @@ export class McpApps {
 
   private catalogs = new Map<string, { at: number; names: string[] }>();
 
-  private async catalog(client: Client, key: string, count: () => void) {
+  private async catalog(client: Client, key: string, count: CountWatchRequest) {
     const cached = this.catalogs.get(key);
     if (cached && Date.now() - cached.at < 15 * 60_000) return cached.names;
     const names: string[] = [], seen = new Set<string>();
     let cursor: string | undefined;
     do {
-      count();
+      count(cursor ? "pagination" : "discovery");
       const page = await client.listTools({cursor});
       for (const t of page.tools) {
         if (t.annotations?.readOnlyHint && t.inputSchema.properties?.thread) names.push(t.name);
@@ -107,10 +109,10 @@ export class McpApps {
   }
 
   /** Data reads have their own catalog, independent of widget rendering. */
-  async watchRead(ws: string, id: string, cfg: { tool?: string; resourceUri?: string }, args: Record<string, unknown>, count: () => void) {
+  async watchRead(ws: string, id: string, cfg: { tool?: string; resourceUri?: string }, args: Record<string, unknown>, count: CountWatchRequest) {
     return this.with(ws, id, async client => {
       if (cfg.resourceUri) {
-        count();
+        count("read");
         const r = await client.readResource({ uri: cfg.resourceUri });
         const part = r.contents[0];
         if (!part || !("text" in part)) throw new Error("The resource has no structured data");
@@ -122,7 +124,7 @@ export class McpApps {
         this.catalogs.delete(key);
         throw new Error("This check needs a read-only thread tool");
       }
-      count();
+      count(args.page ? "pagination" : "read");
       const r = await client.callTool({ name: cfg.tool, arguments: args });
       if (r.isError) {
         this.catalogs.delete(key);

@@ -17,7 +17,7 @@ export class RuntimeSupervisor {
 
   constructor(readonly workspaceId: string, readonly connectionId: string, readonly adapter: RuntimeAdapter, private db: Db, private hub: RealtimeHub,
     /** A turn ended: approved proposals sent in that session settle their outcome (spec §6.2 step 4). */
-    private onTurnEnded?: (workspaceId: string, session: string, status: "ok" | "error" | "interrupted" | "unknown") => void,
+    private onTurnEnded?: (workspaceId: string, session: string, status: "ok" | "error" | "interrupted" | "unknown", usage?: Record<string, number>) => void,
     /** A turn started, the event stream came back (a live turn is replayed), the runtime became reachable (ADR-060). */
     private on: { turnStarted?: (workspaceId: string, session: string) => void; streamBack?: (workspaceId: string) => void; up?: (workspaceId: string) => void } = {}) {}
 
@@ -57,7 +57,7 @@ export class RuntimeSupervisor {
       case "turn.tool": this.hub.publish({ type: "turn.tool", workspaceId: ws, data: { sessionId: e.session, phase: e.phase, toolId: e.toolId, name: e.name, input: e.input, output: e.output } }); break;
       case "turn.ended":
         this.hub.publish({ type: "turn.ended", workspaceId: ws, data: { sessionId: e.session, status: e.status, ...(e.error ? { error: e.error } : {}) } });
-        this.onTurnEnded?.(ws, e.turn ?? e.session, e.status);
+        this.onTurnEnded?.(ws, e.turn ?? e.session, e.status, e.usage);
         break;
       case "message": this.hub.publish({ type: "chat.message", workspaceId: ws, data: { sessionId: e.session, messageId: e.messageId, role: e.role, text: e.text } }); break;
       case "session.changed": this.hub.publish({ type: "session.updated", workspaceId: ws, data: { sessionId: e.session, title: e.title } }); break;

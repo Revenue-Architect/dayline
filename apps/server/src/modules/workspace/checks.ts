@@ -4,6 +4,7 @@ import { newId } from "../../core/ids.js";
 import type { OperationRunner } from "../../core/operations.js";
 import { AppError } from "../../core/errors.js";
 import { canonicalJson } from "../../core/idempotency.js";
+import type { WatchRequestKind } from "../../core/mcp-apps.js";
 import { WATCH_ALLOWED_SQL } from "../../core/module-state.js";
 import type { InboxService } from "../inbox/service.js";
 import { nextDigestAt, resolveDigestWallTime, resolveTimeZone } from "./digest-time.js";
@@ -42,7 +43,8 @@ async function queueCheck(tx: Tx, w: WatchRow, reason: string, evidence: unknown
 
 export class WatchChecks {
   constructor(private db: Db, private inbox: InboxService, private read: WatchRead,
-    private wake: (ws: string) => Promise<void>, private clock = Date.now, private ops?: OperationRunner) {}
+    private wake: (ws: string) => Promise<void>, private clock = Date.now, private ops?: OperationRunner,
+    public onRequest?: (event: { workspaceId: string; watchId: string; source: string; kind: WatchRequestKind }) => void) {}
 
   private async coverage(w: WatchRow, restored: boolean) {
     if (!this.ops) return;
@@ -153,6 +155,7 @@ export class WatchChecks {
       return;
     }
     let calls = 0;
+    const defaultKind: WatchRequestKind = interactive ? "final_check" : w.last_error ? "retry" : "read";
     let result: ReadResult = { snapshot:{ ...w.snapshot } };
     try {
       if (external(w)) {
@@ -160,7 +163,15 @@ export class WatchChecks {
         const readKey = canonicalJson([w.source,binding,w.snapshot,!!w.last_checked_at]);
         let request = shared?.get(readKey);
         if (!request) {
-          request = timed(this.read(w, () => { calls++; }), interactive ? 3000 : 25000);
+          request = timed(this.read(w, (kind) => {
+            calls++;
+            this.onRequest?.({
+              workspaceId: ws,
+              watchId: w.id,
+              source: w.source,
+              kind: !kind || kind === "read" ? defaultKind : kind,
+            });
+          }), interactive ? 3000 : 25000);
           shared?.set(readKey,request);
         }
         result = structuredClone(await request);

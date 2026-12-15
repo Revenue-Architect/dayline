@@ -173,6 +173,12 @@
         "type": "timestamp with time zone",
         "not_null": false,
         "default": null
+      },
+      {
+        "name": "usage",
+        "type": "jsonb",
+        "not_null": false,
+        "default": null
       }
     ],
     "public.auth_account": [

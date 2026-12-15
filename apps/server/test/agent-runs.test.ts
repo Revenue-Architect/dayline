@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
-import { InboxPublishInput, type StreamEvent, type Task } from "@dayline/contracts";
+import { InboxPublishInput, type RuntimeAdapter, type RuntimeEvent, type StreamEvent, type Task } from "@dayline/contracts";
 import { freshWorkspace, inboxOps, testDb } from "./helpers.js";
 import { InboxService } from "../src/modules/inbox/service.js";
 import { createPlatform } from "../src/modules/index.js";
@@ -9,6 +9,7 @@ import { Notifier } from "../src/core/notify.js";
 import { SecretBox } from "../src/core/secrets.js";
 import { AppError } from "../src/core/errors.js";
 import { Waker } from "../src/runtime/wake.js";
+import { RuntimeSupervisor } from "../src/runtime/supervisor.js";
 import type { Platform } from "../src/core/platform.js";
 import type { RuntimeRegistry } from "../src/runtime/registry.js";
 import type { Db } from "../src/db/pool.js";
@@ -242,6 +243,92 @@ describe("what a run made, and who hears about it", () => {
     await expect.poll(() => seen.some((e) => e.state === "ended"), { timeout: 2000 }).toBe(true);
     const r = (await db.query<{ status: string; made: Record<string, string[]> }>("select status, made from agent_runs where workspace_id=$1", [ws])).rows;
     expect(r).toEqual([{ status: "ok", made: { [note.ref]: [t.ref] } }]);
+  });
+
+  it("persists per-run usage once on agent_runs even when two watches share a run, and leaves usage null when omitted", async () => {
+    const { ws, rt, waker, seen, give } = await setup();
+    await db.query(
+      `insert into watches(workspace_id, id, watch_key, title, source, config, state, revision)
+       values ($1, 'wat_u1', 'wk_u1', 'Watch one', 'local', '{"subject":"s1","condition":"c1"}'::jsonb, 'active', 1),
+              ($1, 'wat_u2', 'wk_u2', 'Watch two', 'local', '{"subject":"s2","condition":"c2"}'::jsonb, 'active', 1)`,
+      [ws],
+    );
+    await db.query(
+      `insert into watch_work(workspace_id, id, watch_id, revision, reason, status)
+       values ($1, 'wrk_u1', 'wat_u1', 1, 'due', 'pending'),
+              ($1, 'wrk_u2', 'wat_u2', 1, 'due', 'pending')`,
+      [ws],
+    );
+
+    await waker.checks(ws);
+    await wait();
+    expect(rt.woken).toBe(1);
+
+    const usage = { inputTokens: 420, cachedInputTokens: 180, outputTokens: 95 };
+    let emit!: (e: RuntimeEvent) => void;
+    const adapter = {
+      type: "talon",
+      subscribe: (h: (e: RuntimeEvent) => void) => { emit = h; return () => {}; },
+      connect: async () => ({ detectedVersion: "1" }),
+      health: async () => ({ state: "up" as const, latencyMs: 1, version: "1" }),
+      describe: async () => [],
+      close: async () => {},
+    } as unknown as RuntimeAdapter;
+    const sup = new RuntimeSupervisor(
+      ws,
+      "rtc_1",
+      adapter,
+      db,
+      new RealtimeHub(),
+      (w, ref, status, u) => waker.onTurn(w, ref, "ended", status, u),
+      { turnStarted: (w, s) => waker.onTurn(w, s, "started") },
+    );
+    await sup.start();
+    try {
+      emit({ t: "turn.started", session: "chat-1", turn: null });
+      emit({ t: "turn.ended", session: "chat-1", turn: null, status: "ok", usage });
+      await expect.poll(() => seen.filter((e) => e.state === "ended").length, { timeout: 2000 }).toBe(1);
+    } finally {
+      await sup.stop();
+    }
+
+    const sharedRuns = (
+      await db.query<{ id: string; refs: string[]; status: string; usage: Record<string, number> | null }>(
+        "select id, refs, status, usage from agent_runs where workspace_id=$1 order by started_at",
+        [ws],
+      )
+    ).rows;
+    expect(sharedRuns).toHaveLength(1);
+    expect(sharedRuns[0]!.refs).toEqual(["workspace:check:wrk_u1", "workspace:check:wrk_u2"]);
+    expect(sharedRuns[0]!.status).toBe("ok");
+    expect(sharedRuns[0]!.usage).toEqual(usage);
+
+    const watchTurns = (
+      await db.query<{ id: string; turns: number }>("select id, turns from watches where workspace_id=$1 order by id", [ws])
+    ).rows;
+    expect(watchTurns).toEqual([
+      { id: "wat_u1", turns: 1 },
+      { id: "wat_u2", turns: 1 },
+    ]);
+
+    // Subsequent run where Talon omits usage settles cleanly with usage = null.
+    await give("No usage reported");
+    await wait();
+    expect(rt.woken).toBe(2);
+    waker.onTurn(ws, "chat-1", "started");
+    waker.onTurn(ws, "chat-1", "ended", "ok");
+    await expect.poll(() => seen.filter((e) => e.state === "ended").length, { timeout: 2000 }).toBe(2);
+
+    const allRuns = (
+      await db.query<{ status: string; usage: Record<string, number> | null }>(
+        "select status, usage from agent_runs where workspace_id=$1 order by started_at",
+        [ws],
+      )
+    ).rows;
+    expect(allRuns).toEqual([
+      { status: "ok", usage },
+      { status: "ok", usage: null },
+    ]);
   });
 
   it("pushes the result of a task the person handed over, once; not the agent's own task, nor an old report", async () => {

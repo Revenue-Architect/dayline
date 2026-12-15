@@ -67,9 +67,9 @@ async function main() {
   const waker = new Waker(db, runtimes, undefined, hub);
   await waker.closeStale();
   notifier.onFinished = (ws, task) => waker.announce(ws, task);
-  runtimes.onTurnEnded = (ws, ref, status) => {
+  runtimes.onTurnEnded = (ws, ref, status, usage) => {
     void inbox.turnEnded(ws, ref, status).catch((e) => log.warn("turn end settle failed", { err: String(e) }));
-    waker.onTurn(ws, ref, "ended", status);
+    waker.onTurn(ws, ref, "ended", status, usage);
   };
   runtimes.onTurnStarted = (ws, session) => waker.onTurn(ws, session, "started");
   runtimes.onStreamBack = (ws) => waker.onReconnect(ws);

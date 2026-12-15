@@ -3,6 +3,7 @@ import { CardBody, type Card, type EditableField, type IntegrationAccount, type 
 import { z } from "zod";
 import type { Db, Tx } from "../../db/pool.js";
 import type { SecretBox } from "../../core/secrets.js";
+import type { CountWatchRequest } from "../../core/mcp-apps.js";
 import { AppError } from "../../core/errors.js";
 import { canonicalJson } from "../../core/idempotency.js";
 import { log } from "../../core/log.js";
@@ -95,11 +96,11 @@ export class IntegrationsService {
   }
 
   /** The tool and the active account it runs on: the one asked for, or the only one of that toolkit. */
-  private async target(ws: string, c: Composio, slug: string, accountId?: string, count?: () => void) {
-    count?.();
+  private async target(ws: string, c: Composio, slug: string, accountId?: string, count?: CountWatchRequest) {
+    count?.("discovery");
     const tool = await c.tool(slug.toUpperCase());
     const toolkit = tool.toolkit.slug.toLowerCase();
-    count?.();
+    count?.("discovery");
     const active = (await c.accounts(ws)).items.filter((a) => a.user_id === ws && a.status === "ACTIVE" && a.toolkit.slug.toLowerCase() === toolkit);
     if (accountId) {
       const a = active.find((x) => x.id === accountId);
@@ -112,11 +113,11 @@ export class IntegrationsService {
   }
 
   /** A tool Composio marks read-only, run now. Anything else is refused here: it goes through integrations_propose. */
-  async read(ws: string, slug: string, args: Record<string, unknown>, accountId?: string, count?: () => void): Promise<{ data: unknown }> {
+  async read(ws: string, slug: string, args: Record<string, unknown>, accountId?: string, count?: CountWatchRequest): Promise<{ data: unknown }> {
     const c = await this.client(ws);
     const { tool, account } = await this.target(ws, c, slug, accountId, count);
     if (!reads(tool)) throw new AppError("FORBIDDEN", `${tool.slug} can change things in ${tool.toolkit.slug}; use integrations_propose so the person approves it first`);
-    count?.();
+    count?.(args.page_token ? "pagination" : "read");
     const r = await c.execute(tool.slug, ws, account.id, args);
     if (!r.successful) throw new AppError("VALIDATION", `${tool.slug} failed: ${r.error ?? "no reason given"}`);
     return { data: r.data };

@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import type { WatchConfig } from "@dayline/contracts";
 import { canonicalJson } from "../../core/idempotency.js";
-import type { McpApps } from "../../core/mcp-apps.js";
+import type { CountWatchRequest, McpApps } from "../../core/mcp-apps.js";
 interface IntegrationsService {
-  read(ws: string, slug: string, args: Record<string, unknown>, accountId?: string, count?: () => void): Promise<{ data: unknown }>;
+  read(ws: string, slug: string, args: Record<string, unknown>, accountId?: string, count?: CountWatchRequest): Promise<{ data: unknown }>;
 }
 
 interface Snapshot {
@@ -21,7 +21,7 @@ export interface WatchRow {
   last_error: string | null; last_checked_at: string | null; lease_id: string | null; state: string;
 }
 export type ReadResult = { snapshot: Snapshot; reason?: string; evidence?: unknown };
-export type WatchRead = (w: WatchRow, count: () => void) => Promise<ReadResult>;
+export type WatchRead = (w: WatchRow, count: CountWatchRequest) => Promise<ReadResult>;
 const object = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const digest = (v: unknown) => createHash("sha256").update(canonicalJson(v)).digest("hex");
 const address = (s: string) => (s.match(/<([^>]+)>/)?.[1] ?? s).trim().toLowerCase();
@@ -40,22 +40,29 @@ export function watchReader(apps: McpApps, integrations: IntegrationsService): W
     }
     const seen = new Set(snapshot.seen), pages = new Set<string>();
     const additions: { id: string; author: string; snippet: string }[] = [];
-    let cursor = snapshot.cursor, page: string | undefined;
+    let cursor = snapshot.cursor, page: string | undefined, retrying = false;
     do {
+      const stepCount: CountWatchRequest = (kind) => {
+        if (kind === "discovery") { count("discovery"); return; }
+        if (page || kind === "pagination") { count("pagination"); return; }
+        if (retrying || kind === "retry") { count("retry"); return; }
+        count(kind ?? "read");
+      };
       let result: unknown;
       if (w.source === "mcp" && c.serverId && c.tool) {
-        result = await apps.watchRead(ws, c.serverId, c, { ...c.arguments, thread: c.subject, ...(cursor && { after: cursor }), ...(page && { page }) }, count);
+        result = await apps.watchRead(ws, c.serverId, c, { ...c.arguments, thread: c.subject, ...(cursor && { after: cursor }), ...(page && { page }) }, stepCount);
       } else if (w.source === "composio" && c.accountId && c.tool) {
         const query = c.tool === "GMAIL_FETCH_EMAILS";
         const args = { ...c.arguments, ...(query ? { query: c.subject } : { thread_id: c.subject }), ...(page && { page_token: page }) };
-        result = (await integrations.read(ws, c.tool, args, c.accountId, count)).data;
+        result = (await integrations.read(ws, c.tool, args, c.accountId, stepCount)).data;
       } else throw new Error("Choose a connected account and read tool");
       const data = object(result);
       if (data.cursorExpired || data.cursor_expired) {
         if (!cursor) throw new Error("Couldn't rebuild the thread");
-        cursor = undefined; page = undefined; pages.clear(); delete snapshot.cursor;
+        cursor = undefined; page = undefined; pages.clear(); delete snapshot.cursor; retrying = true;
         continue;
       }
+      retrying = false;
       const messages = data.messages ?? data.items ?? data.replies ?? object(data.thread).messages;
       if (!Array.isArray(messages)) throw new Error("Incomplete thread read");
       for (const item of messages) {

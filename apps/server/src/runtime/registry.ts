@@ -20,7 +20,7 @@ export const deviceIdOf = (workspaceId: string) => "dayline-" + workspaceId;
 export class RuntimeRegistry {
   private sups = new Map<string, RuntimeSupervisor>();
   /** Set by main: where turn ends go (approved proposals settle their outcome). */
-  onTurnEnded?: (workspaceId: string, turnRef: string, status: "ok" | "error" | "interrupted" | "unknown") => void;
+  onTurnEnded?: (workspaceId: string, turnRef: string, status: "ok" | "error" | "interrupted" | "unknown", usage?: Record<string, number>) => void;
   /** Set by main: what the agent's runs are followed by (ADR-060). */
   onTurnStarted?: (workspaceId: string, session: string) => void;
   onStreamBack?: (workspaceId: string) => void;
@@ -45,7 +45,7 @@ export class RuntimeRegistry {
 
   private async run(workspaceId: string, cfg: TalonConfig) {
     await this.sups.get(workspaceId)?.stop();
-    const sup = new RuntimeSupervisor(workspaceId, connectionIdOf(workspaceId), new TalonAdapter(cfg), this.db, this.hub, (ws, ref, status) => this.onTurnEnded?.(ws, ref, status),
+    const sup = new RuntimeSupervisor(workspaceId, connectionIdOf(workspaceId), new TalonAdapter(cfg), this.db, this.hub, (ws, ref, status, usage) => this.onTurnEnded?.(ws, ref, status, usage),
       { turnStarted: (ws, session) => this.onTurnStarted?.(ws, session), streamBack: (ws) => this.onStreamBack?.(ws), up: (ws) => this.onUp?.(ws) });
     this.sups.set(workspaceId, sup);
     await sup.start();
