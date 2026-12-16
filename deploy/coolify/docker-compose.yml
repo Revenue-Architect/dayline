@@ -21,6 +21,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      # /healthz reports the commit it was built from. Coolify passes SOURCE_COMMIT to the build when
+      # "Include Source Commit in Build" is on (the app's General settings); otherwise it stays 0.1.0-dev.
+      args:
+        DAYLINE_VERSION: ${SOURCE_COMMIT:-0.1.0-dev}
     restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy }
