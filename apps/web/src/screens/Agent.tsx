@@ -6,7 +6,7 @@ import type { ActivityEntry, AgentRun, MemoryItem, SkillInfo, WatchConfig, Watch
 import { ApiError, api, can, type AgentStatus } from "../lib/api";
 import { ConnectAgent } from "../components/ConnectAgent";
 import { useSession } from "../lib/session";
-import { relative } from "../lib/time";
+import { relative, whenText } from "../lib/time";
 import { draftForAgent } from "../lib/ask";
 import { MarkdownText } from "../genui/Body";
 import { StatusPill, type StatusRole } from "../components/StatusPill";
@@ -312,6 +312,10 @@ function formFromWatch(w: WatchItem): WatchFormState {
 function localInput(value: string) {
   const d = new Date(value);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+}
+
+function nextCheckText(iso: string, tz: string, now = Date.now()): string {
+  return Date.parse(iso) - now >= 24 * 3_600_000 ? whenText(iso, tz) : relative(iso, now);
 }
 
 function webhookStatusText(webhook?: WatchItem["webhook"]): string {
@@ -660,9 +664,9 @@ function WatchingSection() {
               : w.subscription === "live"
                 ? "Live updates"
               : w.subscription === "fallback"
-                ? w.nextCheckAt ? `Reconnecting live updates. Next check ${relative(w.nextCheckAt)}` : "Reconnecting live updates"
+                ? w.nextCheckAt ? `Reconnecting live updates. Next check ${nextCheckText(w.nextCheckAt, ws.timezone)}` : "Reconnecting live updates"
               : w.nextCheckAt
-                ? `Next check ${relative(w.nextCheckAt)}`
+                ? `Next check ${nextCheckText(w.nextCheckAt, ws.timezone)}`
                 : isWebhook
                   ? webhookStatusText(w.webhook)
                   : cfg.condition ?? "";
@@ -693,6 +697,9 @@ function WatchingSection() {
                     )}
                     {cfg.subject && (
                       <div><span className="text-ink-muted">Subject: </span><span className="text-ink">{cfg.subject}</span></div>
+                    )}
+                    {cfg.deadline && (
+                      <div><span className="text-ink-muted">Follow up by </span><span className="text-ink">{whenText(cfg.deadline, ws.timezone)}</span></div>
                     )}
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-ink-muted">
                       <span>Checks: <strong className="text-ink">{w.checks}</strong></span>

@@ -2,6 +2,7 @@
 // docs/plans/2026-12-01-agent-panel-in-chat.md): overview and heartbeat, skills, memory and activity, each following
 // what the runtime declares.
 import { expect, test, type Page } from "@playwright/test";
+import { atLocal } from "../src/lib/time";
 import { stubApi, type Call } from "./stub-api";
 
 const min = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
@@ -330,4 +331,49 @@ test("follow-through says where ongoing work is kept, from what the runtime decl
   await page.reload();
   await expect(facts).toContainText("Native runtime goals");
   await expect(facts).not.toContainText("Dayline tasks");
+});
+
+test("a watch scheduled several days ahead shows the concrete Friday day and time and follow-up deadline", async ({ page }) => {
+  await agent(page);
+  const dow = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/Toronto", weekday: "short" }).format(new Date()),
+  );
+  const delta = (5 - dow + 7) % 7;
+  const friday = atLocal("America/Toronto", delta < 3 ? delta + 7 : delta, 9);
+  let subscription: "fallback" | undefined;
+  await page.route("**/api/w/ws1/ops/watch_list", (r) => r.fulfill({ json: { watches: [{
+    id: "wat_fri", watchKey: "wk_fri", taskId: null, title: "Alex's proposal", source: "local",
+    config: { subject: "Proposal thread 42", condition: "Follow up if no reply", mode: "deadline", intervalMinutes: 60, deadline: friday },
+    state: "active", revision: 2, nextCheckAt: friday, lastCheckedAt: min(10), lastError: null,
+    checks: 1, requests: 0, turns: 0, createdAt: min(120), updatedAt: min(10), work: null,
+    ...(subscription ? { subscription } : {}),
+  }] } }));
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/chat?agent=overview");
+  const fridayText = await page.evaluate(
+    (iso) => new Intl.DateTimeFormat(undefined, { timeZone: "America/Toronto", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso)),
+    friday,
+  );
+  expect(fridayText).toMatch(/^Fri\b.*9:00/);
+
+  const section = panel(page).getByRole("region", { name: "Watching" });
+  const row = section.getByRole("button", { name: /Alex's proposal/ });
+  await expect(row).toContainText(`Next check ${fridayText}`);
+  await row.click();
+  await expect(section.getByText(`Follow up by ${fridayText}`)).toBeVisible();
+  expect(await section.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+
+  subscription = "fallback";
+  await page.reload();
+  await expect(row).toContainText(`Reconnecting live updates. Next check ${fridayText}`);
+  subscription = undefined;
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/chat?agent=overview");
+  await expect(row).toContainText(`Next check ${fridayText}`);
+  await row.click();
+  await expect(section.getByText(`Follow up by ${fridayText}`)).toBeVisible();
+  expect(await section.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 });
