@@ -699,7 +699,7 @@ function WatchingSection() {
                       <div><span className="text-ink-muted">Subject: </span><span className="text-ink">{cfg.subject}</span></div>
                     )}
                     {cfg.deadline && (
-                      <div><span className="text-ink-muted">Follow up by </span><span className="text-ink">{whenText(cfg.deadline, ws.timezone)}</span></div>
+                      <div><span className="text-ink-muted">Deadline </span><span className="text-ink">{whenText(cfg.deadline, ws.timezone)}</span></div>
                     )}
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-ink-muted">
                       <span>Checks: <strong className="text-ink">{w.checks}</strong></span>

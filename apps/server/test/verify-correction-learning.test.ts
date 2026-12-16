@@ -136,7 +136,7 @@ describe("verify-correction-learning pure logic", () => {
       daylineUrl: "http://127.0.0.1:4400",
       step: "all",
       timezone: undefined,
-      statePath: "./correction-state.json",
+      statePath: join(tmpdir(), "dayline-correction-state.json"),
     });
 
     expect(
@@ -322,6 +322,37 @@ describe("verify-correction-learning pure logic", () => {
       },
     );
     expect(controlsOverlearned.passed).toBe(false);
+
+    // Review fixes: a stale Wednesday watch fails, an empty controls run fails,
+    // and a directive worded with "do not" still counts as a directive.
+    const staleWatch = judgeCorrect(
+      { alexTask: alexWed, certTask: certWed, memory: [] },
+      {
+        alexTask: alexFri,
+        certTask: certWed,
+        alexActiveWatches: [makeWatch({ id: "wat_1", taskId: "tsk_alex", nextCheckAt: wed })],
+        memory: [fridayMem],
+      },
+      tz,
+    );
+    expect(staleWatch.checks.find((c) => c.name === "alex_watch_next_check_friday")?.passed).toBe(false);
+
+    const controlsNothingActedOn = judgeControls(
+      { alexTask: alexFri, memory: [fridayMem] },
+      {
+        alexTask: alexFri,
+        certTask: { ...certWed, status: "done", version: 2 },
+        memory: [fridayMem],
+        snoozedCardId: null,
+        dismissedCardId: null,
+      },
+    );
+    expect(controlsNothingActedOn.passed).toBe(false);
+
+    expect(
+      isAffirmativeFridayRule({ text: "Proposal follow-ups: Fridays only; do not schedule them on other weekdays." }),
+    ).toBe(true);
+    expect(isAffirmativeFridayRule({ text: "Fridays-only rule for proposals was dropped." })).toBe(false);
 
     // Step 4: after-restart
     const jordanFri = makeTask({

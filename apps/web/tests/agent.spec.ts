@@ -361,7 +361,7 @@ test("a watch scheduled several days ahead shows the concrete Friday day and tim
   const row = section.getByRole("button", { name: /Alex's proposal/ });
   await expect(row).toContainText(`Next check ${fridayText}`);
   await row.click();
-  await expect(section.getByText(`Follow up by ${fridayText}`)).toBeVisible();
+  await expect(section.getByText(`Deadline ${fridayText}`)).toBeVisible();
   expect(await section.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 
   subscription = "fallback";
@@ -373,7 +373,7 @@ test("a watch scheduled several days ahead shows the concrete Friday day and tim
   await page.goto("/chat?agent=overview");
   await expect(row).toContainText(`Next check ${fridayText}`);
   await row.click();
-  await expect(section.getByText(`Follow up by ${fridayText}`)).toBeVisible();
+  await expect(section.getByText(`Deadline ${fridayText}`)).toBeVisible();
   expect(await section.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 });

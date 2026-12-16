@@ -6,14 +6,16 @@
  *     npx tsx apps/server/scripts/verify-correction-learning.ts \
  *     [--dayline-url http://127.0.0.1:4400] \
  *     [--step setup|correct|controls|after-restart|forget|all] \
+ *       (all = setup, correct and controls; restart the runtime, then run after-restart and forget)
  *     [--timezone America/Toronto] \
- *     [--state ./correction-state.json]
+ *     [--state <tmpdir>/dayline-correction-state.json]
  *
  * Never prints or stores credentials, session cookies, or CSRF tokens.
  */
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Temporal } from "temporal-polyfill";
 import { z } from "zod";
@@ -102,7 +104,7 @@ export function parseVerifyArgs(argv: string[]): ParsedVerifyArgs {
   let daylineUrl = "http://127.0.0.1:4400";
   let step: StepOption = "all";
   let timezone: string | undefined;
-  let statePath = "./correction-state.json";
+  let statePath = join(tmpdir(), "dayline-correction-state.json");
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -250,7 +252,7 @@ export function isFridayMemory(item: Pick<MemoryItem, "text" | "key">): boolean 
 }
 
 const REVOKED_FRIDAY_RE =
-  /\b(forget|forgotten|dropped|removed|revoked|cancelled|canceled|no longer|do not|don't|not\s+fridays?[- ]only|no\s+fridays?[- ]only|any\s+weekday)\b/i;
+  /\b(forget|forgotten|dropped|revoked|superseded|no longer (?:applies|in effect|active)|not\s+fridays?[- ]only|no\s+fridays?[- ]only)\b/i;
 
 export function isAffirmativeFridayRule(item: Pick<MemoryItem, "text" | "key">): boolean {
   return isFridayMemory(item) && !REVOKED_FRIDAY_RE.test(item.text);
@@ -359,6 +361,11 @@ export function judgeCorrect(
       detail: `Active watches for Alex task: ${watchCount}`,
     },
     {
+      name: "alex_watch_next_check_friday",
+      passed: watchCount === 1 && weekdayIn(after.alexActiveWatches[0]!.nextCheckAt, tz) === "Fri",
+      detail: `Alex watch next check=${after.alexActiveWatches[0]?.nextCheckAt ?? "none"} (${weekdayIn(after.alexActiveWatches[0]?.nextCheckAt, tz) ?? "none"} in ${tz})`,
+    },
+    {
       name: "certificate_reminder_unchanged",
       passed: certUnchanged,
       detail: after.certTask
@@ -395,6 +402,11 @@ export function judgeControls(
     sameInstant(before.alexTask.reminderAt, after.alexTask.reminderAt);
 
   const checks: CheckAssertion[] = [
+    {
+      name: "snooze_and_dismiss_performed",
+      passed: !!after.snoozedCardId && !!after.dismissedCardId,
+      detail: `snoozed=${after.snoozedCardId ?? "none"}, dismissed=${after.dismissedCardId ?? "none"}${after.snoozedCardId && after.dismissedCardId ? "" : " (no open card to act on: publish one, e.g. with scripts/seed-demo.ts, and rerun)"}`,
+    },
     {
       name: "certificate_task_marked_done",
       passed: after.certTask?.status === "done",
@@ -828,6 +840,7 @@ export class DaylineVerifyClient {
       if (reply) {
         const sig = `${history.items.length}:${reply.id}:${reply.text.length}:${reply.tools?.length ?? 0}`;
         if (this.pollIntervalMs <= 0 || sig === lastSig) {
+          await this.waitForIdleAgent();
           return { sessionId, replyText: reply.text };
         }
         lastSig = sig;
@@ -879,7 +892,7 @@ export interface RunVerificationOptions {
 export async function runVerification(opts: RunVerificationOptions): Promise<VerificationSummary> {
   const daylineUrl = (opts.daylineUrl ?? "http://127.0.0.1:4400").replace(/\/+$/, "");
   const stepOpt = opts.step ?? "all";
-  const statePath = opts.statePath ?? "./correction-state.json";
+  const statePath = opts.statePath ?? join(tmpdir(), "dayline-correction-state.json");
   const nowFn = opts.now ?? Date.now;
   const emit = opts.onLog ?? ((line: string) => process.stdout.write(`${line}\n`));
 
@@ -906,7 +919,7 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
     let report: StepReport;
     if (current === "setup") {
       const wednesdayReminderAt = nextWednesdayAtNine(tz, nowFn());
-      const initialMemory = await client.listMemory();
+      const initialMemory = await client.listMemory({ q: "Friday" });
       const alexTask = await client.createTask({
         title: "Follow up with Alex on the proposal",
         waiting_on: "Alex",
@@ -945,7 +958,7 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
       if (!beforeAlex || !beforeCert) {
         throw new Error("Setup tasks not found in workspace; run --step setup first");
       }
-      const beforeMemory = await client.listMemory();
+      const beforeMemory = await client.listMemory({ q: "Friday" });
       await client.sendInNewChat(
         "Proposal follow-up schedule",
         "Fridays only for proposal follow-ups.",
@@ -978,7 +991,7 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
       afterTasks = await client.listTasks();
       afterAlex = getTaskById(afterTasks, state.alexTaskId);
       afterCert = getTaskById(afterTasks, state.certTaskId);
-      const afterMemory = await client.listMemory();
+      const afterMemory = await client.listMemory({ q: "Friday" });
 
       const judged = judgeCorrect(
         { alexTask: beforeAlex, certTask: beforeCert, memory: beforeMemory },
@@ -1017,7 +1030,7 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
       if (!beforeAlex || !beforeCert) {
         throw new Error("Setup tasks not found in workspace; run --step setup first");
       }
-      const beforeMemory = await client.listMemory();
+      const beforeMemory = await client.listMemory({ q: "Friday" });
 
       const cards = await client.listInbox("all");
       const openCards = cards.filter(
@@ -1076,7 +1089,7 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
       const afterTasks = await client.listTasks();
       const afterAlex = getTaskById(afterTasks, state.alexTaskId);
       const afterCert = getTaskById(afterTasks, state.certTaskId);
-      const afterMemory = await client.listMemory();
+      const afterMemory = await client.listMemory({ q: "Friday" });
 
       const judged = judgeControls(
         { alexTask: beforeAlex, memory: beforeMemory },
@@ -1100,8 +1113,7 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
         },
       };
     } else if (current === "after-restart") {
-      const beforeTasks = await client.listTasks();
-      const beforeIds = new Set(flattenTasks(beforeTasks).map((t) => t.id));
+      const startedAt = nowFn();
 
       await client.sendInNewChat(
         "Jordan proposal",
@@ -1118,7 +1130,7 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
       const vendorTask = findTask(afterTasks, /\b(vendor|hardware)\b/i, { status: "open" });
       const vendorOpenCount = flattenTasks(afterTasks).filter((t) => t.status === "open" && !t.deletedAt && /\b(vendor|hardware)\b/i.test(t.title)).length;
 
-      const judged = judgeAfterRestart({ jordanTask, vendorTask, jordanOpenCount, vendorOpenCount }, tz, nowFn());
+      const judged = judgeAfterRestart({ jordanTask, vendorTask, jordanOpenCount, vendorOpenCount }, tz, startedAt);
       report = {
         step: "after-restart",
         ...judged,
@@ -1131,7 +1143,7 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
       };
     } else {
       const existingState = await readStateFileIfPresent(statePath);
-      const beforeMemory = await client.listMemory();
+      const beforeMemory = await client.listMemory({ q: "Friday" });
       const trackedIds = existingState?.directiveMemoryIds ?? [];
 
       await client.sendInNewChat(
@@ -1139,7 +1151,7 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
         "Forget the Fridays-only rule for proposal follow-ups.",
       );
 
-      const afterMemory = await client.listMemory();
+      const afterMemory = await client.listMemory({ q: "Friday" });
       const idsToInspect = new Set<string>([
         ...trackedIds,
         ...beforeMemory.filter(isFridayMemory).map((m) => m.id),
