@@ -563,7 +563,7 @@ export function watchOperations(db: Db, all: () => ServerModule[], deps?: WatchD
       actors: ["human", "agent"],
       input: WatchSetStateInput,
       tool: {
-        description: "Pause, resume, stop, or retry attention work on a watch. Requires expected_revision.",
+        description: "Pause, resume, stop, or retry attention work on a watch. Requires expected_revision. Stopping or pausing withdraws the watch's open drafts and ignores later events, so don't stop a watch after publishing its follow-up draft.",
       },
       handler: async ({ tx, scope }, { id, expected_revision, action }) => {
         const cur = (
