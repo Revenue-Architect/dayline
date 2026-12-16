@@ -23,7 +23,7 @@ Built on baseline [f6c1480](https://github.com/Revenue-Architect/dayline/tree/f6
   - **First webhook delivery:** `watch_list` returns a webhook watch's delivery count and first and last received times. **Watching** shows “Waiting for first webhook event” until one arrives. A webhook watch with a deadline takes its baseline read straight away instead of at the deadline.
   - **Webhooks, UI and instructions:** per-watch webhook receiver ([watch-hooks.ts](../apps/server/src/http/routes/watch-hooks.ts)), Agent → **Watching** controls ([Agent.tsx](../apps/web/src/screens/Agent.tsx)), and updated [agent instructions](../deploy/talon/identity.md) and [house rules](../apps/server/src/core/house-rules.ts).
 - **Task-backed follow-through:** multi-step objectives, waiting reminders (`tasks.reminder_at`), progress and linked watches live on Dayline tasks (`tasks` + `watches.task_id`) so checks resume with Talon's full heartbeat off. Native Talon goal tracking (`update_goal`) is not used: on Talon 5.40.1 a background run cannot update a native chat's goal ([probe](ops/talon-goals-probe.md)). Agent → Overview → Follow-through says which one is in use.
-- **Unverified or future targets:** live working-week replays with Talon 5.40.1 and a real test model (cost, latency and the accuracy targets in Delivery and QA — current verification is synthetic Vitest and Playwright suites); MCP `subscriptions/listen` (2026-07-28; the installed SDK has `resources/subscribe` only); non-Gmail Composio toolkits and runtime-only Talon MCP plugins; automatic preference/routine learning from corrections, scheduled lower-cost query-job benchmarks, and automatic restoration of human draft edits after unrelated replies.
+- **Unverified or future targets:** live working-week replays with Talon 5.40.1 and a real test model (cost, latency and the accuracy targets in Delivery and QA — current verification is synthetic Vitest and Playwright suites); MCP `subscriptions/listen` (2026-07-28; the installed SDK has `resources/subscribe` only); non-Gmail Composio toolkits and runtime-only Talon MCP plugins; automatic preference/routine learning from implicit signals (explicit corrections are verified, see below), scheduled lower-cost query-job benchmarks, and automatic restoration of human draft edits after unrelated replies.
 
 The sections below document the full architecture, combining implemented behavior with those remaining targets. No second agent scheduler or separate goals module is added.
 
@@ -162,7 +162,14 @@ Use the existing Agent panel. Under **Watching**, show the responsibility, sourc
 
 Today shows results and decisions with links to their source and a short reason. Keep routine successful checks in Activity. Reuse existing notification rules. A connection problem gets one actionable notice for the affected source, cleared on recovery. A source that hasn't been read successfully shows “Waiting for first check”. A webhook watch shows “Waiting for first webhook event” until its first delivery, then when the last one arrived. The row keeps showing the next check when there is one. On a phone, stack the row and keep the next action visible. Use keyboard-accessible controls and text status.
 
-Learn from explicit corrections in Talon's existing memory and skills. A snooze changes timing. A dismissal suppresses that occurrence. A correction like “Fridays only for proposal follow-ups” changes that routine and its displayed next check. A completed task alone says nothing about future preferences. Never infer a permanent preference from one dismissal.
+Learn from explicit corrections in Talon's existing memory and skills. A snooze changes timing. A dismissal suppresses that occurrence. A correction like “Fridays only for proposal follow-ups” changes that routine and its displayed next check. A completed task alone says nothing about future preferences. Never infer a permanent preference from one dismissal. Verified live on 16 December 2026 (Talon 5.40.1, `deepseek-flash`, `apps/server/scripts/verify-correction-learning.ts`):
+- "Fridays only for proposal follow-ups" stored a directive and moved the matching open proposal tasks to Friday once, with no duplicate watch. An unrelated Wednesday task stayed put.
+- A snooze, a dismissal and a completion stored nothing.
+- After a Talon restart, a new proposal follow-up defaulted to Friday, and a "tomorrow" vendor follow-up stayed on tomorrow.
+- "Forget the Fridays-only rule" removed the directive, and the next proposal follow-up kept the day asked for.
+- Watching shows the check's day and time once it is a day or more away.
+
+Rerun it against a scratch runtime with `--step setup`, `correct`, `controls`, then restart the runtime and run `after-restart`, then `forget`.
 
 ## Delivery and QA
 
