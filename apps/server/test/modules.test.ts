@@ -105,6 +105,8 @@ describe("steps 3–5: an agent creates a task through the module's tools, and i
     expect(ours).toEqual([task.id, mine.task.id].sort());
     const guide = (await call(token, "workspace_guide", {})).structuredContent.modules.find((m: { id: string }) => m.id === "tasks").guide;
     expect(guide).toMatch(/assignee "agent" is yours/);
+    expect(guide).toMatch(/waiting on someone \(waiting_on set.*not done when its follow-up draft is published: leave it open/);
+    expect(guide).toMatch(/Completing or cancelling a task withdraws its open follow-up drafts\./);
   });
 
   it("replays an idempotency key without a second task", async () => {

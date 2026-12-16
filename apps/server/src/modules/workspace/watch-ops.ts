@@ -726,7 +726,7 @@ export function watchOperations(db: Db, all: () => ServerModule[], deps?: WatchD
       actors: ["agent"],
       input: WorkspaceFinishInput,
       tool: {
-        description: "Record the outcome of a running watch_work item. Validates both work and watch revisions and running state.",
+        description: "Record the outcome of a running watch_work item. Validates both work and watch revisions and running state. Leave a waiting task open with outcome 'waiting' after publishing its follow-up draft; completing or cancelling the task withdraws open follow-up drafts.",
       },
       handler: async ({ tx, scope }, { work_id, expected_revision, outcome, reason, result_refs, next_check_at }) => {
         await tx.query("select id from watches where workspace_id=$1 and id=(select watch_id from watch_work where workspace_id=$1 and id=$2) for update", [scope.workspaceId,work_id]);
