@@ -133,6 +133,7 @@ function Overview({ status, loading, error, onTab }: { status?: AgentStatus; loa
         </Fact>
       )}
       <Heartbeat status={status} down={down} />
+      <FollowThrough />
       <Fact label="Last error">
         {status.lastError ? (
           <button type="button" className="agent-link text-left" onClick={() => onTab("activity")}>
@@ -145,6 +146,21 @@ function Overview({ status, loading, error, onTab }: { status?: AgentStatus; loa
     <WatchingSection />
     </>
   );
+}
+
+/** Where ongoing work is kept: on Dayline tasks unless the runtime declares goals it can update from background runs. */
+function FollowThrough() {
+  const { ws } = useSession();
+  const rt = useQuery({ queryKey: ["runtime", ws.id], queryFn: () => api.runtime(ws.id) });
+  if (!rt.data) return null;
+  return can(rt.data, "goals", "background_update")
+    ? <Fact label="Follow-through">Native runtime goals</Fact>
+    : <Fact label="Follow-through">
+        <span className="flex flex-col gap-0.5">
+          <span>Dayline tasks</span>
+          <span className="text-ink-muted">Ongoing work is kept on tasks. This agent can't update its own goals from background runs.</span>
+        </span>
+      </Fact>;
 }
 
 const INTERVALS = [15, 30, 60, 120, 240, 480, 1440];

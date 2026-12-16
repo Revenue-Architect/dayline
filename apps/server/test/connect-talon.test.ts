@@ -32,6 +32,18 @@ describe("connect-talon", () => {
     expect(readdirSync(home).filter((f) => f.startsWith("config.json.bak-"))).toHaveLength(1);
   });
 
+  it("keeps a background tool choice the person made, adding Dayline's tools once", async () => {
+    const env = { DATABASE_URL: inject("dbUrl") as string } as NodeJS.ProcessEnv;
+    const db = await testDb(); const ws = await freshWorkspace(db);
+    for (const [before, after] of [[["list_goals", "update_goal"], ["list_goals", "update_goal", "dayline-tools"]], [["dayline-tools", "x"], ["dayline-tools", "x"]], ["full", "full"]] as const) {
+      const home = mkdtempSync(join(tmpdir(), "talon-home-"));
+      writeFileSync(join(home, "config.json"), JSON.stringify({ openaiBackgroundTools: before }));
+      await connectTalon(home, "http://127.0.0.1:4400/mcp", env, ws);
+      await connectTalon(home, "http://127.0.0.1:4400/mcp", env, ws);
+      expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).openaiBackgroundTools).toEqual(after);
+    }
+  });
+
   it("uses the Talon connection the server already made, as in compose", async () => {
     const db = await testDb(); const ws = await freshWorkspace(db);
     await db.query("insert into secrets(workspace_id,id,kind,ciphertext,nonce,key_version) values ($1,'sec_t',$2,$3,$3,1)", [ws, "talon", Buffer.alloc(1)]);

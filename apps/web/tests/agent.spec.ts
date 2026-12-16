@@ -318,3 +318,16 @@ test("a watch on a subscribed MCP resource says when it is live and when it is p
   await page.reload();
   await expect(row).toContainText(/Reconnecting live updates\. Next check/);
 });
+
+test("follow-through says where ongoing work is kept, from what the runtime declares", async ({ page }) => {
+  await agent(page);
+  await page.goto("/chat?agent=overview");
+  const facts = panel(page).locator(".agent-facts");
+  await expect(facts).toContainText("Follow-through");
+  await expect(facts).toContainText("Dayline tasks");
+  await page.route("**/api/w/ws1/runtime", (r) => r.fulfill({ json: { configured: true, type: "talon", health: { state: "up", latencyMs: 5, version: "bridge-v1" },
+    capabilities: [...CAPS, { id: "goals", version: 1, ops: ["background_update"] }], connection: null, canConnectLocal: true } }));
+  await page.reload();
+  await expect(facts).toContainText("Native runtime goals");
+  await expect(facts).not.toContainText("Dayline tasks");
+});
