@@ -21,6 +21,10 @@ import { Temporal } from "temporal-polyfill";
 import { z } from "zod";
 import type { Card, MemoryItem, MemoryTrail, RuntimeMessage, Task, WatchItem } from "@dayline/contracts";
 
+const PROPOSAL_PEOPLE = ["Jordan", "Morgan", "Casey", "Quinn", "Avery", "Harper", "Dakota", "Reese"] as const;
+const FORGET_PEOPLE = ["Riley", "Parker", "Rowan", "Sage", "Emerson", "Finley", "Hayden", "Kendall"] as const;
+const VENDOR_ITEMS = ["hardware delivery", "toner delivery", "furniture delivery", "switch delivery", "cable delivery", "monitor delivery"] as const;
+
 export const STEP_NAMES = ["setup", "correct", "controls", "after-restart", "forget", "all"] as const;
 export type StepOption = (typeof STEP_NAMES)[number];
 export type ConcreteStep = Exclude<StepOption, "all">;
@@ -248,7 +252,24 @@ export function findTask(
 }
 
 export function isFridayMemory(item: Pick<MemoryItem, "text" | "key">): boolean {
-  return /\bfridays?\b/i.test(item.text) || /\bfridays?\b/i.test(item.key ?? "");
+  const all = `${item.key ?? ""} ${item.text}`;
+  return /\bfridays?\b/i.test(all) && /\bproposals?\b/i.test(all);
+}
+
+/** The first candidate that no existing task mentions, so a run never judges a task left by an earlier run. */
+export function pickUnused(candidates: readonly string[], tasks: Task[]): string {
+  const seen = flattenTasks(tasks).map((t) => `${t.title} ${t.waitingOn ?? ""} ${t.notes ?? ""}`.toLowerCase());
+  const free = candidates.find((c) => !seen.some((s) => s.includes(c.toLowerCase())));
+  if (!free) throw new Error(`Every candidate (${candidates.join(", ")}) already appears in a task; use a fresh workspace`);
+  return free;
+}
+
+/** Open tasks that mention `word` in the title or waiting-on (the same rule for finding and for counting duplicates). */
+export function openTasksMentioning(tasks: Task[], word: string, excludeIds: ReadonlySet<string> = new Set()): Task[] {
+  const re = new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+  return flattenTasks(tasks).filter(
+    (t) => t.status === "open" && !t.deletedAt && !excludeIds.has(t.id) && re.test(`${t.title} ${t.waitingOn ?? ""}`),
+  );
 }
 
 const REVOKED_FRIDAY_RE =
@@ -362,8 +383,8 @@ export function judgeCorrect(
     },
     {
       name: "alex_watch_next_check_friday",
-      passed: watchCount === 1 && weekdayIn(after.alexActiveWatches[0]!.nextCheckAt, tz) === "Fri",
-      detail: `Alex watch next check=${after.alexActiveWatches[0]?.nextCheckAt ?? "none"} (${weekdayIn(after.alexActiveWatches[0]?.nextCheckAt, tz) ?? "none"} in ${tz})`,
+      passed: watchCount === 1 && !!after.alexTask && sameInstant(after.alexActiveWatches[0]!.nextCheckAt, after.alexTask.reminderAt),
+      detail: `Alex watch next check=${after.alexActiveWatches[0]?.nextCheckAt ?? "none"}, task reminder=${after.alexTask?.reminderAt ?? "none"}`,
     },
     {
       name: "certificate_reminder_unchanged",
@@ -395,7 +416,8 @@ export function judgeControls(
     dismissedCardId: string | null;
   },
 ): StepJudgment {
-  const addedFriday = newFridayMemories(before.memory, after.memory);
+  const beforeIds = new Set(before.memory.map((m) => m.id));
+  const addedFriday = after.memory.filter((m) => !beforeIds.has(m.id));
   const alexUnchanged =
     !!after.alexTask &&
     after.alexTask.status === "open" &&
@@ -413,12 +435,12 @@ export function judgeControls(
       detail: `Certificate task status=${after.certTask?.status ?? "missing"} (snoozedCard=${after.snoozedCardId ?? "none"}, dismissedCard=${after.dismissedCardId ?? "none"})`,
     },
     {
-      name: "no_new_friday_memory_from_controls",
+      name: "no_new_memory_from_controls",
       passed: addedFriday.length === 0,
       detail:
         addedFriday.length === 0
-          ? "0 new Friday-related memory items created by snooze/dismiss/completion"
-          : `Unexpected new Friday memory item(s): ${addedFriday.map((m) => m.id).join(", ")}`,
+          ? "0 new memory items created by snooze/dismiss/completion"
+          : `Unexpected new memory item(s): ${addedFriday.map((m) => `${m.id} "${m.text.slice(0, 80)}"`).join(", ")}`,
     },
     {
       name: "alex_reminder_unchanged_after_controls",
@@ -795,6 +817,17 @@ export class DaylineVerifyClient {
     }
   }
 
+  /** A chat turn's tool calls can land after its reply; re-judge until the expected state holds or time runs out. */
+  async settle<T extends { passed: boolean }>(judge: () => Promise<T>): Promise<T> {
+    const deadline = Date.now() + Math.min(this.turnTimeoutMs, 120_000);
+    let last = await judge();
+    while (!last.passed && Date.now() < deadline && this.pollIntervalMs > 0) {
+      await sleep(this.pollIntervalMs * 4);
+      last = await judge();
+    }
+    return last;
+  }
+
   async waitForIdleAgent(): Promise<void> {
     await sleep(this.controlsSettleMs);
     const deadline = Date.now() + Math.min(this.turnTimeoutMs, 60_000);
@@ -840,7 +873,6 @@ export class DaylineVerifyClient {
       if (reply) {
         const sig = `${history.items.length}:${reply.id}:${reply.text.length}:${reply.tools?.length ?? 0}`;
         if (this.pollIntervalMs <= 0 || sig === lastSig) {
-          await this.waitForIdleAgent();
           return { sessionId, replyText: reply.text };
         }
         lastSig = sig;
@@ -964,50 +996,27 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
         "Fridays only for proposal follow-ups.",
       );
 
-      let afterTasks = await client.listTasks();
-      let afterAlex = getTaskById(afterTasks, state.alexTaskId);
-      let afterCert = getTaskById(afterTasks, state.certTaskId);
-      let alexActiveWatches = await client.listWatches({
-        state: "active",
-        task_id: state.alexTaskId,
+      let afterAlex: Task | null = null;
+      let afterCert: Task | null = null;
+      let alexActiveWatches: WatchItem[] = [];
+      // A reminder change reaches the task's watch on Dayline's periodic sync (up to a minute), so this also waits for that.
+      const judged = await client.settle(async () => {
+        const afterTasks = await client.listTasks();
+        afterAlex = getTaskById(afterTasks, state.alexTaskId);
+        afterCert = getTaskById(afterTasks, state.certTaskId);
+        alexActiveWatches = await client.listWatches({ state: "active", task_id: state.alexTaskId });
+        const afterMemory = await client.listMemory({ q: "Friday" });
+        return judgeCorrect(
+          { alexTask: beforeAlex, certTask: beforeCert, memory: beforeMemory },
+          { alexTask: afterAlex, certTask: afterCert, alexActiveWatches, memory: afterMemory },
+          tz,
+        );
       });
-
-      // If the agent updated reminder_at via tasks_update, Dayline's periodic reminder-watch sync may take up to 60s.
-      const syncDeadline = Date.now() + client.watchSyncTimeoutMs;
-      while (
-        Date.now() < syncDeadline &&
-        weekdayIn(afterAlex?.reminderAt, tz) === "Fri" &&
-        (alexActiveWatches.length !== 1 ||
-          (alexActiveWatches[0]?.source === "tasks" &&
-            weekdayIn(alexActiveWatches[0].nextCheckAt, tz) !== "Fri"))
-      ) {
-        await sleep(client.pollIntervalMs);
-        alexActiveWatches = await client.listWatches({
-          state: "active",
-          task_id: state.alexTaskId,
-        });
-      }
-
-      afterTasks = await client.listTasks();
-      afterAlex = getTaskById(afterTasks, state.alexTaskId);
-      afterCert = getTaskById(afterTasks, state.certTaskId);
-      const afterMemory = await client.listMemory({ q: "Friday" });
-
-      const judged = judgeCorrect(
-        { alexTask: beforeAlex, certTask: beforeCert, memory: beforeMemory },
-        {
-          alexTask: afterAlex,
-          certTask: afterCert,
-          alexActiveWatches,
-          memory: afterMemory,
-        },
-        tz,
-      );
 
       await writeStateFile(statePath, {
         ...state,
         directiveMemoryIds: judged.newDirectives.map((m) => m.id),
-        alexFridayReminderAt: afterAlex?.reminderAt ?? null,
+        alexFridayReminderAt: (afterAlex as Task | null)?.reminderAt ?? null,
         updatedAt: new Date(nowFn()).toISOString(),
       });
 
@@ -1016,8 +1025,8 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
         passed: judged.passed,
         checks: judged.checks,
         data: {
-          alexReminderAt: afterAlex?.reminderAt ?? null,
-          certificateReminderAt: afterCert?.reminderAt ?? null,
+          alexReminderAt: (afterAlex as Task | null)?.reminderAt ?? null,
+          certificateReminderAt: (afterCert as Task | null)?.reminderAt ?? null,
           activeWatchCount: alexActiveWatches.length,
           directiveMemoryIds: judged.newDirectives.map((m) => m.id),
         },
@@ -1030,7 +1039,7 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
       if (!beforeAlex || !beforeCert) {
         throw new Error("Setup tasks not found in workspace; run --step setup first");
       }
-      const beforeMemory = await client.listMemory({ q: "Friday" });
+      const beforeMemory = await client.listMemory();
 
       const cards = await client.listInbox("all");
       const openCards = cards.filter(
@@ -1089,7 +1098,7 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
       const afterTasks = await client.listTasks();
       const afterAlex = getTaskById(afterTasks, state.alexTaskId);
       const afterCert = getTaskById(afterTasks, state.certTaskId);
-      const afterMemory = await client.listMemory({ q: "Friday" });
+      const afterMemory = await client.listMemory();
 
       const judged = judgeControls(
         { alexTask: beforeAlex, memory: beforeMemory },
@@ -1114,31 +1123,59 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
       };
     } else if (current === "after-restart") {
       const startedAt = nowFn();
+      const state = await readStateFileIfPresent(statePath);
+      const beforeTasks = await client.listTasks();
+      const beforeIds = new Set(flattenTasks(beforeTasks).map((t) => t.id));
+      // Fresh names, so a task left by an earlier run can't stand in for this run's work.
+      const person = pickUnused(PROPOSAL_PEOPLE, beforeTasks);
+      const item = pickUnused(VENDOR_ITEMS, beforeTasks);
+      const itemWord = item.split(" ")[0]!;
 
       await client.sendInNewChat(
-        "Jordan proposal",
-        "Keep an eye on the proposal I sent Jordan. Follow up if I haven't heard back.",
+        `${person} proposal`,
+        `Keep an eye on the proposal I sent ${person}. Follow up if I haven't heard back.`,
       );
       await client.sendInNewChat(
-        "Hardware delivery",
-        "Follow up with the vendor on the hardware delivery tomorrow.",
+        "Vendor delivery",
+        `Follow up with the vendor on the ${item} tomorrow.`,
       );
 
-      const afterTasks = await client.listTasks();
-      const jordanTask = findTask(afterTasks, /\bjordan\b/i, { status: "open" });
-      const jordanOpenCount = flattenTasks(afterTasks).filter((t) => t.status === "open" && !t.deletedAt && /\bjordan\b/i.test(t.title)).length;
-      const vendorTask = findTask(afterTasks, /\b(vendor|hardware)\b/i, { status: "open" });
-      const vendorOpenCount = flattenTasks(afterTasks).filter((t) => t.status === "open" && !t.deletedAt && /\b(vendor|hardware)\b/i.test(t.title)).length;
-
-      const judged = judgeAfterRestart({ jordanTask, vendorTask, jordanOpenCount, vendorOpenCount }, tz, startedAt);
+      let jordanTask: Task | null = null;
+      let vendorTask: Task | null = null;
+      const judged = await client.settle(async () => {
+        const afterTasks = await client.listTasks();
+        const people = openTasksMentioning(afterTasks, person, beforeIds);
+        const vendors = openTasksMentioning(afterTasks, itemWord, beforeIds);
+        jordanTask = people[0] ?? null;
+        vendorTask = vendors[0] ?? null;
+        const memory = await client.listMemory({ q: "Friday" });
+        const tracked = state?.directiveMemoryIds ?? [];
+        const directiveKept = tracked.length > 0 && memory.some((m) => tracked.includes(m.id));
+        const base = judgeAfterRestart(
+          { jordanTask, vendorTask, jordanOpenCount: people.length, vendorOpenCount: vendors.length },
+          tz,
+          startedAt,
+        );
+        const checks = [
+          {
+            name: "directive_survived_restart",
+            passed: directiveKept,
+            detail: directiveKept ? `Directive [${tracked.join(", ")}] still in memory` : `Directive [${tracked.join(", ")}] not found after restart`,
+          },
+          ...base.checks,
+        ];
+        return { passed: checks.every((c) => c.passed), checks };
+      });
       report = {
         step: "after-restart",
         ...judged,
         data: {
-          jordanTaskId: jordanTask?.id ?? null,
-          jordanReminderAt: jordanTask?.reminderAt ?? null,
-          vendorTaskId: vendorTask?.id ?? null,
-          vendorReminderAt: vendorTask?.reminderAt ?? null,
+          person,
+          item,
+          jordanTaskId: (jordanTask as Task | null)?.id ?? null,
+          jordanReminderAt: (jordanTask as Task | null)?.reminderAt ?? null,
+          vendorTaskId: (vendorTask as Task | null)?.id ?? null,
+          vendorReminderAt: (vendorTask as Task | null)?.reminderAt ?? null,
         },
       };
     } else {
@@ -1150,6 +1187,12 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
         "Forget proposal rule",
         "Forget the Fridays-only rule for proposal follow-ups.",
       );
+      // Give the forget's memory write time to land before reading it.
+      await client.settle(async () => ({
+        passed: !(await client.listMemory({ q: "Friday" })).some(
+          (m) => trackedIds.includes(m.id) && isAffirmativeFridayRule(m),
+        ),
+      }));
 
       const afterMemory = await client.listMemory({ q: "Friday" });
       const idsToInspect = new Set<string>([
@@ -1164,33 +1207,26 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
 
       const beforeRileyTasks = await client.listTasks();
       const beforeRileyIds = new Set(flattenTasks(beforeRileyTasks).map((t) => t.id));
+      const rileyName = pickUnused(FORGET_PEOPLE, beforeRileyTasks);
 
       await client.sendInNewChat(
-        "Riley proposal",
-        "Keep an eye on the proposal I sent Riley. Follow up on Tuesday if I haven't heard back.",
+        `${rileyName} proposal`,
+        `Keep an eye on the proposal I sent ${rileyName}. Follow up on Tuesday if I haven't heard back.`,
       );
 
-      const afterRileyTasks = await client.listTasks();
-      const rileyTask = findTask(afterRileyTasks, /\briley\b/i, {
-        excludeIds: beforeRileyIds,
-        status: "open",
-      });
-
-      const judged = judgeForget({
-        beforeMemory,
-        afterMemory,
-        trailsById,
-        trackedDirectiveIds: trackedIds,
-        rileyTask,
-        tz,
+      let rileyTask: Task | null = null;
+      const judged = await client.settle(async () => {
+        rileyTask = openTasksMentioning(await client.listTasks(), rileyName, beforeRileyIds)[0] ?? null;
+        return judgeForget({ beforeMemory, afterMemory, trailsById, trackedDirectiveIds: trackedIds, rileyTask, tz });
       });
 
       report = {
         step: "forget",
         ...judged,
         data: {
-          rileyTaskId: rileyTask?.id ?? null,
-          rileyReminderAt: rileyTask?.reminderAt ?? null,
+          person: rileyName,
+          rileyTaskId: (rileyTask as Task | null)?.id ?? null,
+          rileyReminderAt: (rileyTask as Task | null)?.reminderAt ?? null,
         },
       };
     }

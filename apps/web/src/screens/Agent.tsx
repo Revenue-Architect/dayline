@@ -662,7 +662,7 @@ function WatchingSection() {
             const nextText = w.state !== "active" ? "" : w.lastError
               ? w.lastError
               : w.subscription === "live"
-                ? "Live updates"
+                ? w.nextCheckAt && cfg.deadline ? `Live updates. Next check ${nextCheckText(w.nextCheckAt, ws.timezone)}` : "Live updates"
               : w.subscription === "fallback"
                 ? w.nextCheckAt ? `Reconnecting live updates. Next check ${nextCheckText(w.nextCheckAt, ws.timezone)}` : "Reconnecting live updates"
               : w.nextCheckAt

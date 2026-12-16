@@ -340,7 +340,7 @@ test("a watch scheduled several days ahead shows the concrete Friday day and tim
   );
   const delta = (5 - dow + 7) % 7;
   const friday = atLocal("America/Toronto", delta < 3 ? delta + 7 : delta, 9);
-  let subscription: "fallback" | undefined;
+  let subscription: "fallback" | "live" | undefined;
   await page.route("**/api/w/ws1/ops/watch_list", (r) => r.fulfill({ json: { watches: [{
     id: "wat_fri", watchKey: "wk_fri", taskId: null, title: "Alex's proposal", source: "local",
     config: { subject: "Proposal thread 42", condition: "Follow up if no reply", mode: "deadline", intervalMinutes: 60, deadline: friday },
@@ -367,6 +367,9 @@ test("a watch scheduled several days ahead shows the concrete Friday day and tim
   subscription = "fallback";
   await page.reload();
   await expect(row).toContainText(`Reconnecting live updates. Next check ${fridayText}`);
+  subscription = "live";
+  await page.reload();
+  await expect(row).toContainText(`Live updates. Next check ${fridayText}`);
   subscription = undefined;
 
   await page.setViewportSize({ width: 375, height: 812 });

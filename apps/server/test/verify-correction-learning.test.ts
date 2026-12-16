@@ -19,6 +19,8 @@ import {
   localDateIn,
   newFridayMemories,
   nextWednesdayAtNine,
+  openTasksMentioning,
+  pickUnused,
   parseVerifyArgs,
   redactSecrets,
   runVerification,
@@ -353,6 +355,38 @@ describe("verify-correction-learning pure logic", () => {
       isAffirmativeFridayRule({ text: "Proposal follow-ups: Fridays only; do not schedule them on other weekdays." }),
     ).toBe(true);
     expect(isAffirmativeFridayRule({ text: "Fridays-only rule for proposals was dropped." })).toBe(false);
+
+    // Codex review: an unrelated Friday fact is not the directive, a watch on another Friday fails,
+    // any lasting memory from the controls fails, and fresh names never match an earlier run's tasks.
+    expect(isFridayMemory({ text: "Payroll runs on Friday." })).toBe(false);
+    const nextFridayWatch = judgeCorrect(
+      { alexTask: alexWed, certTask: certWed, memory: [] },
+      {
+        alexTask: alexFri,
+        certTask: certWed,
+        alexActiveWatches: [makeWatch({ id: "wat_1", taskId: "tsk_alex", nextCheckAt: "2027-01-01T14:00:00.000Z" })],
+        memory: [fridayMem],
+      },
+      tz,
+    );
+    expect(nextFridayWatch.checks.find((c) => c.name === "alex_watch_next_check_friday")?.passed).toBe(false);
+    const controlsLearnedOther = judgeControls(
+      { alexTask: alexFri, memory: [fridayMem] },
+      {
+        alexTask: alexFri,
+        certTask: { ...certWed, status: "done", version: 2 },
+        memory: [fridayMem, makeMemory({ id: "mem_never", text: "Never show certificate reminders again." })],
+        snoozedCardId: "crd_1",
+        dismissedCardId: "crd_2",
+      },
+    );
+    expect(controlsLearnedOther.passed).toBe(false);
+    const leftover = makeTask({ id: "tsk_old", title: "Follow up on the proposal", waitingOn: "Jordan", reminderAt: fri });
+    expect(pickUnused(["Jordan", "Morgan"], [leftover])).toBe("Morgan");
+    const dupA = makeTask({ id: "tsk_a", title: "Proposal follow-up", waitingOn: "Morgan", reminderAt: fri });
+    const dupB = makeTask({ id: "tsk_b", title: "Check proposal reply", waitingOn: "Morgan", reminderAt: fri });
+    expect(openTasksMentioning([leftover, dupA, dupB], "Morgan").map((t) => t.id)).toEqual(["tsk_a", "tsk_b"]);
+    expect(openTasksMentioning([dupA], "Morgan", new Set(["tsk_a"]))).toEqual([]);
 
     // Step 4: after-restart
     const jordanFri = makeTask({
