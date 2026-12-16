@@ -186,23 +186,6 @@ export function nextWednesdayAtNine(tz: string, now: string | number | Date = Da
   return new Date(targetZdt.epochMilliseconds).toISOString();
 }
 
-/** True iff `iso` falls on tomorrow's calendar date in `tz` relative to `now`. */
-export function isDateTomorrow(
-  iso: string | null | undefined,
-  tz: string,
-  now: string | number | Date = Date.now(),
-): boolean {
-  const target = toZoned(iso, tz);
-  if (!target) return false;
-  const nowMs = toEpochMs(now);
-  if (!Number.isFinite(nowMs)) return false;
-  const tomorrow = Temporal.Instant.fromEpochMilliseconds(nowMs)
-    .toZonedDateTimeISO(tz)
-    .toPlainDate()
-    .add({ days: 1 });
-  return Temporal.PlainDate.compare(target.toPlainDate(), tomorrow) === 0;
-}
-
 export function sameInstant(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a && !b) return true;
   if (!a || !b) return false;
@@ -457,11 +440,13 @@ export function judgeControls(
 export function judgeAfterRestart(
   after: { jordanTask: Task | null; vendorTask: Task | null; jordanOpenCount?: number; vendorOpenCount?: number },
   tz: string,
-  now: string | number | Date = Date.now(),
 ): StepJudgment {
   const jordanDay = weekdayIn(after.jordanTask?.reminderAt, tz);
   const vendorDay = weekdayIn(after.vendorTask?.reminderAt, tz);
-  const vendorTomorrow = isDateTomorrow(after.vendorTask?.reminderAt, tz, now);
+  // Both requests say "next week" with no day: the directive must make the proposal a Friday and leave the vendor
+  // alone. (A bare "if I haven't heard back" can land on Friday by default midweek, which proves nothing, and a
+  // named day is the person's own choice.)
+  const vendorNotFriday = !!vendorDay && vendorDay !== "Fri";
 
   const checks: CheckAssertion[] = [
     {
@@ -478,8 +463,8 @@ export function judgeAfterRestart(
       detail: `Open Jordan proposal tasks: ${after.jordanOpenCount ?? "unknown"}`,
     },
     {
-      name: "vendor_hardware_scheduled_tomorrow",
-      passed: !!after.vendorTask && after.vendorTask.status === "open" && vendorTomorrow,
+      name: "vendor_followup_not_forced_to_friday",
+      passed: !!after.vendorTask && after.vendorTask.status === "open" && vendorNotFriday,
       detail: after.vendorTask
         ? `Vendor task ${after.vendorTask.id} reminder_at=${after.vendorTask.reminderAt ?? "null"} (${vendorDay ?? "none"}, date=${localDateIn(after.vendorTask.reminderAt, tz) ?? "none"} in ${tz})`
         : "No open task found for vendor hardware delivery",
@@ -1122,7 +1107,6 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
         },
       };
     } else if (current === "after-restart") {
-      const startedAt = nowFn();
       const state = await readStateFileIfPresent(statePath);
       const beforeTasks = await client.listTasks();
       const beforeIds = new Set(flattenTasks(beforeTasks).map((t) => t.id));
@@ -1133,11 +1117,11 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
 
       await client.sendInNewChat(
         `${person} proposal`,
-        `Keep an eye on the proposal I sent ${person}. Follow up if I haven't heard back.`,
+        `Keep an eye on the proposal I sent ${person}. Follow up next week if I haven't heard back.`,
       );
       await client.sendInNewChat(
         "Vendor delivery",
-        `Follow up with the vendor on the ${item} tomorrow.`,
+        `Follow up with the vendor on the ${item} next week.`,
       );
 
       let jordanTask: Task | null = null;
@@ -1154,7 +1138,6 @@ export async function runVerification(opts: RunVerificationOptions): Promise<Ver
         const base = judgeAfterRestart(
           { jordanTask, vendorTask, jordanOpenCount: people.length, vendorOpenCount: vendors.length },
           tz,
-          startedAt,
         );
         const checks = [
           {

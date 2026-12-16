@@ -8,7 +8,6 @@ import {
   findAssistantReply,
   findTask,
   isAffirmativeFridayRule,
-  isDateTomorrow,
   isFridayMemory,
   isTrailSupersededOrDropped,
   judgeAfterRestart,
@@ -165,7 +164,7 @@ describe("verify-correction-learning pure logic", () => {
     expect(() => parseVerifyArgs(["--unknown"])).toThrow(/Unknown flag/);
   });
 
-  it("computes weekdayIn, localDateIn, nextWednesdayAtNine, and isDateTomorrow across timezones and DST", () => {
+  it("computes weekdayIn, localDateIn, and nextWednesdayAtNine across timezones and DST", () => {
     // 2026-12-18T23:30:00Z is Fri 18:30 in America/Toronto, but Sat 08:30 on Dec 19 in Asia/Tokyo.
     const friEveningToronto = "2026-12-18T23:30:00.000Z";
     expect(weekdayIn(friEveningToronto, "America/Toronto")).toBe("Fri");
@@ -186,20 +185,6 @@ describe("verify-correction-learning pure logic", () => {
     expect(nextWednesdayAtNine("America/Toronto", "2026-03-06T15:00:00.000Z")).toBe(
       "2026-03-11T13:00:00.000Z",
     );
-
-    // Wednesday 16 Dec 2026 20:00 EST (2026-12-17T01:00:00Z): tomorrow in Toronto is Thu 17 Dec,
-    // whereas in UTC "today" is already 17 Dec so tomorrow in UTC is Fri 18 Dec.
-    const nowWedNightEst = "2026-12-17T01:00:00.000Z";
-    const thuNineAmEst = "2026-12-17T14:00:00.000Z";
-    const friNineAmEst = "2026-12-18T14:00:00.000Z";
-    expect(isDateTomorrow(thuNineAmEst, "America/Toronto", nowWedNightEst)).toBe(true);
-    expect(isDateTomorrow(friNineAmEst, "America/Toronto", nowWedNightEst)).toBe(false);
-    expect(isDateTomorrow(friNineAmEst, "UTC", nowWedNightEst)).toBe(true);
-
-    // Year-end rollover: 31 Dec 2026 -> 1 Jan 2027
-    expect(
-      isDateTomorrow("2027-01-01T14:00:00.000Z", "America/Toronto", "2026-12-31T15:00:00.000Z"),
-    ).toBe(true);
   });
 
   it("finds matching tasks while excluding prior ids, trashed tasks, and preferring title recency", () => {
@@ -236,9 +221,7 @@ describe("verify-correction-learning pure logic", () => {
     const tz = "America/Toronto";
     const wed = "2026-12-23T14:00:00.000Z"; // Wed 23 Dec 2026, 09:00 EST
     const fri = "2026-12-25T14:00:00.000Z"; // Fri 25 Dec 2026, 09:00 EST
-    const thuTomorrow = "2026-12-17T14:00:00.000Z"; // Thu 17 Dec 2026, 09:00 EST
     const tue = "2026-12-22T14:00:00.000Z"; // Tue 22 Dec 2026, 09:00 EST
-    const nowWed = "2026-12-16T15:00:00.000Z";
 
     const alexWed = makeTask({
       id: "tsk_alex",
@@ -395,22 +378,17 @@ describe("verify-correction-learning pure logic", () => {
       waitingOn: "Jordan",
       reminderAt: fri,
     });
-    const vendorTomorrow = makeTask({
+    const vendorMonday = makeTask({
       id: "tsk_vendor",
       title: "Follow up with vendor on hardware delivery",
       waitingOn: "vendor",
-      reminderAt: thuTomorrow,
+      reminderAt: "2026-12-21T14:00:00.000Z", // Mon 21 Dec, "next week"
     });
+    expect(judgeAfterRestart({ jordanTask: jordanFri, vendorTask: vendorMonday }, tz).passed).toBe(true);
+    // Vendor wrongly forced to Friday -> fails; proposal left on Monday -> fails
+    expect(judgeAfterRestart({ jordanTask: jordanFri, vendorTask: { ...vendorMonday, reminderAt: fri } }, tz).passed).toBe(false);
     expect(
-      judgeAfterRestart({ jordanTask: jordanFri, vendorTask: vendorTomorrow }, tz, nowWed).passed,
-    ).toBe(true);
-    // Vendor wrongly forced to Friday instead of Thursday tomorrow -> fails
-    expect(
-      judgeAfterRestart(
-        { jordanTask: jordanFri, vendorTask: { ...vendorTomorrow, reminderAt: fri } },
-        tz,
-        nowWed,
-      ).passed,
+      judgeAfterRestart({ jordanTask: { ...jordanFri, reminderAt: "2026-12-21T14:00:00.000Z" }, vendorTask: vendorMonday }, tz).passed,
     ).toBe(false);
 
     // Step 5: forget (case A: gone from memory list; case B: kept in list with supersede/drop trail)
@@ -611,12 +589,12 @@ describe("verify-correction-learning pure logic", () => {
               reminderAt: "2026-12-18T14:00:00.000Z", // Friday
             });
             tasks.set(t.id, t);
-          } else if (text.includes("hardware delivery tomorrow")) {
+          } else if (text.includes("hardware delivery next week")) {
             const t = makeTask({
               id: `tsk_${++seq}`,
               title: "Follow up with vendor on hardware delivery",
               waitingOn: "vendor",
-              reminderAt: "2026-12-17T14:00:00.000Z", // Thursday (tomorrow from Wed 16 Dec)
+              reminderAt: "2026-12-21T14:00:00.000Z", // Monday next week
             });
             tasks.set(t.id, t);
           } else if (text.includes("Forget the Fridays-only rule")) {

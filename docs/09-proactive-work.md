@@ -163,11 +163,13 @@ Use the existing Agent panel. Under **Watching**, show the responsibility, sourc
 Today shows results and decisions with links to their source and a short reason. Keep routine successful checks in Activity. Reuse existing notification rules. A connection problem gets one actionable notice for the affected source, cleared on recovery. A source that hasn't been read successfully shows “Waiting for first check”. A webhook watch shows “Waiting for first webhook event” until its first delivery, then when the last one arrived. The row keeps showing the next check when there is one. On a phone, stack the row and keep the next action visible. Use keyboard-accessible controls and text status.
 
 Learn from explicit corrections in Talon's existing memory and skills. A snooze changes timing. A dismissal suppresses that occurrence. A correction like “Fridays only for proposal follow-ups” changes that routine and its displayed next check. A completed task alone says nothing about future preferences. Never infer a permanent preference from one dismissal. Verified live on 16 December 2026 (Talon 5.40.1, `deepseek-flash`, `apps/server/scripts/verify-correction-learning.ts`):
-- "Fridays only for proposal follow-ups" stored a directive and moved the matching open proposal tasks to Friday once, with no duplicate watch. An unrelated Wednesday task stayed put.
-- A snooze, a dismissal and a completion stored nothing.
-- After a Talon restart, a new proposal follow-up defaulted to Friday, and a "tomorrow" vendor follow-up stayed on tomorrow.
-- "Forget the Fridays-only rule" removed the directive, and the next proposal follow-up kept the day asked for.
+- "Fridays only for proposal follow-ups" stored a directive and moved the matching open proposal task to Friday once, with its watch on the same time and no duplicate. An unrelated Wednesday task stayed put.
+- A snooze, a dismissal and a completion stored no new memory.
+- After a Talon restart the directive was still there. A new proposal follow-up for "next week" went to Friday 25 December, while a vendor follow-up for "next week" stayed on Monday 21 December.
+- "Forget the Fridays-only rule" removed the directive, and the next proposal follow-up kept the Tuesday it asked for.
 - Watching shows the check's day and time once it is a day or more away.
+
+Two limits showed up. A request that names its own day ("follow up on Monday") kept that day, so the directive only shapes timing the person leaves open. In one of two runs the agent folded a new vendor follow-up into an older open vendor task about a different delivery instead of creating its own.
 
 Rerun it against a scratch runtime with `--step setup`, `correct`, `controls`, then restart the runtime and run `after-restart`, then `forget`.
 
