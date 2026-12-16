@@ -35,6 +35,7 @@ import { watchReader } from "../src/modules/workspace/watch-read.js";
 import type { RuntimeRegistry } from "../src/runtime/registry.js";
 import { Waker } from "../src/runtime/wake.js";
 import { startDemoMcpApp, type DemoReadThreadHandler } from "./demo-mcp-app.js";
+import type { RecordedModelCall } from "./model-recorder.js";
 
 export type SpendKind = "simulated" | "observed";
 export type ScenarioName = "quiet" | "busy";
@@ -139,6 +140,34 @@ export interface ScenarioModeResult {
   checks: { name: string; passed: boolean; detail: string }[];
 }
 
+export interface ObservedPhaseInput {
+  entries: RecordedModelCall[];
+  turns: number;
+}
+
+export interface ObservedBaselineInput {
+  heartbeat?: ObservedPhaseInput;
+  wake?: ObservedPhaseInput;
+  note?: string;
+}
+
+export interface ObservedPhaseSummary {
+  phase: "heartbeat" | "wake";
+  turns: number;
+  modelRequests: number;
+  nullUsageRequests: number;
+  totalTokens: { input: number; cached: number; output: number };
+  perTurnTokens: { input: number; cached: number; output: number };
+}
+
+export interface ObservedBaselineSummary {
+  method: "observed per turn x simulated count";
+  note: string | null;
+  heartbeat: ObservedPhaseSummary | null;
+  wake: ObservedPhaseSummary | null;
+  results: ScenarioModeResult[];
+}
+
 export interface WatchBaselineReport {
   spendKind: SpendKind;
   timezone: "America/Toronto";
@@ -150,6 +179,7 @@ export interface WatchBaselineReport {
   fixtures: Partial<Record<ScenarioName, ScenarioFixture>>;
   sections: { spendKind: SpendKind; results: ScenarioModeResult[] }[];
   results: ScenarioModeResult[];
+  observed?: ObservedBaselineSummary;
 }
 
 export interface WatchBaselineOptions {
@@ -157,6 +187,7 @@ export interface WatchBaselineOptions {
   modes?: ReplayMode[];
   heartbeatMinutes?: number;
   pricing?: PricingConfig | null;
+  observed?: ObservedBaselineInput | null;
   db?: Db;
 }
 
@@ -166,6 +197,11 @@ export interface ParsedCliArgs {
   heartbeatMinutes: number;
   pricingPath?: string;
   outPath?: string;
+  observedHeartbeatPath?: string;
+  heartbeatTurns?: number;
+  observedWakePath?: string;
+  wakeTurns?: number;
+  observedNote?: string;
 }
 
 const TZ = "America/Toronto" as const;
@@ -471,6 +507,74 @@ export function buildScenarioFixture(scenario: ScenarioName): ScenarioFixture {
   };
   const digest = createHash("sha256").update(canonicalJson(base)).digest("hex").slice(0, 16);
   return { ...base, digest };
+}
+
+const RecordedCallSchema = z.object({
+  ts: z.string(),
+  method: z.string(),
+  path: z.string(),
+  model: z.string().nullable(),
+  status: z.number().int(),
+  durationMs: z.number().nonnegative(),
+  stream: z.boolean(),
+  usage: z
+    .object({
+      inputTokens: z.number().nonnegative(),
+      cachedInputTokens: z.number().nonnegative(),
+      outputTokens: z.number().nonnegative(),
+    })
+    .nullable(),
+});
+
+const round2 = (n: number) => Number(n.toFixed(2));
+
+export async function readRecorderJsonl(filePath: string): Promise<RecordedModelCall[]> {
+  const text = await readFile(resolve(filePath), "utf8");
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return lines.map((line, idx) => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      throw new Error(`Invalid JSON in recorder log ${filePath} at line ${idx + 1}`);
+    }
+    return RecordedCallSchema.parse(parsed);
+  });
+}
+
+export function summarizeObservedPhase(
+  phase: "heartbeat" | "wake",
+  input: ObservedPhaseInput,
+): ObservedPhaseSummary {
+  if (!Number.isInteger(input.turns) || input.turns <= 0) {
+    throw new Error(`${phase} turns must be a positive integer`);
+  }
+  const totalTokens = { input: 0, cached: 0, output: 0 };
+  let nullUsageRequests = 0;
+  for (const entry of input.entries) {
+    if (!entry.usage) {
+      nullUsageRequests++;
+      continue;
+    }
+    totalTokens.input += entry.usage.inputTokens;
+    totalTokens.cached += entry.usage.cachedInputTokens;
+    totalTokens.output += entry.usage.outputTokens;
+  }
+  return {
+    phase,
+    turns: input.turns,
+    modelRequests: input.entries.length,
+    nullUsageRequests,
+    totalTokens,
+    perTurnTokens: {
+      input: round2(totalTokens.input / input.turns),
+      cached: round2(totalTokens.cached / input.turns),
+      output: round2(totalTokens.output / input.turns),
+    },
+  };
 }
 
 export function computeCost(
@@ -1155,6 +1259,52 @@ export async function runWatchBaseline(options: WatchBaselineOptions = {}): Prom
     }
 
     const sampleFixture = fixtures[scenarios[0]!] ?? buildScenarioFixture("quiet");
+    const hasObserved = Boolean(options.observed && (options.observed.heartbeat || options.observed.wake));
+    let observedSummary: ObservedBaselineSummary | undefined;
+    const sections: { spendKind: SpendKind; results: ScenarioModeResult[] }[] = [{ spendKind: "simulated", results }];
+
+    if (hasObserved && options.observed) {
+      const hbPhase = options.observed.heartbeat
+        ? summarizeObservedPhase("heartbeat", options.observed.heartbeat)
+        : null;
+      const wakePhase = options.observed.wake
+        ? summarizeObservedPhase("wake", options.observed.wake)
+        : null;
+
+      if (modes.includes("heartbeat") && !hbPhase) {
+        throw new Error("--observed-heartbeat and --heartbeat-turns are required when mode includes heartbeat");
+      }
+      if ((modes.includes("interval") || modes.includes("webhook")) && !wakePhase) {
+        throw new Error("--observed-wake and --wake-turns are required when mode includes interval or webhook");
+      }
+
+      const observedResults: ScenarioModeResult[] = results.map((sim) => {
+        const phase = sim.mode === "heartbeat" ? hbPhase! : wakePhase!;
+        const tokens = {
+          input: round2((phase.totalTokens.input / phase.turns) * sim.modelRuns),
+          cached: round2((phase.totalTokens.cached / phase.turns) * sim.modelRuns),
+          output: round2((phase.totalTokens.output / phase.turns) * sim.modelRuns),
+        };
+        const { costUsd, costDisplay } = computeCost(tokens, pricing);
+        return {
+          ...sim,
+          spendKind: "observed",
+          tokens,
+          costUsd,
+          costDisplay,
+        };
+      });
+
+      observedSummary = {
+        method: "observed per turn x simulated count",
+        note: options.observed.note?.trim() || null,
+        heartbeat: hbPhase,
+        wake: wakePhase,
+        results: observedResults,
+      };
+      sections.push({ spendKind: "observed", results: observedResults });
+    }
+
     return {
       spendKind: "simulated",
       timezone: TZ,
@@ -1164,8 +1314,9 @@ export async function runWatchBaseline(options: WatchBaselineOptions = {}): Prom
       turnUsageAssumption: SIMULATED_TURN_USAGE,
       pricing,
       fixtures,
-      sections: [{ spendKind: "simulated", results }],
+      sections,
       results,
+      ...(observedSummary ? { observed: observedSummary } : {}),
     };
   } finally {
     if (ownPool) await ownPool.end().catch(() => {});
@@ -1211,6 +1362,21 @@ export function formatWatchBaselineMarkdown(report: WatchBaselineReport): string
     }
     lines.push(`## Results (\`spendKind: "${section.spendKind}"\`)`);
     lines.push("");
+    if (section.spendKind === "observed" && report.observed) {
+      lines.push(
+        `- **Method:** \`${report.observed.method}\` (observed per-turn model usage multiplied by simulated weekly run counts; separate from simulated token assumptions)`,
+      );
+      if (report.observed.note) {
+        lines.push(`- **Note:** ${report.observed.note}`);
+      }
+      for (const phase of [report.observed.heartbeat, report.observed.wake]) {
+        if (!phase) continue;
+        lines.push(
+          `- **Phase \`${phase.phase}\`:** ${phase.turns} turns, ${phase.modelRequests} model requests (${phase.nullUsageRequests} with null usage), total tokens ${phase.totalTokens.input} / ${phase.totalTokens.cached} / ${phase.totalTokens.output}, per-turn tokens ${phase.perTurnTokens.input} / ${phase.perTurnTokens.cached} / ${phase.perTurnTokens.output}`,
+        );
+      }
+      lines.push("");
+    }
     lines.push(
       "| Scenario | Mode | spendKind | Model runs | Tokens (in / cached / out) | Provider requests | Cost | Event-to-wake latency | Missed follow-ups | Duplicate outputs | Outbound sends | Verdict |",
     );
@@ -1261,6 +1427,11 @@ export function parseWatchBaselineArgs(argv: string[]): ParsedCliArgs {
   let heartbeatMinutes = 60;
   let pricingPath: string | undefined;
   let outPath: string | undefined;
+  let observedHeartbeatPath: string | undefined;
+  let heartbeatTurns: number | undefined;
+  let observedWakePath: string | undefined;
+  let wakeTurns: number | undefined;
+  let observedNote: string | undefined;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -1305,12 +1476,44 @@ export function parseWatchBaselineArgs(argv: string[]): ParsedCliArgs {
       pricingPath = next();
     } else if (arg === "--out") {
       outPath = next();
+    } else if (arg === "--observed-heartbeat") {
+      observedHeartbeatPath = next();
+    } else if (arg === "--heartbeat-turns") {
+      heartbeatTurns = Number(next());
+      if (!Number.isInteger(heartbeatTurns) || heartbeatTurns <= 0) {
+        throw new Error("--heartbeat-turns must be a positive integer");
+      }
+    } else if (arg === "--observed-wake") {
+      observedWakePath = next();
+    } else if (arg === "--wake-turns") {
+      wakeTurns = Number(next());
+      if (!Number.isInteger(wakeTurns) || wakeTurns <= 0) {
+        throw new Error("--wake-turns must be a positive integer");
+      }
+    } else if (arg === "--observed-note") {
+      observedNote = next();
     } else {
       throw new Error(`Unknown flag '${arg}'`);
     }
   }
 
-  return { scenarios, modes, heartbeatMinutes, pricingPath, outPath };
+  if (Boolean(observedHeartbeatPath) !== (heartbeatTurns !== undefined)) {
+    throw new Error("--observed-heartbeat and --heartbeat-turns must be provided together");
+  }
+  if (Boolean(observedWakePath) !== (wakeTurns !== undefined)) {
+    throw new Error("--observed-wake and --wake-turns must be provided together");
+  }
+
+  return {
+    scenarios,
+    modes,
+    heartbeatMinutes,
+    pricingPath,
+    outPath,
+    ...(observedHeartbeatPath ? { observedHeartbeatPath, heartbeatTurns } : {}),
+    ...(observedWakePath ? { observedWakePath, wakeTurns } : {}),
+    ...(observedNote !== undefined ? { observedNote } : {}),
+  };
 }
 
 async function runCli() {
@@ -1320,11 +1523,34 @@ async function runCli() {
     const raw = JSON.parse(await readFile(resolve(parsed.pricingPath), "utf8")) as unknown;
     pricing = PricingSchema.parse(raw);
   }
+  let observed: ObservedBaselineInput | null = null;
+  if (parsed.observedHeartbeatPath || parsed.observedWakePath) {
+    observed = {
+      ...(parsed.observedHeartbeatPath
+        ? {
+            heartbeat: {
+              entries: await readRecorderJsonl(parsed.observedHeartbeatPath),
+              turns: parsed.heartbeatTurns!,
+            },
+          }
+        : {}),
+      ...(parsed.observedWakePath
+        ? {
+            wake: {
+              entries: await readRecorderJsonl(parsed.observedWakePath),
+              turns: parsed.wakeTurns!,
+            },
+          }
+        : {}),
+      ...(parsed.observedNote ? { note: parsed.observedNote } : {}),
+    };
+  }
   const report = await runWatchBaseline({
     scenarios: parsed.scenarios,
     modes: parsed.modes,
     heartbeatMinutes: parsed.heartbeatMinutes,
     pricing,
+    observed,
   });
   if (parsed.outPath) {
     await writeWatchBaselineOutput(report, parsed.outPath);

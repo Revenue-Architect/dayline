@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Db } from "../src/db/pool.js";
@@ -10,9 +10,15 @@ import {
   computeCost,
   formatWatchBaselineMarkdown,
   parseWatchBaselineArgs,
+  readRecorderJsonl,
   runWatchBaseline,
+  summarizeObservedPhase,
   writeWatchBaselineOutput,
   type MeasuredLiveOnly,
+  type ObservedBaselineInput,
+  type ObservedBaselineSummary,
+  type ObservedPhaseInput,
+  type ObservedPhaseSummary,
   type ParsedCliArgs,
   type PricingConfig,
   type ReplayMode,
@@ -243,6 +249,152 @@ describe("proactive watch cost-baseline harness (simulated)", () => {
           ],
         }),
       ).toThrow(/Cannot mix/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("computes observed per-turn x simulated count from recorder JSONL logs, counts null usage, and keeps simulated output unchanged when omitted", async () => {
+    // Without observed flags, report has no observed section or observed text.
+    expect(report.observed).toBeUndefined();
+    expect(report.sections.map((s) => s.spendKind)).toEqual(["simulated"]);
+    const simOnlyMd = formatWatchBaselineMarkdown(report);
+    expect(simOnlyMd).not.toContain('spendKind: "observed"');
+    expect(simOnlyMd).not.toContain("observed per turn x simulated count");
+
+    const dir = await mkdtemp(join(tmpdir(), "dayline-observed-jsonl-"));
+    try {
+      const hbLogPath = join(dir, "heartbeat.jsonl");
+      const wakeLogPath = join(dir, "wake.jsonl");
+
+      // Heartbeat phase: 2 turns across 4 requests (1 GET /v1/models with null usage).
+      // Total tokens = 4000 in / 2000 cached / 600 out -> per-turn = 2000 / 1000 / 300.
+      const hbLines = [
+        JSON.stringify({ ts: "2026-12-16T10:00:00.000Z", method: "GET", path: "/v1/models", model: null, status: 200, durationMs: 12, stream: false, usage: null }),
+        JSON.stringify({ ts: "2026-12-16T10:00:01.000Z", method: "POST", path: "/v1/responses", model: "synthetic-model", status: 200, durationMs: 420, stream: true, usage: { inputTokens: 1500, cachedInputTokens: 800, outputTokens: 200 } }),
+        JSON.stringify({ ts: "2026-12-16T10:00:02.000Z", method: "POST", path: "/v1/responses", model: "synthetic-model", status: 200, durationMs: 380, stream: true, usage: { inputTokens: 500, cachedInputTokens: 200, outputTokens: 100 } }),
+        JSON.stringify({ ts: "2026-12-16T11:00:01.000Z", method: "POST", path: "/v1/responses", model: "synthetic-model", status: 200, durationMs: 510, stream: true, usage: { inputTokens: 2000, cachedInputTokens: 1000, outputTokens: 300 } }),
+      ];
+      await writeFile(hbLogPath, hbLines.join("\n") + "\n", "utf8");
+
+      // Wake phase: 3 turns across 6 requests (2 with null usage).
+      // Total tokens = 2700 in / 1200 cached / 450 out -> per-turn = 900 / 400 / 150.
+      const wakeLines = [
+        JSON.stringify({ ts: "2026-12-16T12:00:00.000Z", method: "POST", path: "/v1/chat/completions", model: "synthetic-model", status: 200, durationMs: 310, stream: true, usage: { inputTokens: 1000, cachedInputTokens: 500, outputTokens: 180 } }),
+        JSON.stringify({ ts: "2026-12-16T12:00:01.000Z", method: "POST", path: "/v1/chat/completions", model: "synthetic-model", status: 500, durationMs: 90, stream: false, usage: null }),
+        JSON.stringify({ ts: "2026-12-16T12:05:00.000Z", method: "POST", path: "/v1/chat/completions", model: "synthetic-model", status: 200, durationMs: 290, stream: false, usage: { inputTokens: 800, cachedInputTokens: 300, outputTokens: 120 } }),
+        JSON.stringify({ ts: "2026-12-16T12:10:00.000Z", method: "GET", path: "/v1/models", model: null, status: 200, durationMs: 8, stream: false, usage: null }),
+        JSON.stringify({ ts: "2026-12-16T12:10:01.000Z", method: "POST", path: "/v1/chat/completions", model: "synthetic-model", status: 200, durationMs: 260, stream: true, usage: { inputTokens: 500, cachedInputTokens: 250, outputTokens: 90 } }),
+        JSON.stringify({ ts: "2026-12-16T12:10:02.000Z", method: "POST", path: "/v1/chat/completions", model: "synthetic-model", status: 200, durationMs: 210, stream: true, usage: { inputTokens: 400, cachedInputTokens: 150, outputTokens: 60 } }),
+      ];
+      await writeFile(wakeLogPath, wakeLines.join("\n") + "\n", "utf8");
+
+      const parsedCli = parseWatchBaselineArgs([
+        "--scenario",
+        "quiet,busy",
+        "--mode",
+        "heartbeat,webhook",
+        "--observed-heartbeat",
+        hbLogPath,
+        "--heartbeat-turns",
+        "2",
+        "--observed-wake",
+        wakeLogPath,
+        "--wake-turns",
+        "3",
+        "--observed-note",
+        "synthetic-model, 2026-12-16, Talon 5.40.1",
+      ]);
+      expect(parsedCli.heartbeatTurns).toBe(2);
+      expect(parsedCli.wakeTurns).toBe(3);
+      expect(parsedCli.observedNote).toBe("synthetic-model, 2026-12-16, Talon 5.40.1");
+      expect(() => parseWatchBaselineArgs(["--observed-heartbeat", hbLogPath])).toThrow(/must be provided together/);
+
+      const hbPhaseInput: ObservedPhaseInput = { entries: await readRecorderJsonl(hbLogPath), turns: 2 };
+      const wakePhaseInput: ObservedPhaseInput = { entries: await readRecorderJsonl(wakeLogPath), turns: 3 };
+      const hbSummary: ObservedPhaseSummary = summarizeObservedPhase("heartbeat", hbPhaseInput);
+      expect(hbSummary).toEqual({
+        phase: "heartbeat",
+        turns: 2,
+        modelRequests: 4,
+        nullUsageRequests: 1,
+        totalTokens: { input: 4000, cached: 2000, output: 600 },
+        perTurnTokens: { input: 2000, cached: 1000, output: 300 },
+      });
+
+      const observedInput: ObservedBaselineInput = {
+        heartbeat: hbPhaseInput,
+        wake: wakePhaseInput,
+        note: "synthetic-model, 2026-12-16, Talon 5.40.1",
+      };
+
+      // Unpriced observed run -> cost is "unknown"
+      const unpricedObs = await runWatchBaseline({
+        db,
+        scenarios: ["quiet"],
+        modes: ["heartbeat", "webhook"],
+        observed: observedInput,
+      });
+      expect(unpricedObs.observed?.results.every((r) => r.costDisplay === "unknown")).toBe(true);
+
+      // Priced observed run across quiet + busy x heartbeat + webhook
+      const pricing: PricingConfig = {
+        model: "synthetic-model",
+        source: "synthetic-pricing",
+        date: "2026-12-16",
+        inputPerMTok: 2.0,
+        cachedInputPerMTok: 0.5,
+        outputPerMTok: 8.0,
+      };
+      const pricedObs = await runWatchBaseline({
+        db,
+        scenarios: ["quiet", "busy"],
+        modes: ["heartbeat", "webhook"],
+        pricing,
+        observed: observedInput,
+      });
+
+      expect(pricedObs.sections.map((s) => s.spendKind)).toEqual(["simulated", "observed"]);
+      const obsBlock: ObservedBaselineSummary = pricedObs.observed!;
+      expect(obsBlock.method).toBe("observed per turn x simulated count");
+      expect(obsBlock.heartbeat?.nullUsageRequests).toBe(1);
+      expect(obsBlock.wake?.nullUsageRequests).toBe(2);
+
+      // Heartbeat per-turn (2000 / 1000 / 300) x 104 ticks = 208000 / 104000 / 31200
+      // Cost per heartbeat turn = (2000*2 + 1000*0.5 + 300*8)/1e6 = (4000 + 500 + 2400)/1e6 = 0.0069 -> x 104 = 0.7176 USD
+      const obsQuietHb = obsBlock.results.find((r) => r.scenario === "quiet" && r.mode === "heartbeat")!;
+      expect(obsQuietHb.spendKind).toBe("observed");
+      expect(obsQuietHb.tokens).toEqual({ input: 208000, cached: 104000, output: 31200 });
+      expect(obsQuietHb.costUsd).toBe(0.7176);
+
+      // Wake per-turn (900 / 400 / 150):
+      // Cost per wake turn = (900*2 + 400*0.5 + 150*8)/1e6 = (1800 + 200 + 1200)/1e6 = 0.0032 USD
+      // Quiet webhook = 1 run -> 900 / 400 / 150, $0.003200
+      const obsQuietWh = obsBlock.results.find((r) => r.scenario === "quiet" && r.mode === "webhook")!;
+      expect(obsQuietWh.tokens).toEqual({ input: 900, cached: 400, output: 150 });
+      expect(obsQuietWh.costUsd).toBe(0.0032);
+
+      // Busy webhook = 4 runs -> 3600 / 1600 / 600, 4 * 0.0032 = $0.012800
+      const obsBusyWh = obsBlock.results.find((r) => r.scenario === "busy" && r.mode === "webhook")!;
+      expect(obsBusyWh.tokens).toEqual({ input: 3600, cached: 1600, output: 600 });
+      expect(obsBusyWh.costUsd).toBe(0.0128);
+
+      // Simulated section in the same report retains SIMULATED_TURN_USAGE untouched.
+      const simBusyWh = pricedObs.sections[0]!.results.find((r) => r.scenario === "busy" && r.mode === "webhook")!;
+      expect(simBusyWh.spendKind).toBe("simulated");
+      expect(simBusyWh.tokens).toEqual({
+        input: 4 * SIMULATED_TURN_USAGE.inputTokens,
+        cached: 4 * SIMULATED_TURN_USAGE.cachedInputTokens,
+        output: 4 * SIMULATED_TURN_USAGE.outputTokens,
+      });
+
+      const obsMd = formatWatchBaselineMarkdown(pricedObs);
+      expect(obsMd).toContain('## Results (`spendKind: "simulated"`)');
+      expect(obsMd).toContain('## Results (`spendKind: "observed"`)');
+      expect(obsMd).toContain("observed per turn x simulated count");
+      expect(obsMd).toContain("synthetic-model, 2026-12-16, Talon 5.40.1");
+      expect(obsMd).toContain("1 with null usage");
+      expect(obsMd).toContain("2 with null usage");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
