@@ -32,17 +32,24 @@ req("ui/initialize",{appInfo:{name:"demo",version:"1"},appCapabilities:{},protoc
 document.getElementById("b").onclick=()=>{const cur=Number(document.getElementById("n").textContent)||0;req("tools/call",{name:"add_one",arguments:{n:cur}}).then(show);};
 </script></body></html>`;
 
-function mcp(): Server {
+type DemoReadThreadArgs = { thread?: string; after?: string; page?: string };
+type DemoReadThreadResult = { status?: number; structuredContent?: Record<string, unknown> };
+export type DemoReadThreadHandler = (args: DemoReadThreadArgs) => DemoReadThreadResult | Promise<DemoReadThreadResult>;
+
+function mcp(readOverride?: Record<string, unknown>): Server {
   const s = new Server({ name: "demo-mcp-app", version: "1.0.0" }, { capabilities: { tools: {}, resources: {} } });
   s.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [
-      { name:"read_thread", annotations:{readOnlyHint:true}, inputSchema:{type:"object",properties:{thread:{type:"string"},after:{type:"string"}}} },
+      { name:"read_thread", annotations:{readOnlyHint:true}, inputSchema:{type:"object",properties:{thread:{type:"string"},after:{type:"string"},page:{type:"string"}}} },
       { name: "count_tasks_widget", description: "Show a counter starting at n.", inputSchema: { type: "object", properties: { n: { type: "number" } } }, _meta: { ui: { resourceUri: URI } } },
       { name: "add_one", description: "Add one to n.", inputSchema: { type: "object", properties: { n: { type: "number" } } } },
     ],
   }));
   s.setRequestHandler(CallToolRequestSchema, async (r) => {
-    if (r.params.name === "read_thread") return {content:[],structuredContent:{messages:[{id:"m1",author:"client@example.test",threadId:r.params.arguments?.thread}],cursor:"m1"}};
+    if (r.params.name === "read_thread") {
+      const structuredContent = readOverride ?? {messages:[{id:"m1",author:"client@example.test",threadId:r.params.arguments?.thread}],cursor:"m1"};
+      return {content:[],structuredContent};
+    }
     const n = Number((r.params.arguments as { n?: number } | undefined)?.n ?? 0);
     const count = r.params.name === "add_one" ? n + 1 : n;
     return { content: [{ type: "text", text: String(count) }], structuredContent: { count } };
@@ -53,13 +60,29 @@ function mcp(): Server {
 }
 
 /** Starts the demo on `port`; `token`, when given, is required as a bearer token. */
-export function startDemoMcpApp(port: number, token?: string): Promise<HttpServer> {
+export function startDemoMcpApp(port: number, token?: string, onReadThread?: DemoReadThreadHandler): Promise<HttpServer> {
   const http = createServer(async (req, res) => {
     if (token && req.headers.authorization !== `Bearer ${token}`) { res.writeHead(401).end(); return; }
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
-    const request = new Request(`http://127.0.0.1:${port}${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, body: chunks.length ? Buffer.concat(chunks) : undefined });
-    const server = mcp();
+    const body = chunks.length ? Buffer.concat(chunks) : undefined;
+    let readOverride: Record<string, unknown> | undefined;
+    if (onReadThread && body) {
+      try {
+        const parsed = JSON.parse(body.toString("utf8")) as { method?: string; params?: { name?: string; arguments?: DemoReadThreadArgs } };
+        if (parsed.method === "tools/call" && parsed.params?.name === "read_thread") {
+          const custom = await onReadThread(parsed.params.arguments ?? {});
+          if (custom.status && custom.status >= 400) {
+            res.writeHead(custom.status, { "content-type": "application/json" }).end(JSON.stringify({ error: "Upstream unavailable" }));
+            return;
+          }
+          readOverride = custom.structuredContent;
+        }
+      } catch { /* non-JSON body handled by transport */ }
+    }
+    const boundPort = (http.address() as { port: number } | null)?.port || port;
+    const request = new Request(`http://127.0.0.1:${boundPort}${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, body });
+    const server = mcp(readOverride);
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     const out = await transport.handleRequest(request);
