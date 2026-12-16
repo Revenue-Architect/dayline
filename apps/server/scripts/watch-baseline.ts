@@ -1234,14 +1234,11 @@ export async function runWatchBaseline(options: WatchBaselineOptions = {}): Prom
     let db = options.db;
     if (!db && needsDb) {
       setLogLevel("error");
-      let url = process.env.DATABASE_URL;
-      if (!url) {
-        tempDir = await mkdtemp(resolve(tmpdir(), "dayline-watch-baseline-"));
-        const pg = await startEmbedded(tempDir, { persistent: false });
-        url = pg.url;
-        stopPg = pg.stop;
-      }
-      ownPool = createPool(url);
+      // Always a throwaway database: the replay writes synthetic workspaces it never cleans up.
+      tempDir = await mkdtemp(resolve(tmpdir(), "dayline-watch-baseline-"));
+      const pg = await startEmbedded(tempDir, { persistent: false });
+      stopPg = pg.stop;
+      ownPool = createPool(pg.url);
       await migrate(ownPool);
       db = ownPool;
     }

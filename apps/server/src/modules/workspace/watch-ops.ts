@@ -25,7 +25,7 @@ import { digestAtReferenceDate, nextDigestAt, resolveDigestWallTime, resolveTime
 
 /** Optional dependencies for source discovery (injectable so tests and hosts don't couple workspace to integrations). */
 export interface WatchDeps {
-  mcpApps?: { watchTools(ws:string,id:string): Promise<string[]>; subscription?(ws: string, id: string): string | undefined };
+  mcpApps?: { watchTools(ws:string,id:string): Promise<string[]>; subscription?(ws: string, id: string, uri: string): "live" | "fallback" | undefined };
   integrations?: { status: (ws: string) => Promise<IntegrationsStatus> };
   inbox?: InboxService;
 }
@@ -413,8 +413,9 @@ export function watchOperations(db: Db, all: () => ServerModule[], deps?: WatchD
               : undefined;
             const item = toWatchItem(r, workByWatch.get(r.id), webhook);
             const c = r.config as Partial<WatchConfig> | null;
-            const sub = r.source === "mcp" && c?.resourceUri && c.serverId ? deps?.mcpApps?.subscription?.(scope.workspaceId, c.serverId) : undefined;
-            return sub === "live" || sub === "fallback" ? { ...item, subscription: sub } : item;
+            const subscribable = r.source === "mcp" && c?.resourceUri && c.serverId && c.delivery !== "webhook" && c.mode !== "deadline";
+            const sub = subscribable ? deps?.mcpApps?.subscription?.(scope.workspaceId, c.serverId!, c.resourceUri!) : undefined;
+            return sub ? { ...item, subscription: sub } : item;
           }),
         };
       },

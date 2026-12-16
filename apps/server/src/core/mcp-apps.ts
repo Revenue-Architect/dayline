@@ -99,7 +99,11 @@ export class McpApps {
 
   /** Set by the host when retained subscriptions run (main.ts). */
   subscriptions?: McpSubscriptions;
-  subscription(ws: string, id: string) { return this.subscriptions?.state(ws, id); }
+  subscription(ws: string, id: string, uri: string): "live" | "fallback" | undefined {
+    const state = this.subscriptions?.state(ws, id);
+    if (state === "fallback") return "fallback";
+    return this.subscriptions?.covers(ws, id, uri) ? "live" : undefined;
+  }
 
   /** The server said its tools changed: the next read lists them again. */
   invalidateCatalog(ws: string, id: string) { this.catalogs.delete(ws + "/" + id); }

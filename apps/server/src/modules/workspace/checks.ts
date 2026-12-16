@@ -46,7 +46,7 @@ export class WatchChecks {
     private wake: (ws: string) => Promise<void>, private clock = Date.now, private ops?: OperationRunner,
     public onRequest?: (event: { workspaceId: string; watchId: string; source: string; kind: WatchRequestKind }) => void) {}
 
-  /** True while a watch's resource is covered by a live subscription: it waits for a change instead of polling. */
+  /** True while a resource watch's URI is subscribed on a live connection: it waits for a change instead of polling. */
   live?: (w: WatchRow) => boolean;
 
   /** Active watches a subscription can cover: an MCP resource, checked continuously. Server id to resource URIs. */
@@ -63,7 +63,7 @@ export class WatchChecks {
   async hint(ws: string, serverId: string, uri?: string) {
     await this.db.query(`update watches w set next_check_at=now(),snapshot=snapshot||jsonb_build_object('event',$4::text)
       where w.workspace_id=$1 and w.state='active' and w.source='mcp' and w.config->>'serverId'=$2 and ($3::text is null or w.config->>'resourceUri'=$3)
-      and w.config ? 'resourceUri'`, [ws, serverId, uri ?? null, randomUUID()]);
+      and w.config ? 'resourceUri' and w.config->>'delivery' is distinct from 'webhook' and w.config->>'mode' is distinct from 'deadline'`, [ws, serverId, uri ?? null, randomUUID()]);
     await this.sweep(ws);
   }
 
@@ -231,7 +231,7 @@ export class WatchChecks {
     let next: number | null = null;
     if (external(w)) {
       const deadline = c.deadline && c.deadline !== s.deadline ? Date.parse(c.deadline) : NaN;
-      next = c.delivery !== "webhook" && c.mode !== "deadline" && !this.live?.(w) ? now + (c.intervalMinutes || 15)*60000 : null;
+      next = c.delivery !== "webhook" && c.mode !== "deadline" && !(c.resourceUri && this.live?.(w)) ? now + (c.intervalMinutes || 15)*60000 : null;
       if (deadline <= now) {
         s.deadline = c.deadline;
         if (!s.replied) result.reason ??= "Follow-up due";

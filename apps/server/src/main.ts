@@ -95,7 +95,7 @@ async function main() {
     toolsChanged: (ws, id) => mcpApps.invalidateCatalog(ws, id),
   });
   mcpApps.subscriptions = subscriptions;
-  checks.live = (w) => subscriptions.state(w.workspace_id, String(w.config.serverId)) === "live";
+  checks.live = (w) => !!w.config.resourceUri && subscriptions.covers(w.workspace_id, String(w.config.serverId), w.config.resourceUri);
   let syncing: Promise<void> = Promise.resolve();
   const syncSubscriptions = () => {
     syncing = syncing.then(async () => subscriptions.sync(workspaceId, await checks.subscribable(workspaceId))).catch(warnSub);

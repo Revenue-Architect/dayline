@@ -11,7 +11,7 @@ export interface SubscriptionHooks {
   updated(ws: string, serverId: string, uri: string): void;
   /** The connection dropped: polling takes over until it is back. */
   degraded(ws: string, serverId: string): void;
-  /** Back after a gap: read once to catch anything missed. */
+  /** Live (again): read once to catch anything missed while not subscribed, including across a Dayline restart. */
   reconnected(ws: string, serverId: string): void;
   toolsChanged(ws: string, serverId: string): void;
 }
@@ -21,12 +21,13 @@ export type Endpoint = (ws: string, serverId: string) => Promise<{ url: string; 
 interface Conn {
   ws: string;
   serverId: string;
+  /** What the watches want. */
   uris: Set<string>;
+  /** What the server has acknowledged on the current connection. */
+  subscribed: Set<string>;
   state: SubscriptionState;
   client?: Client;
   transport?: StreamableHTTPClientTransport;
-  /** Set once a connection has been live, so a later one is a reconnection. */
-  wasLive: boolean;
   attempt: number;
   timer?: NodeJS.Timeout;
   stopped: boolean;
@@ -49,6 +50,12 @@ export class McpSubscriptions {
     return this.conns.get(key(ws, serverId))?.state;
   }
 
+  /** True only while this resource is subscribed on a live connection: then its watch can stop polling. */
+  covers(ws: string, serverId: string, uri: string) {
+    const conn = this.conns.get(key(ws, serverId));
+    return conn?.state === "live" && conn.subscribed.has(uri);
+  }
+
   /** Bring the open subscriptions in line with what the active watches need: server id to resource URIs. */
   async sync(ws: string, wanted: Map<string, Set<string>>) {
     for (const conn of [...this.conns.values()]) {
@@ -59,7 +66,7 @@ export class McpSubscriptions {
       const k = key(ws, serverId);
       let conn = this.conns.get(k);
       if (!conn) {
-        conn = { ws, serverId, uris: new Set(uris), state: "connecting", wasLive: false, attempt: 0, stopped: false };
+        conn = { ws, serverId, uris: new Set(uris), subscribed: new Set(), state: "connecting", attempt: 0, stopped: false };
         this.conns.set(k, conn);
         await this.open(conn);
         continue;
@@ -68,8 +75,8 @@ export class McpSubscriptions {
       conn.uris = new Set(uris);
       if (conn.state !== "live" || !conn.client) continue;
       try {
-        for (const uri of removed) await conn.client.unsubscribeResource({ uri });
-        for (const uri of added) await conn.client.subscribeResource({ uri });
+        for (const uri of removed) { conn.subscribed.delete(uri); await conn.client.unsubscribeResource({ uri }); }
+        for (const uri of added) { await conn.client.subscribeResource({ uri }); conn.subscribed.add(uri); }
       } catch { this.drop(conn); }
     }
   }
@@ -96,7 +103,8 @@ export class McpSubscriptions {
   /** The connection is gone or broken: poll meanwhile and try a fresh one after a pause. */
   private drop(conn: Conn) {
     if (conn.stopped || conn.state === "unsupported") return;
-    if (conn.state === "live") { conn.state = "fallback"; this.hooks.degraded(conn.ws, conn.serverId); }
+    // Also on a first connection that fails: a watch saved while live has no next check of its own.
+    if (conn.state !== "fallback") { conn.state = "fallback"; this.hooks.degraded(conn.ws, conn.serverId); }
     if (conn.timer) return;
     void this.disconnect(conn);
     conn.timer = setTimeout(() => { conn.timer = undefined; void this.open(conn); }, this.backoff(conn.attempt++));
@@ -140,14 +148,19 @@ export class McpSubscriptions {
       const stream = offered && await Promise.race([gotStream, new Promise<boolean>((ok) => setTimeout(() => ok(false), 5000))]);
       if (!stream) {
         conn.state = "unsupported";
+        this.hooks.degraded(conn.ws, conn.serverId);
         await this.disconnect(conn);
         return;
       }
-      for (const uri of conn.uris) await client.subscribeResource({ uri });
+      conn.subscribed = new Set();
+      // sync() may add a URI meanwhile: keep going until every wanted one is acknowledged.
+      for (let uri = [...conn.uris].find((u) => !conn.subscribed.has(u)); uri; uri = [...conn.uris].find((u) => !conn.subscribed.has(u))) {
+        await client.subscribeResource({ uri });
+        conn.subscribed.add(uri);
+      }
       if (conn.stopped) { await this.disconnect(conn); return; }
       this.back(conn);
     } catch (e) {
-      if (conn.state === "connecting") conn.state = "fallback";
       log.warn("mcp subscription unavailable; watches poll meanwhile", { serverId: conn.serverId, err: e instanceof Error ? e.message : String(e) });
       if (!transport || conn.transport === transport) this.drop(conn);
     }
@@ -159,8 +172,7 @@ export class McpSubscriptions {
   }
 
   private back(conn: Conn) {
-    const gap = conn.wasLive;
-    conn.state = "live"; conn.wasLive = true; conn.attempt = 0;
-    if (gap) this.hooks.reconnected(conn.ws, conn.serverId);
+    conn.state = "live"; conn.attempt = 0;
+    this.hooks.reconnected(conn.ws, conn.serverId);
   }
 }
