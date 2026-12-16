@@ -70,7 +70,7 @@ AGENTMAIL_WEBHOOK_SECRET=whsec_... DAYLINE_WATCH_TOKEN=... npx tsx scripts/webho
 1. Use an inbox meant for this, not your personal one.
 2. Create a webhook in AgentMail for the event `message.received`, limited to that inbox, pointing at the public URL of the relay path. Copy its `whsec_` signing secret into `AGENTMAIL_WEBHOOK_SECRET`.
 3. Make the Dayline watch with the thread id as its subject (or use a fixed subject in both places).
-4. Send a test message into the thread. The relay returns `{"accepted":true}` and the watch shows **Webhook received**.
+4. Send a test message into the thread from another address. A message the inbox sends to itself, or a reply it sends to its own message, raises no `message.received` webhook (seen 16 December 2026), so it can't serve as the test. The relay returns `{"accepted":true}` and the watch shows **Webhook received**.
 5. Replay the same delivery from AgentMail's dashboard: the answer is `{"accepted":false}` and nothing new is queued.
 
 ## Remove it
