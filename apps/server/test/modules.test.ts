@@ -223,7 +223,15 @@ describe("steps 6, 7 and 12 (deterministic half): links, context, search and the
     await setModule(ws, "notes", false);
     const g = (await call(token, "workspace_guide", {})).structuredContent;
     expect(g.modules.map((m: { id: string }) => m.id)).toEqual(["inbox", "tasks", "calendar", "views", "apps", "integrations", "crm", "projects", "finance"]);
-    expect(g.house_rules.join(" ")).toMatch(/dayline_approval/);
+    const rules = g.house_rules.join(" ");
+    expect(rules).toMatch(/dayline_approval/);
+    expect(rules).toMatch(/explicit scheduling correction.*runtime memory as a scoped directive.*tasks_update \(reminder_at\) or watch_upsert without creating duplicates/);
+    expect(rules).toMatch(/future matching work only, leave unrelated work untouched, and change or forget the directive when asked/);
+    expect(rules).toMatch(/snooze changes timing only, a single dismissal suppresses only that occurrence, and completing a task or card implies no lasting preference/);
+    const inboxGuide = g.modules.find((m: { id: string }) => m.id === "inbox").guide;
+    expect(inboxGuide).toMatch(/single snooze or dismissal is never a permanent rule/);
+    const tasksGuide = g.modules.find((m: { id: string }) => m.id === "tasks").guide;
+    expect(tasksGuide).toMatch(/honour any stored scheduling directive for matching work and never move unrelated tasks/);
   });
 });
 

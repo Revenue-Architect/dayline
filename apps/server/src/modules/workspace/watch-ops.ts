@@ -79,6 +79,7 @@ const PENDING_INSTRUCTIONS = [
   "Review each running watch_work item using its work_id, watch_id, revision, and evidence.",
   "If task_id is set, read and record progress on that linked task before finishing.",
   "When done, call workspace_finish with the exact work_id and expected_revision (matching both watch and work revisions), plus outcome ('done' | 'waiting' | 'superseded' | 'no_action'), reason, result_refs, and next_check_at when waiting.",
+  "When choosing reminder_at, deadline, or next_check_at for matching work, honour any stored scheduling directive and never move unrelated tasks.",
 ].join(" ");
 
 function toWorkSummary(r: WorkRow | undefined): WatchWorkSummary | null {

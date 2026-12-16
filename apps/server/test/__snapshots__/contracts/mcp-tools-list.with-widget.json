@@ -601,7 +601,7 @@
     },
     {
       "name": "inbox_list",
-      "description": "List recent cards with their resolution and dismissal reason, to learn what the user found useful.",
+      "description": "List recent cards with their resolution and dismissal reason, to learn what the user found useful. A single snooze or dismissal applies to that occurrence only and is never a permanent rule.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
