@@ -25,7 +25,7 @@ import { digestAtReferenceDate, nextDigestAt, resolveDigestWallTime, resolveTime
 
 /** Optional dependencies for source discovery (injectable so tests and hosts don't couple workspace to integrations). */
 export interface WatchDeps {
-  mcpApps?: { watchTools(ws:string,id:string): Promise<string[]> };
+  mcpApps?: { watchTools(ws:string,id:string): Promise<string[]>; subscription?(ws: string, id: string): string | undefined };
   integrations?: { status: (ws: string) => Promise<IntegrationsStatus> };
   inbox?: InboxService;
 }
@@ -411,7 +411,10 @@ export function watchOperations(db: Db, all: () => ServerModule[], deps?: WatchD
             const webhook = isWebhook
               ? (webhookByWatch.get(r.id) ?? { deliveries: 0, firstReceivedAt: null, lastReceivedAt: null })
               : undefined;
-            return toWatchItem(r, workByWatch.get(r.id), webhook);
+            const item = toWatchItem(r, workByWatch.get(r.id), webhook);
+            const c = r.config as Partial<WatchConfig> | null;
+            const sub = r.source === "mcp" && c?.resourceUri && c.serverId ? deps?.mcpApps?.subscription?.(scope.workspaceId, c.serverId) : undefined;
+            return sub === "live" || sub === "fallback" ? { ...item, subscription: sub } : item;
           }),
         };
       },

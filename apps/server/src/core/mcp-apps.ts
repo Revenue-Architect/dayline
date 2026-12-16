@@ -6,6 +6,7 @@ import type { Db } from "../db/pool.js";
 import type { SecretBox } from "./secrets.js";
 import { AppError } from "./errors.js";
 import { newId } from "./ids.js";
+import type { McpSubscriptions } from "./mcp-subscriptions.js";
 
 /**
  * Dayline as an MCP Apps host (ADR-042): MCP servers a person added in Settings, whose `ui://` widgets a
@@ -28,6 +29,12 @@ const uiUri = (meta: unknown): string | null => {
 };
 /** An origin a CSP may name: http(s) scheme and host only, nothing that would widen the policy. */
 const origins = (list: unknown) => (Array.isArray(list) ? list : []).filter((d): d is string => typeof d === "string" && /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(d));
+
+/** A stateful server keeps a session until told it is over; closing the client alone leaves it open. */
+async function end(client: Client) {
+  await (client.transport as StreamableHTTPClientTransport | undefined)?.terminateSession().catch(() => {});
+  await client.close().catch(() => {});
+}
 
 export class McpApps {
   /** One-time frame tickets: the widget page is fetched once, within a minute, by the iframe. */
@@ -56,7 +63,7 @@ export class McpApps {
     if ((await this.db.query("select 1 from mcp_app_servers where workspace_id=$1 and lower(label)=lower($2)", [ws, label])).rows.length)
       throw new AppError("VALIDATION", `there is already a server named ${label}; widgets find servers by name`);
     const client = await this.connect(url.href, input.token);
-    await client.listTools().finally(() => void client.close());
+    await client.listTools().finally(() => void end(client));
     const secretRef = input.token ? await this.secrets.put(this.db, ws, SECRET_KIND, { token: input.token }) : null;
     const r = await this.db.query<Row>("insert into mcp_app_servers(workspace_id,id,label,url,secret_ref,created_by) values ($1,$2,$3,$4,$5,$6) returning *",
       [ws, newId("mas"), label, url.href, secretRef, actor]);
@@ -80,8 +87,22 @@ export class McpApps {
     const r = await this.row(ws, id);
     const token = r.secret_ref ? (await this.secrets.get<{ token: string }>(this.db, ws, r.secret_ref)).token : null;
     const client = await this.connect(r.url, token);
-    try { return await fn(client, r); } finally { void client.close(); }
+    try { return await fn(client, r); } finally { void end(client); }
   }
+
+  /** Where a retained subscription connects (core/mcp-subscriptions). */
+  async endpoint(ws: string, id: string): Promise<{ url: string; token: string | null }> {
+    const r = await this.row(ws, id);
+    const token = r.secret_ref ? (await this.secrets.get<{ token: string }>(this.db, ws, r.secret_ref)).token : null;
+    return { url: r.url, token };
+  }
+
+  /** Set by the host when retained subscriptions run (main.ts). */
+  subscriptions?: McpSubscriptions;
+  subscription(ws: string, id: string) { return this.subscriptions?.state(ws, id); }
+
+  /** The server said its tools changed: the next read lists them again. */
+  invalidateCatalog(ws: string, id: string) { this.catalogs.delete(ws + "/" + id); }
 
   private catalogs = new Map<string, { at: number; names: string[] }>();
 

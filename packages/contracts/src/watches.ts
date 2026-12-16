@@ -73,6 +73,8 @@ export interface WatchItem {
     firstReceivedAt: string | null;
     lastReceivedAt: string | null;
   };
+  /** An MCP resource watch on a server with subscriptions: "live" waits for change notices, "fallback" polls until reconnected. */
+  subscription?: "live" | "fallback";
 }
 
 export interface WatchSourceOption {

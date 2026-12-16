@@ -7,10 +7,12 @@
  *
  * Run: npx tsx scripts/demo-mcp-app.ts [port]   (default 4610; add it in Settings → MCP Apps)
  */
+import { randomUUID } from "node:crypto";
 import { createServer, type Server as HttpServer } from "node:http";
+import { serve } from "@hono/node-server";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { CallToolRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema, SubscribeRequestSchema, UnsubscribeRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 
 const URI = "ui://demo/counter";
 const MIME = "text/html;profile=mcp-app";
@@ -96,4 +98,78 @@ export function startDemoMcpApp(port: number, token?: string, onReadThread?: Dem
 if (process.argv[1]?.endsWith("demo-mcp-app.ts")) {
   const port = Number(process.argv[2] ?? 4610);
   void startDemoMcpApp(port).then(() => console.log(`demo MCP App server on http://127.0.0.1:${port}/mcp`));
+}
+
+/** A JSON resource a watch can subscribe to (MCP resources/subscribe, protocol 2025-11-25). */
+export const PROPOSAL_URI = "resource://demo/proposal/42";
+
+export interface StatefulDemoMcpApp {
+  url: string;
+  /** Replace the resource and tell every subscribed session. */
+  update: (data: Record<string, unknown>) => Promise<void>;
+  /** Tell every session the tool list changed. */
+  toolsChanged: () => Promise<void>;
+  /** Close every session, as a restart does: old session ids answer 404. */
+  restart: () => Promise<void>;
+  stats: () => { sessions: number; subscriptions: number; reads: number; listTools: number };
+  close: () => Promise<void>;
+}
+
+/**
+ * A stateful MCP server with sessions, a GET event stream and resource subscriptions, for testing retained
+ * subscriptions. `subscribe: false` answers GET with 405 and leaves the capability out, like a stateless server.
+ */
+export async function startStatefulDemoMcpApp(opts: { subscribe?: boolean } = {}): Promise<StatefulDemoMcpApp> {
+  const subscribe = opts.subscribe !== false;
+  let data: Record<string, unknown> = { status: "sent", lastReplyId: null, updatedAt: new Date(0).toISOString() };
+  let reads = 0, listTools = 0;
+  const sessions = new Map<string, { server: Server; transport: WebStandardStreamableHTTPServerTransport; uris: Set<string> }>();
+  const open = async () => {
+    const uris = new Set<string>();
+    const server = new Server({ name: "demo-mcp-stateful", version: "1.0.0" },
+      { capabilities: { tools: { listChanged: true }, resources: subscribe ? { subscribe: true } : {} } });
+    server.setRequestHandler(ListToolsRequestSchema, async () => { listTools++; return { tools: [] }; });
+    server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: [{ uri: PROPOSAL_URI, name: "Proposal 42", mimeType: "application/json" }] }));
+    server.setRequestHandler(ReadResourceRequestSchema, async () => {
+      reads++;
+      return { contents: [{ uri: PROPOSAL_URI, mimeType: "application/json", text: JSON.stringify(data) }] };
+    });
+    if (subscribe) {
+      server.setRequestHandler(SubscribeRequestSchema, async (r) => { uris.add(r.params.uri); return {}; });
+      server.setRequestHandler(UnsubscribeRequestSchema, async (r) => { uris.delete(r.params.uri); return {}; });
+    }
+    const transport: WebStandardStreamableHTTPServerTransport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: () => randomUUID(),
+      onsessioninitialized: (id) => { sessions.set(id, { server, transport, uris }); },
+      onsessionclosed: (id) => { sessions.delete(id); },
+    });
+    await server.connect(transport);
+    return transport;
+  };
+  const http = serve({ port: 0, hostname: "127.0.0.1", fetch: async (req) => {
+    if (req.method === "GET" && !subscribe) return new Response(null, { status: 405 });
+    const id = req.headers.get("mcp-session-id");
+    if (id) {
+      const s = sessions.get(id);
+      return s ? s.transport.handleRequest(req) : new Response(JSON.stringify({ error: "Session not found" }), { status: 404 });
+    }
+    return (await open()).handleRequest(req);
+  } });
+  await new Promise((ok) => http.once("listening", ok));
+  const closeSessions = async () => {
+    const all = [...sessions.values()];
+    sessions.clear();
+    await Promise.all(all.map((s) => s.server.close().catch(() => {})));
+  };
+  return {
+    url: `http://127.0.0.1:${(http.address() as { port: number }).port}/mcp`,
+    update: async (next) => {
+      data = { ...data, ...next };
+      await Promise.all([...sessions.values()].filter((s) => s.uris.has(PROPOSAL_URI)).map((s) => s.server.sendResourceUpdated({ uri: PROPOSAL_URI })));
+    },
+    toolsChanged: async () => { await Promise.all([...sessions.values()].map((s) => s.server.sendToolListChanged())); },
+    restart: closeSessions,
+    stats: () => ({ sessions: sessions.size, subscriptions: [...sessions.values()].reduce((n, s) => n + s.uris.size, 0), reads, listTools }),
+    close: async () => { await closeSessions(); await new Promise<void>((ok) => http.close(() => ok())); },
+  };
 }

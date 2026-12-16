@@ -46,6 +46,35 @@ export class WatchChecks {
     private wake: (ws: string) => Promise<void>, private clock = Date.now, private ops?: OperationRunner,
     public onRequest?: (event: { workspaceId: string; watchId: string; source: string; kind: WatchRequestKind }) => void) {}
 
+  /** True while a watch's resource is covered by a live subscription: it waits for a change instead of polling. */
+  live?: (w: WatchRow) => boolean;
+
+  /** Active watches a subscription can cover: an MCP resource, checked continuously. Server id to resource URIs. */
+  async subscribable(ws: string) {
+    const rows = await this.db.query<{ server: string; uri: string }>(`select distinct w.config->>'serverId' as server, w.config->>'resourceUri' as uri
+      from watches w where w.workspace_id=$1 and w.state='active' and w.source='mcp' and w.config ? 'resourceUri' and w.config ? 'serverId'
+      and w.config->>'delivery' is distinct from 'webhook' and w.config->>'mode' is distinct from 'deadline' and ${WATCH_ALLOWED_SQL}`, [ws]);
+    const wanted = new Map<string, Set<string>>();
+    for (const r of rows.rows) wanted.set(r.server, (wanted.get(r.server) ?? new Set()).add(r.uri));
+    return wanted;
+  }
+
+  /** A change notice (or a reconnection) is a hint: the watches read their source once, now. */
+  async hint(ws: string, serverId: string, uri?: string) {
+    await this.db.query(`update watches w set next_check_at=now(),snapshot=snapshot||jsonb_build_object('event',$4::text)
+      where w.workspace_id=$1 and w.state='active' and w.source='mcp' and w.config->>'serverId'=$2 and ($3::text is null or w.config->>'resourceUri'=$3)
+      and w.config ? 'resourceUri'`, [ws, serverId, uri ?? null, randomUUID()]);
+    await this.sweep(ws);
+  }
+
+  /** A dropped subscription: its watches poll on their own interval until it is back. */
+  async degraded(ws: string, serverId: string) {
+    await this.db.query(`update watches w set next_check_at=least(coalesce(w.next_check_at,'infinity'::timestamptz),
+      now()+make_interval(mins=>coalesce((w.config->>'intervalMinutes')::int,15)))
+      where w.workspace_id=$1 and w.state='active' and w.source='mcp' and w.config->>'serverId'=$2 and w.config ? 'resourceUri'
+      and w.config->>'delivery' is distinct from 'webhook' and w.config->>'mode' is distinct from 'deadline'`, [ws, serverId]);
+  }
+
   private async coverage(w: WatchRow, restored: boolean) {
     if (!this.ops) return;
     const scope = { workspaceId:w.workspace_id, actor:"system:watches", role:"agent" as const };
@@ -202,7 +231,7 @@ export class WatchChecks {
     let next: number | null = null;
     if (external(w)) {
       const deadline = c.deadline && c.deadline !== s.deadline ? Date.parse(c.deadline) : NaN;
-      next = c.delivery !== "webhook" && c.mode !== "deadline" ? now + (c.intervalMinutes || 15)*60000 : null;
+      next = c.delivery !== "webhook" && c.mode !== "deadline" && !this.live?.(w) ? now + (c.intervalMinutes || 15)*60000 : null;
       if (deadline <= now) {
         s.deadline = c.deadline;
         if (!s.replied) result.reason ??= "Follow-up due";

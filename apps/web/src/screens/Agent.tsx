@@ -641,6 +641,10 @@ function WatchingSection() {
             const lastChecked = w.lastCheckedAt ? relative(w.lastCheckedAt) : "Waiting for first check";
             const nextText = w.state !== "active" ? "" : w.lastError
               ? w.lastError
+              : w.subscription === "live"
+                ? "Live updates"
+              : w.subscription === "fallback"
+                ? w.nextCheckAt ? `Reconnecting live updates. Next check ${relative(w.nextCheckAt)}` : "Reconnecting live updates"
               : w.nextCheckAt
                 ? `Next check ${relative(w.nextCheckAt)}`
                 : isWebhook

@@ -13,6 +13,7 @@ import { RealtimeHub } from "./core/realtime.js";
 import { createApp } from "./http/app.js";
 import { log, setLogLevel } from "./core/log.js";
 import { SecretBox } from "./core/secrets.js";
+import { McpSubscriptions } from "./core/mcp-subscriptions.js";
 import { McpApps } from "./core/mcp-apps.js";
 import { IntegrationsService } from "./modules/integrations/service.js";
 import type { Card } from "@dayline/contracts";
@@ -77,13 +78,28 @@ async function main() {
   // Every module operation, after commit: tell the browsers, and maybe start the agent (architecture §D.8).
   // The Inbox's own `card.upserted` already refreshes the web, so its changes are not sent twice.
   const platform = createPlatform(db, inbox, (ws, module, change, actor) => {
-    if (change.verb.startsWith("watch.") && change.verb !== "watch.work.finished") checkDue();
+    if (change.verb.startsWith("watch.") && change.verb !== "watch.work.finished") { checkDue(); syncSubscriptions(); }
+    if (module === "apps") syncSubscriptions();
     if (actor.startsWith("human:") && ["tasks","projects","crm","finance","calendar"].includes(module)) scheduleDiscovery();
     if (module !== "inbox") hub.publish({ type: "entity.changed", workspaceId: ws, data: { module, ref: change.ref, verb: change.verb } });
     void waker.consider(ws, module, change.verb, actor, change.ref).catch((e) => log.warn("wake check failed", { err: String(e) }));
   }, calendar, mcpApps, integrations);
   const checks = new WatchChecks(db, inbox, watchReader(mcpApps, integrations), ws => waker.checks(ws), Date.now, platform.runner);
   inbox.refreshWatch = checks.refresh.bind(checks);
+  // MCP resources that offer subscriptions are watched by change notice instead of polling (docs/09-proactive-work.md).
+  const warnSub = (e: unknown) => log.warn("watch subscription update failed", { err: String(e) });
+  const subscriptions = new McpSubscriptions((ws, id) => mcpApps.endpoint(ws, id), {
+    updated: (ws, id, uri) => void checks.hint(ws, id, uri).catch(warnSub),
+    degraded: (ws, id) => void checks.degraded(ws, id).catch(warnSub),
+    reconnected: (ws, id) => void checks.hint(ws, id).catch(warnSub),
+    toolsChanged: (ws, id) => mcpApps.invalidateCatalog(ws, id),
+  });
+  mcpApps.subscriptions = subscriptions;
+  checks.live = (w) => subscriptions.state(w.workspace_id, String(w.config.serverId)) === "live";
+  let syncing: Promise<void> = Promise.resolve();
+  const syncSubscriptions = () => {
+    syncing = syncing.then(async () => subscriptions.sync(workspaceId, await checks.subscribable(workspaceId))).catch(warnSub);
+  };
   const flush = (ws: string) => checks.sweep(ws);
   const checkDue = () => void flush(workspaceId).catch(e => log.warn("watch sweep failed", { err: String(e) }));
   // A committed edit updates dependent dates promptly. The periodic pass also catches time passing and restarts.
@@ -121,6 +137,7 @@ async function main() {
 
   await runtimes.start(workspaceId); // a Talon paired in Settings, else the one on this server (spec §8.0, §8.1)
   scheduleDiscovery(true);
+  syncSubscriptions();
   checkDue();
   const app = createApp({ watchHooks: { key: cfg.DAYLINE_MASTER_KEY, event: checks.event.bind(checks), flush }, db, auth, setup, inbox, hub, platform, version: VERSION, publicUrl: cfg.DAYLINE_PUBLIC_URL, runtimes, notifier, calendar, webDist: cfg.DAYLINE_WEB_DIST, mcpApps, integrations });
   const server = serve({ fetch: app.fetch, port: cfg.DAYLINE_PORT, hostname: cfg.DAYLINE_HOST });
@@ -151,6 +168,7 @@ async function main() {
     clearInterval(sweep);
     clearTimeout(discoveryTimer);
     waker.stop();
+    await subscriptions.closeAll().catch(() => {});
     await runtimes.stopAll().catch(() => {});
     server.close();
     await db.end().catch(() => {});

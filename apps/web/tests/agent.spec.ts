@@ -300,3 +300,21 @@ test("webhook delivery waits for a sender and exposes its setup on the watch", a
   expect(await section.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   if(process.env.VISUAL) await page.screenshot({path:info.outputPath("webhook.png")});
 });
+
+test("a watch on a subscribed MCP resource says when it is live and when it is polling until reconnected", async ({ page }) => {
+  await agent(page);
+  let subscription: "live" | "fallback" = "live";
+  const nextCheckAt = new Date(Date.now() + 15 * 60_000).toISOString();
+  await page.route("**/api/w/ws1/ops/watch_list", (r) => r.fulfill({ json: { watches: [{
+    id: "wat_3", watchKey: "wk_3", taskId: null, title: "Proposal status", source: "mcp",
+    config: { serverId: "mas_1", resourceUri: "resource://demo/proposal/42", fields: ["status"], subject: "42", condition: "Prepare a reply", mode: "continuous", intervalMinutes: 15 },
+    state: "active", revision: 1, nextCheckAt: subscription === "live" ? null : nextCheckAt, lastCheckedAt: min(30), lastError: null,
+    checks: 1, requests: 1, turns: 0, createdAt: min(60), updatedAt: min(30), work: null, subscription,
+  }] } }));
+  await page.goto("/chat?agent=overview");
+  const row = panel(page).getByRole("region", { name: "Watching" }).getByRole("button", { name: /Proposal status/ });
+  await expect(row).toContainText("Live updates");
+  subscription = "fallback";
+  await page.reload();
+  await expect(row).toContainText(/Reconnecting live updates\. Next check/);
+});

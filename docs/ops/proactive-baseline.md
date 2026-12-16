@@ -13,13 +13,16 @@ What keeping watch costs, measured on 16 December 2026 with Talon 5.40.1 (native
 - **One heartbeat tick:** 13 model requests, about 29K uncached and 450K cached input tokens and 5.8K output tokens (about $0.018). The heartbeat runs around the clock, whatever is happening.
 - **One Dayline wake (the Friday follow-up):** 11 model requests, about 49K uncached and 553K cached input tokens and 4.4K output tokens (about $0.023). It runs only when a watch has work.
 - **Webhooks against interval checks:** the same number of model runs, but about 70 times fewer provider requests and faster reactions (at most 5 minutes late rather than 10).
+- **MCP resource subscriptions:** on a server that offers them, a watch reads once when it starts and then only when the server says the resource changed: no reads over five quiet days, one read per change, and one catch-up read after a reconnect (`apps/server/test/watch-mcp-subscriptions.test.ts`). The replay below covers thread reads, so it has no subscription column.
 - `agent_runs.usage` matched the recorder's totals for the wake run exactly. Talon reports cached and uncached input together.
 
 The weekly figures multiply the observed per-turn usage by the run counts from the simulated replay. The replay drives Dayline's real watch, wake and webhook code. Heartbeat request counts and outcomes depend on what the agent does each tick and are not simulated.
 
 ## Found during the run
 
-The Alex follow-up fired on time. The agent published the draft and then marked its own waiting task done. That stopped the watch, and the stopped watch withdrew the draft 34 seconds later, so the person never saw it. The tasks guide now says a task waiting on someone stays open after its follow-up draft is published.
+The Alex follow-up fired on time. The agent published the draft and then marked its own waiting task done. That stopped the watch, and the stopped watch withdrew the draft 34 seconds later, so the person never saw it. The tasks guide now says a task waiting on someone stays open after its follow-up draft is published. Rerun with the change (a 10:40 follow-up for Jordan): the draft, the task and the watch all stayed open.
+
+The heartbeat tick at 15:14 drafted the Alex follow-up again after Dayline had withdrawn it. A full heartbeat rereads everything and can bring back work that was already settled. That is one more reason Dayline leaves it off.
 
 ## Rerun it
 
